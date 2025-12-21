@@ -511,7 +511,8 @@ python Step_1_Train.py --dataset "path/to/dataset" --tune --tuneEpochs 30 --maxE
 - Progress file location: `{project}/Tuning_Progress.json` (default: `Experiments/Tuning_Progress.json`)
 - To start fresh: delete or rename the progress file
 - Safe to use `--resume` even if no progress file exists (starts normally)
-- See the "Resume Tuning" notes above for how the `--resume` flag works (progress is saved to `{project}/Tuning_Progress.json`).
+- See the "Resume Tuning" notes above for how the `--resume` flag works (progress is saved to
+  `{project}/Tuning_Progress.json`).
 
 ### Clean Start Mode
 
@@ -827,23 +828,23 @@ classification models using multiple CAM and saliency options.
 
 ### Command-Line Arguments
 
-| Argument      | Type  | Default       | Description.                                                                                                                                            |
-|---------------|-------|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------| 
-| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                         |
-| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                     |
-| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                     |
-| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`. |
-| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                              |
-| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`).                                                                                                 |
-| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                  |
-| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                 |
+| Argument      | Type  | Default       | Description.                                                                                                                                                                                                                                   |
+|---------------|-------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| 
+| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                                                                                                                |
+| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                                                                                                            |
+| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                                                                                                            |
+| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`.                                                                                        |
+| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                                                                                                                     |
+| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`).                                                                                                                                                                                        |
+| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                                                                                                         |
+| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                                                                                                        |
 | `--camType`   | str   | `gradcam`     | CAM variant to compute. Choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, plus attribution options `saliency`, `smoothgrad`, `guidedbackprop`, `integratedgradients`, `occlusion`, `gradxinput`. |
-| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0. |
-| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `Experiments/Explainability/<run_or_weights>/<MethodFolder>`. |
-| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                            |
-| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size. |
-| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images. |
-| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations. |
+| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                                                                                                                     |
+| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `Experiments/Explainability/<run_or_weights>/<MethodFolder>`.                                                                                                                  |
+| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                                                                                                                   |
+| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                                                                                                                   |
+| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                                                                                                          |
+| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                                                                                                               |
 
 ### Usage Examples.
 
