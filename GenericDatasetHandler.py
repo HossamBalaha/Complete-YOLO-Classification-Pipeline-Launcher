@@ -1,0 +1,316 @@
+# Generic Dataset Handler - Works with any image classification dataset.
+# This module provides flexible dataset preparation for YOLO training.
+# Supporting auto-detection of dataset structure and custom configurations.
+
+import json
+import shutil
+from pathlib import Path
+from sklearn.model_selection import train_test_split
+import numpy as np
+
+
+class GenericDatasetHandler:
+  '''
+  Generic handler for image classification datasets.
+  Auto-detects dataset structure or accepts custom configuration.
+  '''
+
+  # Supported image extensions.
+  IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp"}
+
+  def __init__(self, sourceDir: Path, configPath: Path = None):
+    '''
+    Initialize dataset handler.
+
+    Parameters:
+      sourceDir: Path to source dataset.
+      configPath: Optional path to dataset_config.json.
+    '''
+    self.sourceDir = Path(sourceDir)
+    self.configPath = configPath
+    self.config = None
+    self.classMapping = None
+
+    # Validate source directory exists.
+    if (not self.sourceDir.exists()):
+      raise ValueError(f"Dataset directory not found: {self.sourceDir}")
+
+    # Load or auto-detect configuration.
+    self._LoadConfig()
+
+  def _LoadConfig(self):
+    '''Load configuration from file or auto-detect.'''
+    if (self.configPath and Path(self.configPath).exists()):
+      print(f"Loading dataset config from: {self.configPath}", flush=True)
+      with open(self.configPath, "r") as f:
+        self.config = json.load(f)
+      self.classMapping = self.config.get("classMappings", {})
+    else:
+      print("Auto-detecting dataset structure...", flush=True)
+      self._AutoDetectStructure()
+
+  def _AutoDetectStructure(self):
+    '''Auto-detect dataset structure and class folders dynamically.'''
+    print("Scanning dataset directory...", flush=True)
+
+    # Strategy 1: Look for nested class folders (generic).
+    classMapping = self._DetectNestedStructure()
+
+    if (classMapping):
+      print(f"Detected nested structure with {len(classMapping)} classes.", flush=True)
+      self.classMapping = classMapping
+      self.config = {
+        "datasetFormat": "nested",
+        "classes"      : list(set(classMapping.values())),
+        "classMappings": classMapping
+      }
+      return
+
+    # Strategy 2: Look for flat structure with labels in filename (generic).
+    classMapping = self._DetectFlatStructure()
+
+    if (classMapping):
+      print(f"Detected flat structure with {len(classMapping)} classes.", flush=True)
+      self.classMapping = classMapping
+      self.config = {
+        "datasetFormat": "flat",
+        "classes"      : list(set(classMapping.values())),
+        "classMappings": classMapping
+      }
+      return
+
+    raise ValueError(
+      f"Could not auto-detect dataset structure in {self.sourceDir}\n"
+      "Expected structure:\n"
+      "  - Nested: dataset/class1/, dataset/class2/, etc.\n"
+      "  - Flat: dataset/class1_image1.jpg, dataset/class2_image1.jpg, etc.\n"
+      "Provide dataset_config.json for custom structures."
+    )
+
+  def _DetectNestedStructure(self) -> dict:
+    '''Detect nested class folder structure dynamically.'''
+    classMapping = {}
+
+    # Scan top-level directories to identify class folders.
+    for item in self.sourceDir.iterdir():
+      if (not item.is_dir()):
+        continue
+
+      # Skip hidden/special folders.
+      if (item.name.startswith(".")):
+        continue
+
+      # Count images in folder.
+      images = self._GetImages(item)
+
+      if (len(images) > 0):
+        # Use folder name as class name.
+        className = item.name
+        classMapping[className] = className
+        print(f"  Found class '{className}' with {len(images)} images.", flush=True)
+
+    return classMapping if (len(classMapping) >= 2) else {}
+
+  def _DetectFlatStructure(self) -> dict:
+    '''Detect flat structure with labels in filename (class_imagename.jpg).'''
+    classMapping = {}
+    images = self._GetImages(self.sourceDir)
+
+    if (len(images) == 0):
+      return {}
+
+    # Extract class from filename prefix.
+    for imgPath in images:
+      # Assume format: class_name_something.ext.
+      filename = imgPath.stem
+      if ("_" in filename):
+        className = filename.split("_")[0]
+        if (className not in classMapping):
+          classMapping[className] = className
+
+    print(f"  Found {len(classMapping)} classes in flat structure", flush=True)
+    return classMapping if (len(classMapping) >= 2) else {}
+
+  def _GetImages(self, dirPath: Path) -> list:
+    '''Get all image files in directory (not recursive).'''
+    images = []
+    for ext in self.IMAGE_EXTENSIONS:
+      images.extend(dirPath.glob(f"*{ext}"))
+      images.extend(dirPath.glob(f"*{ext.upper()}"))
+    return list(set(images))  # Remove duplicates.
+
+  def Prepare(self, outputDir: Path, valSplit: float = 0.1, testSplit: float = 0.1):
+    '''
+    Prepare dataset in YOLO classification format.
+
+    Parameters:
+      outputDir: Output directory for YOLO format dataset.
+      valSplit: Validation split ratio.
+      testSplit: Test split ratio.
+
+    Returns:
+      Path to dataset.yaml file.
+    '''
+
+    if (self.classMapping is None):
+      raise ValueError("Dataset configuration not loaded or detected.")
+
+    print(f"Preparing dataset in YOLO format...", flush=True)
+    trainSplit = 1.0 - valSplit - testSplit
+
+    # Create output directory structure.
+    outputDir = Path(outputDir)
+    outputDir.mkdir(parents=True, exist_ok=True)
+
+    for split in ["train", "val", "test"]:
+      for className in set(self.classMapping.values()):
+        (outputDir / split / className).mkdir(parents=True, exist_ok=True)
+
+    # Prepare data based on detected format (nested or flat).
+    if (self.config.get("datasetFormat") == "nested"):
+      self._PrepareNested(outputDir, trainSplit, valSplit, testSplit)
+    elif (self.config.get("datasetFormat") == "flat"):
+      self._PrepareFlat(outputDir, trainSplit, valSplit, testSplit)
+
+    # Create dataset.yaml.
+    yamlPath = self._CreateYAML(outputDir)
+    print(f"Dataset preparation complete: {outputDir}", flush=True)
+
+    return yamlPath
+
+  def _PrepareNested(self, outputDir: Path, trainSplit: float, valSplit: float, testSplit: float):
+    '''Prepare dataset from nested class folder structure.'''
+    print("Processing nested structure...", flush=True)
+
+    for folderName, className in self.classMapping.items():
+      sourceClassDir = self.sourceDir / folderName
+      images = self._GetImages(sourceClassDir)
+
+      print(f"Processing class '{className}' ({len(images)} images)...", flush=True)
+
+      # Split data.
+      trainVal, test = train_test_split(
+        images,
+        test_size=testSplit if (testSplit > 0) else 0,
+        random_state=42
+      )
+
+      if (len(trainVal) > 0):
+        train, val = train_test_split(
+          trainVal,
+          test_size=valSplit / (valSplit + trainSplit),
+          random_state=42
+        )
+      else:
+        train, val = [], []
+
+      # Copy files to YOLO directories.
+      for img in train:
+        destPath = outputDir / "train" / className / img.name
+        shutil.copy2(img, destPath)
+
+      for img in val:
+        destPath = outputDir / "val" / className / img.name
+        shutil.copy2(img, destPath)
+
+      for img in test:
+        destPath = outputDir / "test" / className / img.name
+        shutil.copy2(img, destPath)
+
+      print(f"  Train: {len(train)}, Val: {len(val)}, Test: {len(test)}", flush=True)
+
+  def _PrepareFlat(self, outputDir: Path, trainSplit: float, valSplit: float, testSplit: float):
+    '''Prepare dataset from flat structure with labels in filename.'''
+    print("Processing flat structure...", flush=True)
+
+    images = self._GetImages(self.sourceDir)
+    classImages = {}
+
+    # Group images by class (extracted from filename).
+    for img in images:
+      filename = img.stem
+      if ("_" in filename):
+        className = filename.split("_")[0]
+        if (className not in classImages):
+          classImages[className] = []
+        classImages[className].append(img)
+
+    # Split and copy for each class.
+    for className, imgs in classImages.items():
+      mappedClassName = self.classMapping.get(className, className)
+      print(f"Processing class '{mappedClassName}' ({len(imgs)} images)...", flush=True)
+
+      # Split data.
+      trainVal, test = train_test_split(
+        imgs,
+        test_size=testSplit if (testSplit > 0) else 0,
+        random_state=42
+      )
+
+      if (len(trainVal) > 0):
+        train, val = train_test_split(
+          trainVal,
+          test_size=valSplit / (valSplit + trainSplit),
+          random_state=42
+        )
+      else:
+        train, val = [], []
+
+      # Copy files to YOLO directories.
+      for img in train:
+        destPath = outputDir / "train" / mappedClassName / img.name
+        shutil.copy2(img, destPath)
+
+      for img in val:
+        destPath = outputDir / "val" / mappedClassName / img.name
+        shutil.copy2(img, destPath)
+
+      for img in test:
+        destPath = outputDir / "test" / mappedClassName / img.name
+        shutil.copy2(img, destPath)
+
+      print(f"  Train: {len(train)}, Val: {len(val)}, Test: {len(test)}", flush=True)
+
+  def _CreateYAML(self, outputDir: Path) -> Path:
+    '''Create dataset.yaml for YOLO training.'''
+    classNames = sorted(set(self.classMapping.values()))
+    classNameDict = {i: name for i, name in enumerate(classNames)}
+
+    yamlContent = f'''path: {outputDir}
+train: train
+val: val
+test: test
+nc: {len(classNames)}
+names: {classNameDict}
+'''
+
+    yamlPath = outputDir / "dataset.yaml"
+    with open(yamlPath, "w") as f:
+      f.write(yamlContent)
+
+    print(f"Created dataset.yaml: {yamlPath}", flush=True)
+    return yamlPath
+
+  def GetConfig(self) -> dict:
+    '''Return detected configuration.'''
+    return {
+      "datasetFormat": self.config.get("datasetFormat", "unknown"),
+      "classes"      : list(set(self.classMapping.values())),
+      "classMappings": self.classMapping,
+      "sourceDir"    : str(self.sourceDir)
+    }
+
+  def PrintSummary(self):
+    '''Print dataset summary.'''
+    print("\n" + "=" * 80, flush=True)
+    print("DATASET SUMMARY", flush=True)
+    print("=" * 80, flush=True)
+    print(f"Source Directory: {self.sourceDir}", flush=True)
+    print(f"Dataset Format: {self.config.get('datasetFormat', 'unknown')}", flush=True)
+    print(f"Classes: {len(set(self.classMapping.values()))}", flush=True)
+
+    for folderName, className in self.classMapping.items():
+      images = len(self._GetImages(self.sourceDir / folderName))
+      print(f"  - {className}: {images} images", flush=True)
+
+    print("=" * 80 + "\n", flush=True)

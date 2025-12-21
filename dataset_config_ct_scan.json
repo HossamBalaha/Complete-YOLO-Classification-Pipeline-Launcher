@@ -1,0 +1,37 @@
+{
+  "name": "CT Scan Images of Lung Cancer Patients",
+  "description": "Lung cancer dataset with 5 classification categories from CT scan imaging - adenocarcinoma, large cell carcinoma, squamous cell carcinoma, benign cases, and normal cases",
+  "datasetFormat": "nested",
+  "classes": [
+    "Adenocarcinoma",
+    "LargeCellCarcinoma",
+    "SquamousCellCarcinoma",
+    "Benign",
+    "Normal"
+  ],
+  "classMappings": {
+    "adenocarcinoma": "Adenocarcinoma",
+    "large cell carcinoma": "LargeCellCarcinoma",
+    "squamous cell carcinoma": "SquamousCellCarcinoma",
+    "Benign cases": "Benign",
+    "Normal cases": "Normal"
+  },
+  "splits": {
+    "train": 0.8,
+    "val": 0.1,
+    "test": 0.1
+  },
+  "imageExtensions": [
+    ".jpg",
+    ".jpeg",
+    ".png"
+  ],
+  "minSamplesPerClass": 10,
+  "metadata": {
+    "source": "CT Scan Images of Lung Cancer Patients Dataset",
+    "modality": "CT Scan",
+    "cancerTypes": 3,
+    "totalClasses": 5,
+    "notes": "This dataset contains 5 classes: three specific lung cancer types (adenocarcinoma, large cell carcinoma, squamous cell carcinoma), plus benign cases and normal/healthy cases for comprehensive classification training."
+  }
+}

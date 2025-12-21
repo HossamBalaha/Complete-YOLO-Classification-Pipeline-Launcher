@@ -1,0 +1,39 @@
+{
+  "name": "IQ-OTHNCCD Lung Cancer Dataset",
+  "description": "Iraq-Oncology Teaching Hospital Lung Cancer CT Scans - 1190 images from 110 cases",
+  "datasetFormat": "nested",
+  "classes": [
+    "Benign",
+    "Malignant",
+    "Normal"
+  ],
+  "classMappings": {
+    "Bengin cases": "Benign",
+    "Malignant cases": "Malignant",
+    "Normal cases": "Normal"
+  },
+  "splits": {
+    "train": 0.8,
+    "val": 0.1,
+    "test": 0.1
+  },
+  "imageExtensions": [
+    ".jpg",
+    ".jpeg",
+    ".png"
+  ],
+  "minSamplesPerClass": 10,
+  "metadata": {
+    "source": "Iraq-Oncology Teaching Hospital / National Center for Cancer Diseases",
+    "collection_date": "Fall 2019",
+    "modality": "CT Scan",
+    "totalSamples": 1190,
+    "totalCases": 110,
+    "classDistribution": {
+      "Normal": 416,
+      "Benign": 120,
+      "Malignant": 561
+    },
+    "notes": "This configuration automatically handles the typo in the original dataset: 'Bengin cases' is mapped to 'Benign'"
+  }
+}

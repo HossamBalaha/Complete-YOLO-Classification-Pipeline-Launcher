@@ -1,0 +1,39 @@
+{
+  "name": "Generic Image Classification Dataset",
+  "description": "Template configuration for any image classification dataset with class-based folder structure",
+  "datasetFormat": "nested",
+  "classes": [
+    "class1",
+    "class2",
+    "class3"
+  ],
+  "classMappings": {
+    "folder_class1": "class1",
+    "folder_class2": "class2",
+    "folder_class3": "class3"
+  },
+  "splits": {
+    "train": 0.8,
+    "val": 0.1,
+    "test": 0.1
+  },
+  "imageExtensions": [
+    ".jpg",
+    ".jpeg",
+    ".png",
+    ".bmp",
+    ".tiff"
+  ],
+  "minSamplesPerClass": 10,
+  "metadata": {
+    "source": "Your data source",
+    "modality": "Image type or domain",
+    "totalSamples": 1000,
+    "classDistribution": {
+      "class1": 400,
+      "class2": 300,
+      "class3": 300
+    },
+    "notes": "Customize this template for your dataset. The classMappings section maps your actual folder names to standardized class names."
+  }
+}
