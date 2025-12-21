@@ -2,14 +2,13 @@
 # This module provides flexible dataset preparation for YOLO training.
 # Supporting auto-detection of dataset structure and custom configurations.
 
-import json
-import shutil
+import json, shutil
+import numpy as np
 from pathlib import Path
 from sklearn.model_selection import train_test_split
-import numpy as np
 
 
-class GenericDatasetHandler:
+class GenericDatasetHandler(object):
   '''
   Generic handler for image classification datasets.
   Auto-detects dataset structure or accepts custom configuration.
@@ -24,7 +23,7 @@ class GenericDatasetHandler:
 
     Parameters:
       sourceDir: Path to source dataset.
-      configPath: Optional path to dataset_config.json.
+      configPath: Optional path to datasetConfig.json.
     '''
     self.sourceDir = Path(sourceDir)
     self.configPath = configPath
@@ -84,7 +83,7 @@ class GenericDatasetHandler:
       "Expected structure:\n"
       "  - Nested: dataset/class1/, dataset/class2/, etc.\n"
       "  - Flat: dataset/class1_image1.jpg, dataset/class2_image1.jpg, etc.\n"
-      "Provide dataset_config.json for custom structures."
+      "Provide datasetConfig.json for custom structures."
     )
 
   def _DetectNestedStructure(self) -> dict:
