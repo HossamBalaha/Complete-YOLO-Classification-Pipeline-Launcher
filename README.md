@@ -25,7 +25,7 @@ validation.
 7. [Step 3: Visualization](#-step-3-visualization)
 8. [Step 4: Multi-Trial Validation](#-step-4-multi-trial-validation)
 9. [Step 5: Explainability](#-step-5-explainability)
-10. [Advanced Configuration](#-advanced-configuration)
+10. [Configuration Files](#-configuration-files)
 11. [Script Outputs & Examples](#-script-outputs--examples)
 12. [Troubleshooting](#-troubleshooting)
 13. [Project Structure](#-project-structure)
@@ -912,7 +912,7 @@ Experiments/Explainability/<run_name>/<MethodFolder>/
 
 ---
 
-## ⚙️ Advanced Configuration
+## ⚙️ Configuration Files
 
 ### RunPipeline Launcher Scripts
 
