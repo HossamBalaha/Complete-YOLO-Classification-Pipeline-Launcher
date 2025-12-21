@@ -912,7 +912,7 @@ Experiments/Explainability/<run_name>/<MethodFolder>/
 
 ---
 
-## ⚙️ Configuration Files
+## 🛠️ Configuration Files
 
 ### RunPipeline Launcher Scripts
 
