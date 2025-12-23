@@ -54,7 +54,7 @@ if [ "$1" = "--help" ] || [ "$1" = "-h" ]; then
 fi
 
 # ------------------ Utility variables and functions ------------------
-# Use a simple python command variable to mirror batch script using 'python'
+# Use a simple python command variable to mirror batch script using "python"
 PYTHON_CMD=python
 
 # Pause function that only prompts when running interactively
@@ -121,6 +121,10 @@ VERBOSE=0
 
 # Dry-run flag: set to 1 to only print commands without executing them
 DRY_RUN=0
+
+# Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error (useful when double-clicking the script).
+# Set to 0 to exit immediately on errors (useful for CI / unattended runs).
+PAUSE_ON_ERROR=1
 
 # ========================================================================
 # COMMON CONFIGURATION
@@ -289,7 +293,7 @@ EXPL_DEBUG=0
 # CAM variant to use for explainability.
 # Choices: gradcam, gradcampp, xgradcam, eigencam, layercam, scorecam, ablationcam,
 #          saliency, smoothgrad, guidedbackprop, integratedgradients, occlusion, gradxinput, all.
-# Use 'all' to run explainability for every supported method in sequence.
+# Use "all" to run explainability for every supported method in sequence.
 EXPL_CAM_TYPE="all"
 
 # Figure parameters for explainability outputs.
@@ -366,23 +370,23 @@ echo
 echo "Environmental check: Python and core libraries"
 $PYTHON_CMD - <<'PY'
 import platform
-print('Python', platform.python_version())
+print("Python", platform.python_version())
 try:
     import torch
-    print('PyTorch', getattr(torch, '__version__', None))
-    print('CUDA available', torch.cuda.is_available())
+    print("PyTorch", getattr(torch, "__version__", None))
+    print("CUDA available", torch.cuda.is_available())
 except Exception as e:
-    print('PyTorch import failed:', e)
+    print("PyTorch import failed:", e)
 try:
     import ultralytics
-    print('Ultralytics present')
+    print("Ultralytics present")
 except Exception as e:
-    print('Ultralytics import failed:', e)
+    print("Ultralytics import failed:", e)
 try:
     import pandas
-    print('Pandas present')
+    print("Pandas present")
 except Exception as e:
-    print('Pandas import failed:', e)
+    print("Pandas import failed:", e)
 PY
 
 # If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step
@@ -561,7 +565,7 @@ if [ "$RUN_STEP_5" -eq 1 ]; then
   echo "Output dir:  $EXPL_OUTPUT"
   echo
 
-  # If user selected 'all', run explainability for every supported cam type in sequence.
+  # If user selected "all", run explainability for every supported cam type in sequence.
   CAM_METHODS=(gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad guidedbackprop integratedgradients occlusion gradxinput)
 
   run_one() {
@@ -594,7 +598,12 @@ if [ "$RUN_STEP_5" -eq 1 ]; then
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
     if [ $? -ne 0 ]; then
-      echo "WARNING: explainability failed for camType=$cam. Continuing to next method."
+      echo "ERROR: explainability failed for camType=$cam. Exiting." >&2
+      # Pause for interactive users if enabled (mirrors batch behavior)
+      if [ "$PAUSE_ON_ERROR" -eq 1 ] 2>/dev/null; then
+        pause_if_interactive
+      fi
+      exit 1
     fi
   }
 

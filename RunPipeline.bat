@@ -96,6 +96,10 @@ set "VERBOSE=0"
 REM Dry-run flag: set to 1 to only print commands without executing them
 set "DRY_RUN=0"
 
+REM Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error (useful when double-clicking the script).
+REM Set to 0 to exit immediately on errors (useful for CI / unattended runs).
+set "PAUSE_ON_ERROR=1"
+
 REM ========================================================================
 REM COMMON CONFIGURATION
 REM ========================================================================
@@ -542,7 +546,11 @@ if !RUN_STEP_5! equ 1 (
             echo Running: !CMD!
             cmd /c !CMD!
             if errorlevel 1 (
-                echo WARNING: explainability failed for camType=%%M. Continuing to next method.
+                echo ERROR: explainability failed for camType=%%M. Exiting.
+                if "%PAUSE_ON_ERROR%"=="1" (
+                    pause
+                )
+                exit /b 1
             )
         )
     ) else (

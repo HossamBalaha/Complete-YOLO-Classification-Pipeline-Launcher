@@ -15,7 +15,10 @@ class GenericDatasetHandler(object):
   '''
 
   # Supported image extensions.
-  IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp"}
+  IMAGE_EXTENSIONS = {
+    ".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".webp",
+    ".JPG", ".JPEG", ".PNG", ".BMP", ".TIFF", ".WEBP"
+  }
 
   def __init__(self, sourceDir: Path, configPath: Path = None):
     '''
