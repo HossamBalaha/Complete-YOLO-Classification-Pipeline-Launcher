@@ -14,25 +14,30 @@ REM Edit the CONFIGURATION section below to customize all parameters
 REM ========================================================================
 
 setlocal enabledelayedexpansion
-echo.
-echo ========================================================================
-echo Complete Image Classification Pipeline
-echo ========================================================================
-echo.
 
-echo NOTE: Edit this file to configure which steps to run and dataset paths.
-echo To enable a step set RUN_STEP_1=1 (or 2/3/4/5) near the top of this file.
-echo For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!).
-echo.
+REM Simple argument parsing: support --help / -h to show usage
+if "%~1"=="--help" goto :show_help
+if "%~1"=="-h" goto :show_help
 
-REM Check Python availability
-python --version >nul 2>&1
-if errorlevel 1 (
-    echo ERROR: Python is not installed or not in PATH
-    echo -> Install Python 3.8+ and ensure "python" is available in PATH
-    pause
-    exit /b 1
-)
+REM (Help label placed here)
+:show_help
+echo.
+echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
+echo
+echo Usage:
+echo   RunPipeline.bat            Run the pipeline using settings in this file
+echo   RunPipeline.bat --help     Show this help message and exit
+echo
+echo Common options (edit directly in this file):
+echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
+echo   DATASET_PATH     Path to your dataset (required for Step 1)
+echo   PROJECT_DIR      Where experiment outputs are written
+echo   VERBOSE=1        Print exact commands that will be run
+echo   DRY_RUN=1        Print commands but do not execute them
+echo
+echo Example: set VERBOSE=1 and run to see exact commands before execution.
+echo
+goto :eof
 
 REM ========================================================================
 REM PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable
@@ -42,6 +47,12 @@ set "RUN_STEP_2=0"
 set "RUN_STEP_3=0"
 set "RUN_STEP_4=0"
 set "RUN_STEP_5=1"
+
+REM Verbose flag: set to 1 to print summary commands before running each step (useful for debugging)
+set "VERBOSE=0"
+
+REM Dry-run flag: set to 1 to only print commands without executing them
+set "DRY_RUN=0"
 
 REM ========================================================================
 REM COMMON CONFIGURATION
@@ -242,25 +253,67 @@ echo Project dir:     %PROJECT_DIR%
 echo Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5%
 echo ----------------------------------------------------------------------
 
-echo Generating actual project directory name (timestamping disabled unless TIMESTAMP_POSTFIX=1)...
+REM NOTE FOR BEGINNERS: The values above are the options the script will use.
+REM  - If DATASET_PATH is not correct, Step 1 (training) will fail. Double-check the folder exists.
+REM  - OUTPUT_DIR may be created or overwritten by Step 1 when preparing the dataset.
+REM  - PROJECT_DIR is where you will find results like EvaluationResults.csv and model weights.
 
-REM Generate timestamp and determine actual project directory
-if !TIMESTAMP_POSTFIX! equ 1 (
-    REM Generate timestamp in YYYYMMDD_HHMMSS format
-    for /f "tokens=1-6 delims=/: " %%a in ("%date% %time%") do (
-        set "timestamp=%%c%%a%%b_%%d%%e%%f"
+REM Check whether dataset path exists and warn the user
+if not exist "%DATASET_PATH%" (
+    echo.
+    echo WARNING: The configured DATASET_PATH does NOT exist:
+    echo   %DATASET_PATH%
+    echo Please set the correct DATASET_PATH in this file before running Step 1.
+    set /p CONTINUE="Type C then Enter to cancel, or press Enter to continue anyway: "
+    if /I "%CONTINUE%"=="C" (
+        echo Aborting per user request.
+        exit /b 1
     )
-    REM Remove any leading spaces from timestamp
-    set "timestamp=!timestamp: =0!"
-    REM Append timestamp to project directory
-    set "ACTUAL_PROJECT_DIR=!PROJECT_DIR!_!timestamp!"
-    echo Timestamp mode enabled. Generated timestamp: !timestamp!
 ) else (
-    set "ACTUAL_PROJECT_DIR=!PROJECT_DIR!"
+    echo DATASET_PATH found: %DATASET_PATH%
 )
 
-echo Using project directory: !ACTUAL_PROJECT_DIR!
+REM Notify about OUTPUT_DIR and CLEAN_START implications
+if exist "%OUTPUT_DIR%" (
+    if "%CLEAN_START%"=="1" (
+        echo.
+        echo NOTE: CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: %OUTPUT_DIR%
+    ) else (
+        echo.
+        echo NOTE: OUTPUT_DIR already exists and may be reused/overwritten: %OUTPUT_DIR%
+        echo If you want a fresh start, set CLEAN_START=1 at the top of this file.
+    )
+) else (
+    echo OUTPUT_DIR does not exist yet and will be created when needed: %OUTPUT_DIR%
+)
+
+REM Quick check for core Python packages (detailed environment check)
 echo.
+echo Environmental check: Python and core libraries
+python -c "import platform;print('Python',platform.python_version());
+try: import torch;print('PyTorch',getattr(torch,'__version__',None));print('CUDA available',torch.cuda.is_available());
+except Exception as e: print('PyTorch import failed:',e);
+try: import ultralytics; print('Ultralytics present');
+except Exception as e: print('Ultralytics import failed:',e);
+try: import pandas; print('Pandas present');
+except Exception as e: print('Pandas import failed:',e)"
+
+REM If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step
+if "%VERBOSE%"=="1" (
+    echo.
+    echo [VERBOSE] Commands summary (short):
+    if "%RUN_STEP_1%"=="1" echo [VERBOSE] Step 1: python Step_1_Train.py --dataset "%DATASET_PATH%" --model %MODEL% --epochs %EPOCHS% --project "%PROJECT_DIR%" --outputDir "%OUTPUT_DIR%" [plus tuning flags if enabled]
+    if "%RUN_STEP_2%"=="1" echo [VERBOSE] Step 2: python Step_2_Evaluate.py --project "%PROJECT_DIR%" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output "%EVAL_OUTPUT%"
+    if "%RUN_STEP_3%"=="1" echo [VERBOSE] Step 3: python Step_3_Visualize.py --csv "%PROJECT_DIR%/EvaluationResults.csv" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI%
+    if "%RUN_STEP_4%"=="1" echo [VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv "%PROJECT_DIR%/EvaluationResults.csv" --dataset "%MULTITRIAL_DATASET%" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output "%PROJECT_DIR%/MultiTrialResults_WithTraining"
+    if "%RUN_STEP_5%"=="1" echo [VERBOSE] Step 5: python Step_5_Explainability.py --project "%PROJECT_DIR%" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%
+)
+
+REM If DRY_RUN set, do not execute the following commands; exit after printing summaries
+if "%DRY_RUN%"=="1" (
+    echo DRY_RUN=1 set - exiting after printing command summaries.
+    exit /b 0
+)
 
 if !RUN_STEP_1! equ 1 (
     echo.

@@ -2,7 +2,7 @@
 
 [![Repo Size](https://img.shields.io/github/repo-size/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher?style=flat-square)](https://github.com/HossamBalaha)
 [![Python](https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square)](README.md)
-[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D1.0-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.7-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics YOLO11](https://img.shields.io/badge/Model-YOLO11-brightgreen.svg)](https://docs.ultralytics.com/models/yolov11/)
 [![Status](https://img.shields.io/badge/status-Active-brightgreen?style=flat-square)](README.md)
 [![Dependencies](https://img.shields.io/badge/Dependencies-numpy%20%7C%20torch%20%7C%20pandas-lightgrey.svg)](requirements.txt)
@@ -1143,6 +1143,6 @@ for the definitive terms.
 - **PyTorch:** https://pytorch.org/
 - **scikit-learn:** https://scikit-learn.org/
 - **Pandas:** https://pandas.pydata.org/
-- **IQ-OTHNCCD Dataset:** Iraq-Oncology Teaching Hospital
+- **Matplotlib:** https://matplotlib.org/
 
 ---
