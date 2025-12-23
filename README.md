@@ -1,5 +1,14 @@
 # YOLO11 Universal Image Classification Pipeline
 
+[![Repo Size](https://img.shields.io/github/repo-size/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher?style=flat-square)](https://github.com/HossamBalaha)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square)](README.md)
+[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D1.0-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Ultralytics YOLO11](https://img.shields.io/badge/Model-YOLO11-brightgreen.svg)](https://docs.ultralytics.com/models/yolov11/)
+[![Status](https://img.shields.io/badge/status-Active-brightgreen?style=flat-square)](README.md)
+[![Dependencies](https://img.shields.io/badge/Dependencies-numpy%20%7C%20torch%20%7C%20pandas-lightgrey.svg)](requirements.txt)
+[![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENSE)
+[![Support Me](https://img.shields.io/badge/Support-☕%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://coff.ee/hossambalaha)
+
 Complete end-to-end pipeline for training, evaluating, and validating YOLO11 classification models on **any image
 classification dataset** with comprehensive model and hyperparameter tuning, experiment limiting, and robust multi-trial
 validation.
@@ -30,6 +39,7 @@ validation.
 12. [Troubleshooting](#-troubleshooting)
 13. [Project Structure](#-project-structure)
 14. [References](#-references)
+15. [License](#-license)
 
 ---
 
@@ -1095,121 +1105,35 @@ Files generated:
 
 ---
 
-## 🐛 Troubleshooting
+## 📜 License
 
-### GPU Not Found
+This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0).
+See the full license text in the repository: `LICENCE` (top-level file) or:
+https://creativecommons.org/licenses/by-nc/4.0/legalcode
 
-```bash
-# Check CUDA availability.
-nvidia-smi
+Summary:
 
-# Verify PyTorch GPU support.
-python -c "import torch; print(torch.cuda.is_available())"
+- You are free to share and adapt the material for non-commercial purposes only.
+- You must give appropriate credit and indicate if changes were made.
+- Commercial use requires a separate license from the project author.
 
-# Install with CUDA 11.8.
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118
+Recommended credit/citation (plain text):
+"Courtesy of Hossam Magdy Balaha —
+Complete-YOLO-Classification-Pipeline-Launcher — https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+
+Recommended BibTeX entry:
+
+```bibtex
+@misc{CompleteYOLOPipeline2025,
+  title = {Complete-YOLO-Classification-Pipeline-Launcher},
+  author = {Hossam Magdy Balaha},
+  year = {2025},
+  howpublished = {\url{https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}}
+}
 ```
 
-### Dataset Not Found
-
-```bash
-# Check dataset path.
-ls "The IQ-OTHNCCD lung cancer dataset"
-
-# Or for custom datasets.
-python -c "from pathlib import Path; print(Path('your/dataset').exists())"
-```
-
-### Out of Memory (OOM)
-
-```bash
-# Reduce batch size.
-python Step_1_Train.py --dataset "path" --batch 8
-
-# Reduce image size.
-python Step_1_Train.py --dataset "path" --imgsz 416
-```
-
-### No Experiments Found
-
-```bash
-# Verify output directory exists.
-ls Experiments/Tuning/
-
-# Check evaluation command.
-python Step_2_Evaluate.py --project Experiments --subset tuning
-```
-
-### Launcher Script Not Executable
-
-```bash
-# Make the RunPipeline launcher executable on Linux/macOS and run it:
-chmod +x RunPipeline.sh
-./RunPipeline.sh
-
-# On Windows, run the batch directly:
-RunPipeline.bat
-```
-
-### KeyError: 'status' in Step 1
-
-Make sure you're using the latest version with the fix applied. This was resolved in recent updates.
-
----
-
-## 📁 Project Structure
-
-```
-.
-├── README.md                                # This file.
-├── requirements.txt                         # Python dependencies.
-├── .gitignore                               # Git ignore rules.
-│
-├── Step_1_Train.py                         # Training/Tuning.
-├── Step_2_Evaluate.py                      # Evaluation.
-├── Step_3_Visualize.py                     # Visualization.
-├── Step_4_MultiTrial.py                    # Multi-Trial Validation.
-├── Step_5_Explainability.py                # Explainability (new).
-│
-├── RunPipeline.bat / RunPipeline.sh        # Complete pipeline automation.
-│
-├── GenericDatasetHandler.py                # Universal dataset handler.
-├── hyperparameters.json                    # Hyperparameter search space.
-├── dataset_config_template.json            # Generic config template.
-├── dataset_config_iq_othnccd.json          # IQ-OTHNCCD specific config.
-├── dataset_config_ct_scan.json             # CT Scan specific config.
-│
-├── Experiments/                            # Output directory.
-│   ├── Tuning/                             # Tuned experiments (from Step 1).
-│   │   ├── yolo11n-cls_Default/
-│   │   ├── yolo11s-cls_LargeBatch/
-│   │   └── yolo11m-cls_HighLR/
-│   ├── EvaluationResults.csv               # Metrics summary (from Step 2).
-│   ├── EvaluationSummary.json              # JSON summary (from Step 2).
-│   ├── BubblePlot.png / BubblePlot.pdf     # Visualization (from Step 3).
-│   └── MultiTrialResults_WithTraining/     # Multi-trial outputs (from Step 4).
-│       ├── SummaryStatistics.json
-│       ├── TrialResults.json
-│       ├── TrialResults.csv
-│       ├── WeightedMetrics.csv
-│       ├── AllPredictions.npy
-│       ├── AllGroundTruths.npy
-│       ├── AllProbabilities.npy
-│       ├── CompleteResults.pkl
-│       ├── MultiTrial_ROC_AUC.pdf
-│       └── MultiTrial_PRC.pdf
-│
-├── The IQ-OTHNCCD lung cancer dataset/     # Input dataset.
-│   ├── Bengin cases/
-│   ├── Malignant cases/
-│   └── Normal cases/
-│
-└── PreparedDataset-YOLO/                   # Auto-generated YOLO format (from Step 1).
-    ├── dataset.yaml
-    ├── train/
-    ├── val/
-    └── test/
-```
+This is a short, human-readable summary for convenience and does not substitute for the full legal code. See `LICENCE`
+for the definitive terms.
 
 ---
 
@@ -1222,5 +1146,3 @@ Make sure you're using the latest version with the fix applied. This was resolve
 - **IQ-OTHNCCD Dataset:** Iraq-Oncology Teaching Hospital
 
 ---
-
-**Happy Training! 🚀**
