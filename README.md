@@ -1067,6 +1067,103 @@ Files generated:
 
 ---
 
+## 🛠️ Troubleshooting
+
+Quick, actionable fixes for common problems when running the pipeline:
+
+- Python import errors (e.g., `ultralytics`, `torch`, `pandas`):
+    - Ensure you installed requirements: `pip install -r requirements.txt` or install the listed packages.
+    - If using `conda`, activate the environment containing the packages before running the scripts.
+    - Run `python -c "import torch, ultralytics, pandas"` to confirm imports.
+
+- `nvidia-smi` not found or `torch.cuda.is_available()` returns False:
+    - Make sure NVIDIA drivers and CUDA are installed correctly for your GPU.
+    - Confirm PyTorch was installed with CUDA support for your CUDA version.
+    - If no GPU is available, set device flags to `cpu` in the launcher or use per-step `--device cpu`.
+
+- Dataset path / file not found errors:
+    - Verify `DATASET_PATH` in `RunPipeline.sh` / `RunPipeline.bat` points to your dataset root.
+    - Use the `dataset_config_*.json` templates if your dataset uses non-standard folder names.
+    - For interactive runs the launcher will warn when the dataset path is missing and let you continue or cancel.
+
+- Permission errors when creating output directories or writing weights:
+    - Choose an output directory under your home/user folder or run the terminal with appropriate permissions.
+    - Check that antivirus or cloud-sync tools (OneDrive/Dropbox) are not locking files.
+
+- Long-running jobs / resource exhaustion:
+    - Reduce `EPOCHS`, `TUNE_EPOCHS`, or `NUM_TRIALS` for quick tests.
+    - Use smaller models (e.g., `yolo11n-cls.pt`) for smoke tests.
+    - Use `DRY_RUN=1` or `VERBOSE=1` in the launchers to preview commands without executing them.
+
+- Script exits with non-zero error codes during Steps 1–4:
+    - Inspect the printed error trace above the exit message.
+    - Re-run the failing step locally with smaller inputs to reproduce and debug.
+    - Use `--resume` for tuning runs to continue from saved progress when appropriate.
+
+- Explainability (Step 5) issues:
+    - If `--run` cannot be located, confirm the named run exists under the `PROJECT_DIR` and contains a `weights`
+      folder.
+    - If using `--weights`, provide an absolute or relative path to the `.pt` file.
+    - Try smaller `--maxImages` to debug per-image failures.
+
+If a problem persists, open an issue with:
+
+- The command you ran
+- The exact error message and traceback
+- Python and package versions (output of `python --version` and `python -c "import torch;print(torch.__version__)"`)
+
+---
+
+## 📁 Project Structure
+
+A short overview of the repository layout and the role of main files.
+
+- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 1–5 and expose top-level configuration
+  variables.
+- `Step_1_Train.py`  — Prepare dataset (YOLO format), train models, and optionally run hyperparameter tuning.
+- `Step_2_Evaluate.py`  — Evaluate experiments and produce `EvaluationResults.csv`.
+- `Step_3_Visualize.py`  — Produce publication-ready figures (BubblePlot, etc.) from evaluation CSVs.
+- `Step_4_MultiTrial.py`  — Run multi-trial robustness experiments (re-train and evaluate multiple times).
+- `Step_5_Explainability.py`  — Generate CAM/saliency overlays and per-image explainability outputs.
+- `GenericDatasetHandler.py`  — Utilities to detect and convert dataset layouts into the pipeline's expected format.
+- `dataset_config_*.json`  — Sample dataset mapping templates (use or adapt these for custom folder/name mappings).
+- `hyperparameters.json`  — Hyperparameter sets used by the tuning mode.
+- `requirements.txt`  — Python dependencies for the project.
+- `README.md`, `LICENCE` — Documentation and license.
+
+Example tree (top-level files):
+
+```
+Complete-YOLO-Classification-Pipeline-Launcher/
+├── RunPipeline.sh
+├── RunPipeline.bat
+├── Step_1_Train.py
+├── Step_2_Evaluate.py
+├── Step_3_Visualize.py
+├── Step_4_MultiTrial.py
+├── Step_5_Explainability.py
+├── GenericDatasetHandler.py
+├── dataset_config_template.json
+├── dataset_config_iq_othnccd.json
+├── dataset_config_ct_scan.json
+├── hyperparameters.json
+├── requirements.txt
+├── README.md
+└── LICENCE
+```
+
+---
+
+## 📚 References
+
+- **YOLO11:** https://docs.ultralytics.com/models/yolov11/
+- **PyTorch:** https://pytorch.org/
+- **scikit-learn:** https://scikit-learn.org/
+- **Pandas:** https://pandas.pydata.org/
+- **Matplotlib:** https://matplotlib.org/
+
+---
+
 ## 📜 License
 
 This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0).
@@ -1097,14 +1194,5 @@ Recommended BibTeX entry:
 This is a short, human-readable summary for convenience and does not substitute for the full legal code. See `LICENCE`
 for the definitive terms.
 
----
-
-## 📚 References
-
-- **YOLO11:** https://docs.ultralytics.com/models/yolov11/
-- **PyTorch:** https://pytorch.org/
-- **scikit-learn:** https://scikit-learn.org/
-- **Pandas:** https://pandas.pydata.org/
-- **Matplotlib:** https://matplotlib.org/
 
 ---
