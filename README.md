@@ -15,11 +15,20 @@ validation.
 
 **Works with:**
 
-- ✅ IQ-OTHNCCD lung cancer dataset (3 classes: Benign/Malignant/Normal)
-- ✅ CT Scan lung cancer dataset (5 classes: Adenocarcinoma/Large Cell/Squamous Cell/Benign/Normal)
+- ✅ Any image classification dataset (nested folders, flat naming, or pre-split)
 - ✅ CIFAR-style datasets
-- ✅ Medical imaging datasets
-- ✅ Any custom image classification dataset
+- ✅ Medical imaging datasets and other domain-specific datasets
+- ✅ Any custom image classification dataset via a small JSON mapping file when needed
+
+> Note: The code in this repository was tested during development on several datasets (for example, the IQ-OTHNCCD and a
+> CT-scan lung dataset). Sample dataset configuration files for those tests are included (e.g.
+`dataset_config_iq_othnccd.json`, `dataset_config_ct_scan.json`) and can be used as templates.
+
+**Author:** Hossam Magdy Balaha  
+**GitHub:** [https://github.com/HossamBalaha](https://github.com/HossamBalaha)  
+**CV:** [hossambalaha.github.io](https://hossambalaha.github.io/)  
+**Support:** [☕ Buy Me a Coffee](https://coff.ee/hossambalaha)  
+**Status:** Active Development
 
 ---
 
@@ -59,13 +68,10 @@ RunPipeline.bat           # Windows
 
 ### Quick Test (15 minutes)
 
-**IQ-OTHNCCD Dataset:**
-
 ```bash
-# Train on IQ-OTHNCCD with quick 5-epoch test.
+# Quick smoke test on a small dataset or subset (replace with your dataset path).
 python Step_1_Train.py \
-  --dataset "The IQ-OTHNCCD lung cancer dataset" \
-  --datasetConfig dataset_config_iq_othnccd.json \
+  --dataset "path/to/small_dataset" \
   --epochs 5 \
   --tune \
   --maxExperiments 3
@@ -76,7 +82,7 @@ python Step_2_Evaluate.py --project Experiments --subset tuning
 # Visualize results.
 python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --dpi 720
 
-# Multi-trial validation.
+# Multi-trial validation (small quick run).
 python Step_4_MultiTrial.py \
   --evalCsv Experiments/EvaluationResults.csv \
   --dataset PreparedDataset-YOLO \
@@ -88,26 +94,11 @@ python Step_4_MultiTrial.py \
 # python Step_1_Train.py --dataset "..." --tune --resume
 ```
 
-**CT Scan Dataset:**
-
-```bash
-# Train on CT Scan dataset with quick 5-epoch test.
-python Step_1_Train.py \
-  --dataset "CT Scan Images of Lung Cancer Patients/Lung Cancer Dataset" \
-  --datasetConfig dataset_config_ct_scan.json \
-  --epochs 5 \
-  --tune \
-  --maxExperiments 3
-
-# Then run Evaluate, Visualize, and MultiTrial steps as above.
-```
-
-### Production Pipeline (3-5 hours)
-
-```bash
-# Complete tuning and validation workflow.
-./RunPipeline.sh
-```
+> Notes:
+> - Use the included `dataset_config_*.json` files as templates for custom class mappings if your dataset uses
+    non-standard folder names.
+> - The repository includes sample configs that were used during testing (e.g. `dataset_config_iq_othnccd.json`,
+    `dataset_config_ct_scan.json`).
 
 ---
 
@@ -247,31 +238,12 @@ dataset/
 
 ✅ Auto-detected. Existing splits used.
 
-#### 4. **IQ-OTHNCCD Lung Cancer Dataset**
+#### 4. **Domain-specific / Medical Datasets (Example mappings)**
 
-```
-dataset/
-├── Bengin cases/           (with typo)
-├── Malignant cases/
-└── Normal cases/
-```
+Some datasets use non-standard folder names or typos. Use a `dataset_config.json` mapping file to normalize class names
+and folder labels. Sample mapping files are included in the repo and can be adapted to your dataset.
 
-✅ Use `dataset_config_iq_othnccd.json` to fix class names and auto-map (3 classes).
-
-#### 5. **CT Scan Lung Cancer Dataset**
-
-```
-dataset/
-├── adenocarcinoma/
-├── large cell carcinoma/
-├── squamous cell carcinoma/
-├── Benign cases/
-└── Normal cases/
-```
-
-✅ Use `dataset_config_ct_scan.json` to standardize class names and auto-map (5 classes).
-
-#### 6. **Custom Structures**
+#### 5. **Custom Structures**
 
 Use `dataset_config.json` for custom class mappings:
 
@@ -429,27 +401,19 @@ TIMESTAMP_POSTFIX=1
 **Note:** Timestamp functionality is only available when using RunPipeline.bat or RunPipeline.sh scripts.
 For individual Step 1 execution, use `--project` with custom names if you need versioning.
 
-**IQ-OTHNCCD with Config:**
+**Example: Using a dataset config template**
 
 ```bash
 python Step_1_Train.py \
-  --dataset "The IQ-OTHNCCD lung cancer dataset" \
-  --datasetConfig dataset_config_iq_othnccd.json \
+  --dataset "path/to/your/dataset" \
+  --datasetConfig dataset_config_template.json \
   --model yolo11m-cls.pt \
   --epochs 50 \
   --tune
 ```
 
-**CT Scan Dataset with Config:**
-
-```bash
-python Step_1_Train.py \
-  --dataset "CT Scan Images of Lung Cancer Patients/Lung Cancer Dataset" \
-  --datasetConfig dataset_config_ct_scan.json \
-  --model yolo11m-cls.pt \
-  --epochs 50 \
-  --tune
-```
+(For convenience the repository contains sample dataset config files used during development; inspect
+`dataset_config_iq_othnccd.json` and `dataset_config_ct_scan.json` for concrete mapping examples.)
 
 ### Output Structure
 
@@ -941,11 +905,9 @@ RUN_STEP_3=0  # 1 to enable visualization
 RUN_STEP_4=1  # 1 to enable multi-trial validation
 
 # Common settings
-# Dataset options:
-#   IQ-OTHNCCD: "The IQ-OTHNCCD lung cancer dataset" + dataset_config_iq_othnccd.json
-#   CT Scan:    "CT Scan Images of Lung Cancer Patients/Lung Cancer Dataset" + dataset_config_ct_scan.json
-DATASET_PATH="The IQ-OTHNCCD lung cancer dataset"
-DATASET_CONFIG="dataset_config_iq_othnccd.json"
+# Dataset options: set DATASET_PATH to your dataset root and optionally provide a dataset_config JSON mapping file.
+DATASET_PATH="path/to/your/dataset"
+DATASET_CONFIG="dataset_config_template.json"  # or another dataset_config file in the repo
 OUTPUT_DIR="PreparedDataset-YOLO"
 PROJECT_DIR="Experiments"
 RANDOM_SEED=42
@@ -1021,20 +983,20 @@ Define search space for tuning:
 
 ### Dataset Configuration
 
-**dataset_config_iq_othnccd.json:**
-
-Pre-configured for IQ-OTHNCCD:
+**Sample mapping file (template):**
 
 ```json
 {
-  "name": "IQ-OTHNCCD Lung Cancer Dataset",
+  "name": "Example Dataset",
   "classMappings": {
-    "Bengin cases": "Benign",
-    "Malignant cases": "Malignant",
-    "Normal cases": "Normal"
+    "folder_class1": "class1",
+    "folder_class2": "class2"
   }
 }
 ```
+
+(Concrete sample configs used during development are available in the repository and named
+`dataset_config_iq_othnccd.json`, `dataset_config_ct_scan.json`.)
 
 ---
 

@@ -15,29 +15,71 @@ REM ========================================================================
 
 setlocal enabledelayedexpansion
 
-REM Simple argument parsing: support --help / -h to show usage
-if "%~1"=="--help" goto :show_help
-if "%~1"=="-h" goto :show_help
+REM Show help if requested
+if "%~1"=="--help" (
+    echo.
+    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
+    echo.
+    echo Usage:
+    echo   RunPipeline.bat            Run the pipeline using settings in this file
+    echo   RunPipeline.bat --help     Show this help message and exit
+    echo.
+    echo Common options (edit directly in this file):
+    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
+    echo   DATASET_PATH     Path to your dataset (required for Step 1)
+    echo   PROJECT_DIR      Where experiment outputs are written
+    echo   VERBOSE=1        Print exact commands that will be run
+    echo   DRY_RUN=1        Print commands but do not execute them
+    echo.
+    echo Example: set VERBOSE=1 and run to see exact commands before execution.
+    goto :eof
+)
+if "%~1"=="-h" (
+    echo.
+    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
+    echo.
+    echo Usage:
+    echo   RunPipeline.bat            Run the pipeline using settings in this file
+    echo   RunPipeline.bat --help     Show this help message and exit
+    echo.
+    echo Common options (edit directly in this file):
+    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
+    echo   DATASET_PATH     Path to your dataset (required for Step 1)
+    echo   PROJECT_DIR      Where experiment outputs are written
+    echo   VERBOSE=1        Print exact commands that will be run
+    echo   DRY_RUN=1        Print commands but do not execute them
+    echo.
+    echo Example: set VERBOSE=1 and run to see exact commands before execution.
+    goto :eof
+)
 
-REM (Help label placed here)
-:show_help
+REM Beginner-friendly guidance (matches RunPipeline.sh)
 echo.
-echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
-echo
-echo Usage:
-echo   RunPipeline.bat            Run the pipeline using settings in this file
-echo   RunPipeline.bat --help     Show this help message and exit
-echo
-echo Common options (edit directly in this file):
-echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
-echo   DATASET_PATH     Path to your dataset (required for Step 1)
-echo   PROJECT_DIR      Where experiment outputs are written
-echo   VERBOSE=1        Print exact commands that will be run
-echo   DRY_RUN=1        Print commands but do not execute them
-echo
-echo Example: set VERBOSE=1 and run to see exact commands before execution.
-echo
-goto :eof
+echo NOTE: Edit this file to configure which steps to run and dataset paths.
+echo To enable a step set RUN_STEP_1=1 (or 2/3/4/5) near the top of this file.
+echo For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!).
+echo.
+
+echo ----------------------------------------------------------------------
+echo BEGINNER GUIDE - Quick actions and tips
+echo 1) If you are new: start with only Step 5 (explainability) to test the repo quickly
+echo    - set RUN_STEP_5=1 and all other RUN_STEP_* to 0, then run RunPipeline.bat
+echo 2) To run training later:
+echo    - set RUN_STEP_1=1 and ensure DATASET_PATH points to your image folder
+echo    - DATASET_PATH: provide full path. Use quotes around paths with spaces.
+echo 3) Important variables to customize:
+echo    - DATASET_PATH  : your raw dataset location
+echo    - OUTPUT_DIR    : where the prepared YOLO dataset will be written
+echo    - PROJECT_DIR   : where experiment outputs (models, CSVs) will be stored
+echo    - MODEL/EPOCHS/BATCH_SIZE: control model and training duration
+echo 4) If you don't have a GPU, set device flags to "cpu" (runs will be slower).
+echo 5) Quick environment checks before running:
+echo    - Check Python:    python --version
+echo    - Check GPU:       nvidia-smi   (if you have NVIDIA drivers)
+echo    - Check packages:  python -c "import ultralytics,torch,pandas"  (no output means imports succeeded)
+echo 6) Resuming long tuning runs: use RESUME_TUNING=1 to skip completed experiments (keep PROJECT_DIR the same)
+echo 7) If you see permission errors, run the terminal as Administrator or choose folders under your user directory.
+echo ----------------------------------------------------------------------
 
 REM ========================================================================
 REM PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable
@@ -60,17 +102,17 @@ REM ========================================================================
 
 REM Dataset path - works with any image classification dataset
 REM Examples:
-REM   "The IQ-OTHNCCD lung cancer dataset"
+REM   "path/to/your/dataset"
 REM   "path/to/cifar10"
 REM   "medical_images"
-REM For Windows local: "The IQ-OTHNCCD lung cancer dataset"
-set "DATASET_PATH=C:\Users\Hossam\Downloads\IQ-OTHNCCD\CT Scan Images of Lung Cancer Patients\Lung Cancer Dataset"
+REM Set DATASET_PATH to your dataset root before running Step 1.
+set "DATASET_PATH=path\to\your\dataset"
 
-REM Dataset configuration file for IQ-OTHNCCD
-set "DATASET_CONFIG=dataset_config_ct_scan.json"
+REM Dataset configuration file (use template or one of the sample configs in the repo)
+set "DATASET_CONFIG=dataset_config_template.json"
 
 REM Output directory for prepared YOLO format dataset
-set "OUTPUT_DIR=Lung Cancer Dataset YOLO"
+set "OUTPUT_DIR=PreparedDataset-YOLO"
 
 REM Project directory where all results will be saved
 set "PROJECT_DIR=Experiments"
@@ -177,13 +219,13 @@ REM Path to prepared dataset for multi-trial
 set "MULTITRIAL_DATASET=%OUTPUT_DIR%"
 
 REM Number of independent trials to run
-set "NUM_TRIALS=10"
+set "NUM_TRIALS=3"
 
 REM Train/test split ratio for each trial (0.8 = 80% train, 20% test)
 set "TRIAL_TRAIN_SPLIT=0.8"
 
 REM Number of epochs for training in each trial
-set "TRIAL_EPOCHS=100"
+set "TRIAL_EPOCHS=4"
 
 REM Batch size for trial training
 set "TRIAL_BATCH_SIZE=16"
