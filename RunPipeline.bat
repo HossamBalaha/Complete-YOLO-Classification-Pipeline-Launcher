@@ -1,88 +1,87 @@
 @echo off
 REM ========================================================================
-REM Complete Classification Pipeline Launcher
+REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
-REM   Step 1: Train/Tune YOLO11 models
-REM   Step 2: Evaluate all experiments
-REM   Step 3: Visualize results
-REM   Step 4: Multi-trial robust validation
-REM   Step 5: Explainability (e.g. Grad-CAM)
-REM
-REM Works with ANY image classification dataset - not limited to IQ-OTHNCCD
-REM Edit the CONFIGURATION section below to customize all parameters
+REM   Step 1: Train/Tune YOLO11 models.
+REM   Step 2: Evaluate all experiments.
+REM   Step 3: Visualize results.
+REM   Step 4: Multi-trial robust validation.
+REM   Step 5: Explainability (e.g. Grad-CAM).
+REM Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
+REM Edit the CONFIGURATION section below to customize all parameters.
 REM ========================================================================
 
 setlocal enabledelayedexpansion
 
-REM Show help if requested
+REM Show help if requested.
 if "%~1"=="--help" (
     echo.
-    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
+    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help.
     echo.
     echo Usage:
-    echo   RunPipeline.bat            Run the pipeline using settings in this file
-    echo   RunPipeline.bat --help     Show this help message and exit
+    echo   RunPipeline.bat            Run the pipeline using settings in this file.
+    echo   RunPipeline.bat --help     Show this help message and exit.
     echo.
     echo Common options (edit directly in this file):
-    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
-    echo   DATASET_PATH     Path to your dataset (required for Step 1)
-    echo   PROJECT_DIR      Where experiment outputs are written
-    echo   VERBOSE=1        Print exact commands that will be run
-    echo   DRY_RUN=1        Print commands but do not execute them
+    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step.
+    echo   DATASET_PATH     Path to your dataset (required for Step 1).
+    echo   PROJECT_DIR      Where experiment outputs are written.
+    echo   VERBOSE=1        Print exact commands that will be run.
+    echo   DRY_RUN=1        Print commands but do not execute them.
     echo.
     echo Example: set VERBOSE=1 and run to see exact commands before execution.
     goto :eof
 )
 if "%~1"=="-h" (
     echo.
-    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help
+    echo Complete-YOLO-Classification-Pipeline-Launcher - Launcher help.
     echo.
     echo Usage:
-    echo   RunPipeline.bat            Run the pipeline using settings in this file
-    echo   RunPipeline.bat --help     Show this help message and exit
+    echo   RunPipeline.bat            Run the pipeline using settings in this file.
+    echo   RunPipeline.bat --help     Show this help message and exit.
     echo.
     echo Common options (edit directly in this file):
-    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step
-    echo   DATASET_PATH     Path to your dataset (required for Step 1)
-    echo   PROJECT_DIR      Where experiment outputs are written
-    echo   VERBOSE=1        Print exact commands that will be run
-    echo   DRY_RUN=1        Print commands but do not execute them
+    echo   RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step.
+    echo   DATASET_PATH     Path to your dataset (required for Step 1).
+    echo   PROJECT_DIR      Where experiment outputs are written.
+    echo   VERBOSE=1        Print exact commands that will be run.
+    echo   DRY_RUN=1        Print commands but do not execute them.
     echo.
     echo Example: set VERBOSE=1 and run to see exact commands before execution.
     goto :eof
 )
 
-REM Beginner-friendly guidance (matches RunPipeline.sh)
+REM Beginner-friendly guidance (matches RunPipeline.sh).
 echo.
 echo NOTE: Edit this file to configure which steps to run and dataset paths.
 echo To enable a step set RUN_STEP_1=1 (or 2/3/4/5) near the top of this file.
 echo For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!).
 echo.
 
-echo ----------------------------------------------------------------------
-echo BEGINNER GUIDE - Quick actions and tips
-echo 1) If you are new: start with only Step 5 (explainability) to test the repo quickly
-echo    - set RUN_STEP_5=1 and all other RUN_STEP_* to 0, then run RunPipeline.bat
+echo -----------------------------------------------------------------------
+echo BEGINNER GUIDE - Quick actions and tips.
+echo 1) If you are new: start with only Step 5 (explainability) to test the repo quickly.
+echo    - set RUN_STEP_5=1 and all other RUN_STEP_* to 0, then run RunPipeline.bat.
 echo 2) To run training later:
-echo    - set RUN_STEP_1=1 and ensure DATASET_PATH points to your image folder
+echo    - set RUN_STEP_1=1 and ensure DATASET_PATH points to your image folder.
 echo    - DATASET_PATH: provide full path. Use quotes around paths with spaces.
 echo 3) Important variables to customize:
-echo    - DATASET_PATH  : your raw dataset location
-echo    - OUTPUT_DIR    : where the prepared YOLO dataset will be written
-echo    - PROJECT_DIR   : where experiment outputs (models, CSVs) will be stored
-echo    - MODEL/EPOCHS/BATCH_SIZE: control model and training duration
+echo    - DATASET_PATH  : your raw dataset location.
+echo    - OUTPUT_DIR    : where the prepared YOLO dataset will be written.
+echo    - PROJECT_DIR   : where experiment outputs (models, CSVs) will be stored.
+echo    - MODEL/EPOCHS/BATCH_SIZE: control model and training duration.
 echo 4) If you don't have a GPU, set device flags to "cpu" (runs will be slower).
 echo 5) Quick environment checks before running:
-echo    - Check Python:    python --version
-echo    - Check GPU:       nvidia-smi   (if you have NVIDIA drivers)
-echo    - Check packages:  python -c "import ultralytics,torch,pandas"  (no output means imports succeeded)
-echo 6) Resuming long tuning runs: use RESUME_TUNING=1 to skip completed experiments (keep PROJECT_DIR the same)
+echo    - Check Python:    python --version.
+echo    - Check GPU:       nvidia-smi   (if you have NVIDIA drivers).
+echo    - Check packages:  python -c "import ultralytics,torch,pandas"  (no output means imports succeeded).
+echo 6) Resuming long tuning runs: use RESUME_TUNING=1 to skip completed experiments (keep PROJECT_DIR the same).
 echo 7) If you see permission errors, run the terminal as Administrator or choose folders under your user directory.
-echo ----------------------------------------------------------------------
+echo -----------------------------------------------------------------------
 
 REM ========================================================================
-REM PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable
+REM PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable.
 REM ========================================================================
 set "RUN_STEP_1=0"
 set "RUN_STEP_2=0"
@@ -90,10 +89,10 @@ set "RUN_STEP_3=0"
 set "RUN_STEP_4=0"
 set "RUN_STEP_5=1"
 
-REM Verbose flag: set to 1 to print summary commands before running each step (useful for debugging)
+REM Verbose flag: set to 1 to print summary commands before running each step (useful for debugging).
 set "VERBOSE=0"
 
-REM Dry-run flag: set to 1 to only print commands without executing them
+REM Dry-run flag: set to 1 to only print commands without executing them.
 set "DRY_RUN=0"
 
 REM Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error (useful when double-clicking the script).
@@ -101,10 +100,10 @@ REM Set to 0 to exit immediately on errors (useful for CI / unattended runs).
 set "PAUSE_ON_ERROR=1"
 
 REM ========================================================================
-REM COMMON CONFIGURATION
+REM COMMON CONFIGURATION.
 REM ========================================================================
 
-REM Dataset path - works with any image classification dataset
+REM Dataset path - works with any image classification dataset.
 REM Examples:
 REM   "path/to/your/dataset"
 REM   "path/to/cifar10"
@@ -112,50 +111,39 @@ REM   "medical_images"
 REM Set DATASET_PATH to your dataset root before running Step 1.
 set "DATASET_PATH=path\to\your\dataset"
 
-REM Dataset configuration file (use template or one of the sample configs in the repo)
+REM Dataset configuration file (use template or one of the sample configs in the repo).
 set "DATASET_CONFIG=dataset_config_template.json"
 
-REM Output directory for prepared YOLO format dataset
+REM Output directory for prepared YOLO format dataset.
 set "OUTPUT_DIR=PreparedDataset-YOLO"
 
-REM Project directory where all results will be saved
+REM Project directory where all results will be saved.
 set "PROJECT_DIR=Experiments"
 
-REM Random seed for reproducibility
+REM Random seed for reproducibility.
 set "RANDOM_SEED=42"
 
-REM ------------------------------------------------------------------------
-REM Quick tips: common variables you may want to change before running:
-REM  - DATASET_PATH           : path to your dataset (required for Step 1)
-REM  - DATASET_CONFIG         : optional JSON mapping file (see dataset_config_*.json)
-REM  - OUTPUT_DIR             : where prepared YOLO dataset is written
-REM  - PROJECT_DIR            : general experiments/results root
-REM  - RUN_STEP_*             : enable/disable pipeline steps
-REM  - TIMESTAMP_POSTFIX      : 1 to append timestamp to project dir
-REM  - CLEAN_START            : 1 to delete old experiments before Step 1 (WARNING)
-REM ------------------------------------------------------------------------
-
 REM ========================================================================
-REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning
+REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
 REM ========================================================================
 
-REM YOLO model architecture
-REM Options: yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt, yolo11l-cls.pt, yolo11x-cls.pt
+REM YOLO model architecture.
+REM Options: yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt, yolo11l-cls.pt, yolo11x-cls.pt.
 set "MODEL=yolo11n-cls.pt"
 
-REM Training epochs for standard training
+REM Training epochs for standard training.
 set "EPOCHS=5"
 
-REM Image size for training
+REM Image size for training.
 set "IMG_SIZE=640"
 
-REM Batch size for training
+REM Batch size for training.
 set "BATCH_SIZE=16"
 
-REM Experiment name prefix
+REM Experiment name prefix.
 set "EXPERIMENT_NAME=Classification-Experiment"
 
-REM Data split ratios (train/val/test must sum to <= 1.0)
+REM Data split ratios (train/val/test must sum to <= 1.0).
 set "VAL_SPLIT=0.1"
 set "TEST_SPLIT=0.1"
 
@@ -173,7 +161,6 @@ REM Maximum number of experiments to run during tuning.
 REM If less than total possible, random subset will be selected.
 REM Leave empty (or "") to run all experiments.
 set "MAX_EXPERIMENTS=3"
-REM Example: set "MAX_EXPERIMENTS=10" to run only 10 random experiments.
 
 REM Resume tuning from previous progress?
 REM 1 = yes (load Tuning_Progress.json and skip completed experiments).
@@ -181,7 +168,7 @@ REM 0 = no (start fresh tuning).
 set "RESUME_TUNING=0"
 
 REM Clean start mode (removes existing project directory)?
-REM 1 = yes (delete existing experiments before starting - WARNING: deletes all data!).
+REM 1 = yes (delete existing experiments before starting - WARNING: deletes all previous experiments!).
 REM 0 = no (keep existing experiments).
 set "CLEAN_START=0"
 
@@ -191,62 +178,78 @@ REM 0 = no (use project name as-is).
 set "TIMESTAMP_POSTFIX=0"
 
 REM ========================================================================
-REM STEP 2 CONFIGURATION - Evaluation and Metrics Aggregation
+REM STEP 2 CONFIGURATION - Evaluation and Metrics Aggregation.
 REM ========================================================================
 
-REM Which experiments to evaluate
-REM Options: "tuning" (tuned models), "runs" (single runs), "all" (both)
+REM Which experiments to evaluate.
+REM Options: "tuning" (tuned models), "runs" (single runs), "all" (both).
 set "EVAL_SUBSET=tuning"
 
-REM Which split to evaluate on
-REM Options: "test", "val"
+REM Which split to evaluate on.
+REM Options: "test", "val".
 set "EVAL_SPLIT=test"
 
-REM Output filename for evaluation results
+REM Output filename for evaluation results.
 set "EVAL_OUTPUT=EvaluationResults.csv"
 
+REM Figures output directory for evaluation (optional).
+set "EVAL_FIGURES_DIR="
+
+REM Heavy evaluation flags.
+set "EVAL_HEAVY=0"
+set "EVAL_EXPORT_FAILURES=0"
+set "EVAL_ECE=0"
+
+REM Visualization flags for evaluation results.
+set "VIZ_CALIBRATION=0"
+set "VIZ_PERCLASS=0"
+set "VIZ_FAST=0"
+
+REM Multi-trial re-evaluation flag.
+set "MULTITRIAL_REEVAL_ONLY=0"
+
 REM ========================================================================
-REM STEP 3 CONFIGURATION - Result Visualization
+REM STEP 3 CONFIGURATION - Result Visualization.
 REM ========================================================================
 
-REM Figure size (WxH)
+REM Figure size (WxH).
 set "VIZ_FIGSIZE=14x10"
 
-REM DPI for output image
+REM DPI for output image.
 set "VIZ_DPI=720"
 
 REM ========================================================================
-REM STEP 4 CONFIGURATION - Multi-Trial Evaluation
+REM STEP 4 CONFIGURATION - Multi-Trial Evaluation.
 REM ========================================================================
 
-REM Path to prepared dataset for multi-trial
+REM Path to prepared dataset for multi-trial.
 set "MULTITRIAL_DATASET=%OUTPUT_DIR%"
 
-REM Number of independent trials to run
+REM Number of independent trials to run.
 set "NUM_TRIALS=3"
 
-REM Train/test split ratio for each trial (0.8 = 80% train, 20% test)
+REM Train/test split ratio for each trial (0.8 = 80% train, 20% test).
 set "TRIAL_TRAIN_SPLIT=0.8"
 
-REM Number of epochs for training in each trial
+REM Number of epochs for training in each trial.
 set "TRIAL_EPOCHS=4"
 
-REM Batch size for trial training
+REM Batch size for trial training.
 set "TRIAL_BATCH_SIZE=16"
 
 REM ========================================================================
-REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants)
+REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants).
 REM ========================================================================
 
 REM Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set empty).
-REM Example: yolo11n-cls_Default
+REM Example: yolo11n-cls_Default.
 set "EXPL_RUN=yolo11n-cls_VeryLowLR"
 
 REM Alternatively, point to a specific weights file to explain.
-REM Example: Experiments\yolo11n-cls_Default\weights\best.pt
+REM Example: Experiments\yolo11n-cls_Default\weights\best.pt.
 set "EXPL_WEIGHTS="
 
-REM Device: cpu | cuda
+REM Device: cpu | cuda.
 set "EXPL_DEVICE=cpu"
 
 REM Maximum images to process.
@@ -264,11 +267,10 @@ REM Example: "Lung Cancer Dataset YOLO\test" or full path.
 set "EXPL_INPUT_DIR=Lung Cancer Dataset YOLO\test"
 
 REM CAM variant: supported options include the following.
-REM   gradcam, gradcampp, xgradcam, eigencam, layercam, scorecam, ablationcam,
-REM   saliency, smoothgrad, guidedbackprop, integratedgradients, occlusion, gradxinput.
-REM Default selects 'layercam' here; change to any supported option above.
+REM   gradcam, gradcampp, xgradcam, eigencam, layercam, scorecam, ablationcam.
+REM Default selects 'gradcam' here; change to any supported option above.
 REM Use 'all' to run explainability for every supported method in sequence.
-set "EXPL_CAM_TYPE=all"
+set "EXPL_CAM_TYPE=gradcam"
 
 REM Figure parameters for explainability outputs.
 REM Size in inches WxH (e.g., 14x12). DPI controls resolution. font size controls text scaling.
@@ -277,7 +279,7 @@ set "EXPL_DPI=300"
 set "EXPL_FONTSIZE=16"
 
 REM ========================================================================
-REM OPTIONAL: Conda Environment Activation
+REM OPTIONAL: Conda Environment Activation.
 REM ========================================================================
 
 call conda activate tf
@@ -286,25 +288,25 @@ if errorlevel 1 (
 )
 
 REM ========================================================================
-REM EXECUTION
+REM EXECUTION.
 REM ========================================================================
 
-REM Show a short pre-flight summary before execution
+REM Show a short pre-flight summary before execution.
 echo.
-echo --------------------- Pre-flight summary -----------------------------
+echo --------------------- Pre-flight summary.
 echo Dataset path:    %DATASET_PATH%
 echo Dataset config:  %DATASET_CONFIG%
 echo Output dir:      %OUTPUT_DIR%
 echo Project dir:     %PROJECT_DIR%
 echo Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5%
-echo ----------------------------------------------------------------------
+echo -----------------------------------------------------------------------
 
 REM NOTE FOR BEGINNERS: The values above are the options the script will use.
 REM  - If DATASET_PATH is not correct, Step 1 (training) will fail. Double-check the folder exists.
 REM  - OUTPUT_DIR may be created or overwritten by Step 1 when preparing the dataset.
 REM  - PROJECT_DIR is where you will find results like EvaluationResults.csv and model weights.
 
-REM Check whether dataset path exists and warn the user
+REM Check whether dataset path exists and warn the user.
 if not exist "%DATASET_PATH%" (
     echo.
     echo WARNING: The configured DATASET_PATH does NOT exist:
@@ -319,7 +321,7 @@ if not exist "%DATASET_PATH%" (
     echo DATASET_PATH found: %DATASET_PATH%
 )
 
-REM Notify about OUTPUT_DIR and CLEAN_START implications
+REM Notify about OUTPUT_DIR and CLEAN_START implications.
 if exist "%OUTPUT_DIR%" (
     if "%CLEAN_START%"=="1" (
         echo.
@@ -333,9 +335,9 @@ if exist "%OUTPUT_DIR%" (
     echo OUTPUT_DIR does not exist yet and will be created when needed: %OUTPUT_DIR%
 )
 
-REM Quick check for core Python packages (detailed environment check)
+REM Quick check for core Python packages (detailed environment check).
 echo.
-echo Environmental check: Python and core libraries
+echo Environmental check: Python and core libraries.
 python -c "import platform;print('Python',platform.python_version());
 try: import torch;print('PyTorch',getattr(torch,'__version__',None));print('CUDA available',torch.cuda.is_available());
 except Exception as e: print('PyTorch import failed:',e);
@@ -344,18 +346,32 @@ except Exception as e: print('Ultralytics import failed:',e);
 try: import pandas; print('Pandas present');
 except Exception as e: print('Pandas import failed:',e)"
 
-REM If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step
+REM Build flag strings.
+set "maybeHeavy="
+if %EVAL_HEAVY%==1 set "maybeHeavy=%maybeHeavy% --heavy"
+if %EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --export_failures"
+if %EVAL_ECE%==1 set "maybeHeavy=%maybeHeavy% --ece"
+set "maybeVizCalib="
+if %VIZ_CALIBRATION%==1 set "maybeVizCalib=--calibration"
+set "maybeVizPerClass="
+if %VIZ_PERCLASS%==1 set "maybeVizPerClass=--perclass"
+set "maybeVizFast="
+if %VIZ_FAST%==1 set "maybeVizFast=--fast"
+set "maybeReevalOnly="
+if %MULTITRIAL_REEVAL_ONLY%==1 set "maybeReevalOnly=--reevalOnly"
+
+REM If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step.
 if "%VERBOSE%"=="1" (
     echo.
     echo [VERBOSE] Commands summary (short):
-    if "%RUN_STEP_1%"=="1" echo [VERBOSE] Step 1: python Step_1_Train.py --dataset "%DATASET_PATH%" --model %MODEL% --epochs %EPOCHS% --project "%PROJECT_DIR%" --outputDir "%OUTPUT_DIR%" [plus tuning flags if enabled]
-    if "%RUN_STEP_2%"=="1" echo [VERBOSE] Step 2: python Step_2_Evaluate.py --project "%PROJECT_DIR%" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output "%EVAL_OUTPUT%"
-    if "%RUN_STEP_3%"=="1" echo [VERBOSE] Step 3: python Step_3_Visualize.py --csv "%PROJECT_DIR%/EvaluationResults.csv" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI%
-    if "%RUN_STEP_4%"=="1" echo [VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv "%PROJECT_DIR%/EvaluationResults.csv" --dataset "%MULTITRIAL_DATASET%" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output "%PROJECT_DIR%/MultiTrialResults_WithTraining"
-    if "%RUN_STEP_5%"=="1" echo [VERBOSE] Step 5: python Step_5_Explainability.py --project "%PROJECT_DIR%" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%
+    if "%RUN_STEP_1%"=="1" echo [VERBOSE] Step 1: python Step_1_Train.py --dataset "%DATASET_PATH%" --model %MODEL% --epochs %EPOCHS% --project "%PROJECT_DIR%" --outputDir "%OUTPUT_DIR%" [plus tuning flags if enabled].
+    if "%RUN_STEP_2%"=="1" echo [VERBOSE] Step 2: python Step_2_Evaluate.py --project "%PROJECT_DIR%" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output "%EVAL_OUTPUT%" --figures_dir "%EVAL_FIGURES_DIR%" %maybeHeavy%.
+    if "%RUN_STEP_3%"=="1" echo [VERBOSE] Step 3: python Step_3_Visualize.py --csv "%PROJECT_DIR%/EvaluationResults.csv" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI% %maybeVizCalib% %maybeVizPerClass% %maybeVizFast%.
+    if "%RUN_STEP_4%"=="1" echo [VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv "%PROJECT_DIR%/EvaluationResults.csv" --dataset "%MULTITRIAL_DATASET%" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output "%PROJECT_DIR%/MultiTrialResults_WithTraining" %maybeReevalOnly%.
+    if "%RUN_STEP_5%"=="1" echo [VERBOSE] Step 5: python Step_5_Explainability.py --project "%PROJECT_DIR%" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%.
 )
 
-REM If DRY_RUN set, do not execute the following commands; exit after printing summaries
+REM If DRY_RUN set, do not execute the following commands; exit after printing summaries.
 if "%DRY_RUN%"=="1" (
     echo DRY_RUN=1 set - exiting after printing command summaries.
     exit /b 0
@@ -364,7 +380,7 @@ if "%DRY_RUN%"=="1" (
 if !RUN_STEP_1! equ 1 (
     echo.
     echo ========================================================================
-    echo Step 1: Training and Hyperparameter Tuning
+    echo Step 1: Training and Hyperparameter Tuning.
     echo ========================================================================
     echo NOTE: Step 1 will prepare the YOLO-format dataset in the Output dir and may overwrite files there.
     echo Dataset:        !DATASET_PATH!
@@ -383,7 +399,7 @@ if !RUN_STEP_1! equ 1 (
           --epochs !EPOCHS! ^
           --imgsz !IMG_SIZE! ^
           --batch !BATCH_SIZE! ^
-          --project "!ACTUAL_PROJECT_DIR!" ^
+          --project "!PROJECT_DIR!" ^
           --name "!EXPERIMENT_NAME!" ^
           --valSplit !VAL_SPLIT! ^
           --testSplit !TEST_SPLIT! ^
@@ -401,7 +417,7 @@ if !RUN_STEP_1! equ 1 (
           --epochs !EPOCHS! ^
           --imgsz !IMG_SIZE! ^
           --batch !BATCH_SIZE! ^
-          --project "!ACTUAL_PROJECT_DIR!" ^
+          --project "!PROJECT_DIR!" ^
           --name "!EXPERIMENT_NAME!" ^
           --valSplit !VAL_SPLIT! ^
           --testSplit !TEST_SPLIT! ^
@@ -415,7 +431,7 @@ if !RUN_STEP_1! equ 1 (
 
     if errorlevel 1 (
         echo ERROR: Step 1 failed!
-        pause
+        if "%PAUSE_ON_ERROR%"=="1" pause
         exit /b 1
     )
 )
@@ -423,24 +439,24 @@ if !RUN_STEP_1! equ 1 (
 if !RUN_STEP_2! equ 1 (
     echo.
     echo ========================================================================
-    echo Step 2: Evaluate All Experiments
+    echo Step 2: Evaluate All Experiments.
     echo ========================================================================
     echo NOTE: Step 2 expects previous training/tuning results to exist under the project directory.
-    echo Project:  !ACTUAL_PROJECT_DIR!
+    echo Project:  !PROJECT_DIR!
     echo Subset:   !EVAL_SUBSET!
     echo Split:    !EVAL_SPLIT!
     echo Output:   !EVAL_OUTPUT!
     echo.
 
     python Step_2_Evaluate.py ^
-      --project "!ACTUAL_PROJECT_DIR!" ^
+      --project "!PROJECT_DIR!" ^
       --subset !EVAL_SUBSET! ^
       --split !EVAL_SPLIT! ^
-      --output "!EVAL_OUTPUT!"
+      --output "!EVAL_OUTPUT!" --figures_dir "!EVAL_FIGURES_DIR!" %maybeHeavy%
 
     if errorlevel 1 (
         echo ERROR: Step 2 failed!
-        pause
+        if "%PAUSE_ON_ERROR%"=="1" pause
         exit /b 1
     )
 )
@@ -448,22 +464,22 @@ if !RUN_STEP_2! equ 1 (
 if !RUN_STEP_3! equ 1 (
     echo.
     echo ========================================================================
-    echo Step 3: Visualize Results
+    echo Step 3: Visualize Results.
     echo ========================================================================
     echo NOTE: Visualization reads the CSV file generated by Step 2.
-    echo CSV File:  !ACTUAL_PROJECT_DIR!/EvaluationResults.csv
+    echo CSV File:  !PROJECT_DIR!/EvaluationResults.csv
     echo Figure:    !VIZ_FIGSIZE!
     echo DPI:       !VIZ_DPI!
     echo.
 
     python Step_3_Visualize.py ^
-      --csv "!ACTUAL_PROJECT_DIR!/EvaluationResults.csv" ^
+      --csv "!PROJECT_DIR!/EvaluationResults.csv" ^
       --figsize !VIZ_FIGSIZE! ^
-      --dpi !VIZ_DPI!
+      --dpi !VIZ_DPI! %maybeVizCalib% %maybeVizPerClass% %maybeVizFast%
 
     if errorlevel 1 (
         echo ERROR: Step 3 failed!
-        pause
+        if "%PAUSE_ON_ERROR%"=="1" pause
         exit /b 1
     )
 )
@@ -471,10 +487,10 @@ if !RUN_STEP_3! equ 1 (
 if !RUN_STEP_4! equ 1 (
     echo.
     echo ========================================================================
-    echo Step 4: Multi-Trial Robust Validation
+    echo Step 4: Multi-Trial Robust Validation.
     echo ========================================================================
     echo NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests.
-    echo Eval CSV:     !ACTUAL_PROJECT_DIR!/EvaluationResults.csv
+    echo Eval CSV:     !PROJECT_DIR!/EvaluationResults.csv
     echo Dataset:      !MULTITRIAL_DATASET!
     echo Trials:       !NUM_TRIALS!
     echo Train Split:  !TRIAL_TRAIN_SPLIT!
@@ -483,33 +499,33 @@ if !RUN_STEP_4! equ 1 (
     echo.
 
     python Step_4_MultiTrial.py ^
-      --evalCsv "!ACTUAL_PROJECT_DIR!/EvaluationResults.csv" ^
+      --evalCsv "!PROJECT_DIR!/EvaluationResults.csv" ^
       --dataset "!MULTITRIAL_DATASET!" ^
       --numTrials !NUM_TRIALS! ^
       --trainSplit !TRIAL_TRAIN_SPLIT! ^
       --epochs !TRIAL_EPOCHS! ^
       --batchSize !TRIAL_BATCH_SIZE! ^
       --seed !RANDOM_SEED! ^
-      --output "!ACTUAL_PROJECT_DIR!/MultiTrialResults_WithTraining"
+      --output "!PROJECT_DIR!/MultiTrialResults_WithTraining" %maybeReevalOnly%
 
     if errorlevel 1 (
         echo ERROR: Step 4 failed!
-        pause
+        if "%PAUSE_ON_ERROR%"=="1" pause
         exit /b 1
     )
 )
 
 REM ========================================================================
-REM STEP 5: Explainability execution
+REM STEP 5: Explainability execution.
 REM ========================================================================
 
 if !RUN_STEP_5! equ 1 (
     echo.
     echo ========================================================================
-    echo Step 5: Explainability (Grad-CAM variants)
+    echo Step 5: Explainability (Grad-CAM variants).
     echo ========================================================================
     echo NOTE: Explainability reads a run or weights file and generates overlays in the Experiments folder.
-    echo Project:     !ACTUAL_PROJECT_DIR!
+    echo Project:     !PROJECT_DIR!
     echo Device:      !EXPL_DEVICE!
     echo Max Images:  !EXPL_MAX_IMAGES!
     echo Debug:       !EXPL_DEBUG!
@@ -523,13 +539,13 @@ if !RUN_STEP_5! equ 1 (
 
     REM Support EXPL_CAM_TYPE=all to run all supported methods in sequence.
     if /I "!EXPL_CAM_TYPE!"=="all" (
-        REM iterate through list of methods.
+        REM Iterate through list of methods.
         for %%M in (gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad guidedbackprop integratedgradients occlusion gradxinput) do (
             if not "!EXPL_WEIGHTS!"=="" (
                 set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else if not "!EXPL_RUN!"=="" (
-                set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+                set "CMD=python Step_5_Explainability.py --project "!PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" (
                     set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
                 ) else (
@@ -537,7 +553,7 @@ if !RUN_STEP_5! equ 1 (
                 )
             ) else (
                 echo Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability.
-                pause
+                if "%PAUSE_ON_ERROR%"=="1" pause
                 exit /b 0
             )
             if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
@@ -547,9 +563,7 @@ if !RUN_STEP_5! equ 1 (
             cmd /c !CMD!
             if errorlevel 1 (
                 echo ERROR: explainability failed for camType=%%M. Exiting.
-                if "%PAUSE_ON_ERROR%"=="1" (
-                    pause
-                )
+                if "%PAUSE_ON_ERROR%"=="1" pause
                 exit /b 1
             )
         )
@@ -559,7 +573,7 @@ if !RUN_STEP_5! equ 1 (
             set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
         ) else if not "!EXPL_RUN!"=="" (
-            set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+            set "CMD=python Step_5_Explainability.py --project "!PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" (
                 set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else (
@@ -567,7 +581,7 @@ if !RUN_STEP_5! equ 1 (
             )
         ) else (
             echo Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability.
-            pause
+            if "%PAUSE_ON_ERROR%"=="1" pause
             exit /b 0
         )
         if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
@@ -578,7 +592,7 @@ if !RUN_STEP_5! equ 1 (
         cmd /c !CMD!
         if errorlevel 1 (
             echo ERROR: Step 5 failed!
-            pause
+            if "%PAUSE_ON_ERROR%"=="1" pause
             exit /b 1
         )
     )
@@ -592,16 +606,16 @@ echo.
 echo Results saved to: !PROJECT_DIR!
 echo.
 echo Generated files:
-echo   - EvaluationResults.csv - Metrics for all experiments
-echo   - BubblePlot.png - Visualization of model vs config performance
-echo   - MultiTrialResults_WithTraining/ - Robust validation results
-echo   - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)
+echo   - EvaluationResults.csv - Metrics for all experiments.
+echo   - BubblePlot.png - Visualization of model vs config performance.
+echo   - MultiTrialResults_WithTraining/ - Robust validation results.
+echo   - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run).
 echo.
 echo Next steps:
-echo   1. Review EvaluationResults.csv for best model
-echo   2. View BubblePlot.png for visual performance comparison
-echo   3. Analyze MultiTrialResults_WithTraining for robustness
-echo   4. Inspect Experiments\Explainability\ for interpretation overlays and CSVs
+echo   1. Review EvaluationResults.csv for best model.
+echo   2. View BubblePlot.png for visual performance comparison.
+echo   3. Analyze MultiTrialResults_WithTraining for robustness.
+echo   4. Inspect Experiments\Explainability\ for interpretation overlays and CSVs.
 echo.
 
 echo Helpful tips:

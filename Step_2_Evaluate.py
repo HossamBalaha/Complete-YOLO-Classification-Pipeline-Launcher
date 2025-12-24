@@ -3,110 +3,68 @@ import numpy as np
 import pandas as pd
 from pathlib import Path
 from ultralytics import YOLO
-from sklearn.metrics import *
 import matplotlib.pyplot as plt
-from HMB.PerformanceMetrics import *
+from sklearn.metrics import confusion_matrix
 from typing import Dict, List, Optional, Tuple
+from HMB.PerformanceMetrics import CalculatePerformanceMetrics, PlotConfusionMatrix, PlotROCAUCCurve, PlotPRCCurve
 
 
-# Discover experiment run directories under the project folder.
 def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
-  r'''
-  Discover experiment run directories under the project folder.
-  - If subset == "tuning", only return runs under project/Tuning/*.
-  - If subset == "runs", return top-level runs under project/* except "Tuning" and files.
-  - If subset == "all", return both.
-  '''
-
-  # Initialize list to store run directories.
+  """Discover experiment run directories under the project folder."""
   runDirs: List[Path] = []
-
-  # Define tuning root directory path.
   tuningRoot = projectDir / "Tuning"
-  # Check if tuning runs should be included and tuning root exists.
   if (subset in ("tuning", "all") and tuningRoot.exists()):
-    # Iterate through entries in tuning root.
-    for p in sorted(tuningRoot.iterdir()):
-      # Check if entry is a directory.
-      if (p.is_dir()):
-        # Add directory to run list.
-        runDirs.append(p)
-
-  # Check if top-level runs should be included.
+    for entry in sorted(tuningRoot.iterdir()):
+      if (entry.is_dir()):
+        runDirs.append(entry)
+  # Also include non-tuning runs.
   if (subset in ("runs", "all")):
-    # Iterate through entries in project directory.
-    for p in sorted(projectDir.iterdir()):
-      # Skip tuning directory.
-      if (p.name == "Tuning"):
-        # Continue to next entry.
+    for entry in sorted(projectDir.iterdir()):
+      if (entry.name == "Tuning"):
         continue
-      # Check if entry is a directory.
-      if (p.is_dir()):
-        # Check for markers of a run directory.
-        if ((p / "args.yaml").exists() or (p / "weights").exists()):
-          # Add directory to run list.
-          runDirs.append(p)
-
-  # Return discovered run directories.
+      if (entry.is_dir() and ((entry / "args.yaml").exists() or (entry / "weights").exists())):
+        runDirs.append(entry)
+  # Check if the length is zero and the projectDir contains runs directly.
+  if (len(runDirs) <= 0):
+    for entry in sorted(projectDir.iterdir()):
+      if (entry.is_dir() and ((entry / "args.yaml").exists() or (entry / "weights").exists())):
+        runDirs.append(entry)
+  # Check if the length is zero and the projectDir itself is a run.
+  if ((len(runDirs) <= 0) and (projectDir / "args.yaml").exists() or (projectDir / "weights").exists()):
+    runDirs.append(projectDir)
   return runDirs
 
 
-# Select weights file for a run directory.
 def SelectWeights(runDir: Path) -> Optional[Path]:
-  '''
-  Pick best.pt if present, else last.pt, else any .pt under weights/.
-  '''
-
-  # Define weights directory path.
+  """Pick best.pt if present, else last.pt, else any .pt under weights/."""
   weightsDir = runDir / "weights"
-  # Check if weights directory exists.
   if (not weightsDir.exists()):
-    # Return None if not found.
     return None
-  # Define best.pt path.
-  best = weightsDir / "best.pt"
-  # Return best if exists.
-  if (best.exists()):
-    return best
-  # Define last.pt path.
-  last = weightsDir / "last.pt"
-  # Return last if exists.
-  if (last.exists()):
-    return last
-  # List any .pt files in weights.
-  pts = list(weightsDir.glob("*.pt"))
-  # Return first .pt if available else None.
-  return pts[0] if pts else None
+  bestPath = weightsDir / "best.pt"
+  if (bestPath.exists()):
+    return bestPath
+  lastPath = weightsDir / "last.pt"
+  if (lastPath.exists()):
+    return lastPath
+  ptFiles = list(weightsDir.glob("*.pt"))
+  return ptFiles[0] if ptFiles else None
 
 
-# Load Ultralytics args.yaml from a run directory.
 def LoadArgsYaml(runDir: Path) -> Dict:
-  '''
-  Load Ultralytics args.yaml from the run directory if present.
-  '''
-
-  # Define path to args.yaml.
-  ypath = runDir / "args.yaml"
-  # Return empty dict if args.yaml not found.
-  if (not ypath.exists()):
+  """Load Ultralytics args.yaml from the run directory if present."""
+  argsPath = runDir / "args.yaml"
+  if (not argsPath.exists()):
     return {}
   try:
-    # Open and parse YAML content.
-    with open(ypath, "r", encoding="utf-8") as f:
-      return yaml.safe_load(f) or {}
+    with open(argsPath, "r", encoding="utf-8") as file:
+      return yaml.safe_load(file) or {}
   except Exception:
-    # Return empty dict on parse error.
     return {}
 
 
-# Compute weighted metrics from confusion matrix.
 def ComputeWeightedMetricsFromCM(cm: np.ndarray) -> Dict[str, float]:
-  '''
-  Compute weighted metrics from a confusion matrix. Prefer HMB if available.
-  Fallback to sklearn-based approximations if HMB is missing.
-  '''
-
-  # Handle empty confusion matrix.
+  """Compute weighted metrics from a confusion matrix."""
+  # Empty confusion matrix.
   if (cm.size == 0):
     return {
       "Weighted Precision"  : 0.0,
@@ -117,411 +75,317 @@ def ComputeWeightedMetricsFromCM(cm: np.ndarray) -> Dict[str, float]:
       "Weighted BAC"        : 0.0,
       "Weighted Average"    : 0.0,
     }
-
-  # Calculate metrics using HMB utility.
-  metrics = CalculatePerformanceMetrics(
-    cm,
-    eps=1e-10,
-    addWeightedAverage=True,
-    addPerClass=False,
-  )
-  # Return only weighted entries.
-  return {k: float(v) for k, v in metrics.items() if k.startswith("Weighted")}
+  metrics = CalculatePerformanceMetrics(cm, eps=1e-10, addWeightedAverage=True, addPerClass=False)
+  return {key: float(value) for key, value in metrics.items() if key.startswith("Weighted")}
 
 
-# Evaluate a single run directory.
+def ComputeECE(probabilities: np.ndarray, labels: np.ndarray, binCount: int = 15) -> float:
+  """Compute Expected Calibration Error (ECE) without external dependencies."""
+  if (probabilities.size == 0 or labels.size == 0):
+    return 0.0
+  confidences = probabilities.max(axis=1)
+  predictions = probabilities.argmax(axis=1)
+  ece = 0.0
+  boundaries = np.linspace(0.0, 1.0, binCount + 1)
+  for index in range(binCount):
+    binLower, binUpper = boundaries[index], boundaries[index + 1]
+    inBin = (confidences > binLower) & (confidences <= binUpper)
+    if (not np.any(inBin)):
+      continue
+    accuracyInBin = np.mean(predictions[inBin] == labels[inBin])
+    meanConfInBin = np.mean(confidences[inBin])
+    ece += (np.sum(inBin) / len(confidences)) * abs(accuracyInBin - meanConfInBin)
+  return float(ece)
+
+
+def ComputePerClassMetrics(cm: np.ndarray, classNames: List[str]) -> List[Dict[str, float]]:
+  """Compute per-class precision, recall, f1, specificity, and support."""
+
+  metrics = CalculatePerformanceMetrics(cm, eps=1e-10, addWeightedAverage=True, addPerClass=True)
+  perClassMetrics = cm.shape[0]
+  result = {}
+  for k, v in metrics.items():
+    if ("Class" in k):
+      result[k] = v
+  return result
+
+
+def ExportFailureCases(runDir: Path, split: str, failures: List[Tuple[Path, int, int]], classNames: List[str]):
+  """Export misclassified samples to a CSV for inspection."""
+  if (not failures):
+    return None
+  rows = []
+  for imagePath, groundTruth, prediction in failures:
+    rows.append({
+      "image"       : str(imagePath),
+      "ground_truth": classNames[groundTruth] if (groundTruth < len(classNames)) else str(groundTruth),
+      "predicted"   : classNames[prediction] if (prediction < len(classNames)) else str(prediction),
+    })
+  failureFrame = pd.DataFrame(rows)
+  outPath = runDir / f"Failures_{split}.csv"
+  failureFrame.to_csv(outPath, index=False)
+  return outPath
+
+
 def EvaluateRun(
-  runDir: Path,
-  split: str = "test",
-  figuresDir: str = "EvaluationFigures"
+  runDir: Path, split: str = "test", figuresDir: str = "EvaluationFigures",
+  heavy: bool = False, exportFailures: bool = False, computeEce: bool = False
 ) -> Tuple[Dict, Optional[str]]:
-  '''
-  Evaluate a single run directory. Returns (resultDict, errorMessage).
-  resultDict includes hyperparameters (from args.yaml), top-1/top-5, and weighted metrics.
-  '''
-
-  # Initialize result dictionary with basic info.
+  """Evaluate a single run directory and return metrics."""
   resultDict: Dict = {
     "run_name": runDir.name,
     "run_path": str(runDir),
     "status"  : "pending",
   }
-
-  # Load arguments from args.yaml.
   argsYaml = LoadArgsYaml(runDir)
-  # Attach selected hyperparameters and metadata from args.yaml when available.
-  for k in [
+  for key in [
     "model", "data", "epochs", "imgsz", "batch", "optimizer",
     "lr0", "lrf", "momentum", "weight_decay", "warmup_epochs", "patience", "cos_lr",
     "degrees", "translate", "scale", "shear", "hsv_h", "hsv_s", "hsv_v", "flipud", "fliplr", "mosaic", "mixup"
   ]:
-    if (k in argsYaml):
-      # Store the parameter in result dictionary.
-      resultDict[k] = argsYaml[k]
-
-  # Select the best available weights file.
+    if (key in argsYaml):
+      resultDict[key] = argsYaml[key]
   weightsPath = SelectWeights(runDir)
-  # Handle missing weights.
   if (weightsPath is None):
-    # Mark as failed due to missing weights and return.
     resultDict["status"] = "failed: missing weights"
     return resultDict, "missing_weights"
-
-  # Determine dataset path for evaluation.
   dataPath = argsYaml.get("data")
-  # Fallback to generic default if not specified.
   if (not dataPath):
-    # Define default dataset directory.
     defaultDataset = Path("Dataset-YOLO")
-    # Use default if exists.
     dataPath = str(defaultDataset) if (defaultDataset.exists()) else None
-
-  # Handle missing dataset path.
   if (not dataPath):
-    # Mark as failed due to missing data path and return.
     resultDict["status"] = "failed: dataset path unknown"
     return resultDict, "missing_data"
-
   try:
-    # Initialize YOLO model from selected weights for classification.
     model = YOLO(str(weightsPath), task="classify", verbose=False)
-
-    # Validate model using specified data and split.
     metrics = model.val(data=dataPath, split=split, verbose=False, save=False, save_txt=False, save_conf=False)
-
-    # Extract top-1 and top-5 accuracy metrics if available.
     top1 = float(getattr(metrics, "top1", 0.0))
     top5 = float(getattr(metrics, "top5", 0.0))
-
-    # ClassifyMetrics doesn't expose predictions/ground_truths directly.
-    # Manually collect predictions by running inference on split directory.
     try:
-      # Build path to split directory.
       datasetPath = Path(dataPath)
       splitDir = datasetPath / split
-
-      # Check if split directory exists.
       if (not splitDir.exists()):
         raise ValueError(f"Split directory not found: {splitDir}")
-
-      # Initialize lists to collect predictions and ground truths.
-      allPreds = []
-      allPredsProbList = []
-      allGts = []
-      allGtsProbList = []
-
-      # Get sorted class directories to ensure consistent class indexing.
-      classDirs = sorted([d for d in splitDir.iterdir() if d.is_dir()])
-
-      # Iterate through class directories with their indices.
-      for classIdx, classDir in enumerate(classDirs):
-        # Get all image files in this class directory.
-        imageFiles = (
-          list(classDir.glob("*.jpg"))
-          + list(classDir.glob("*.jpeg"))
-          + list(classDir.glob("*.png"))
-          + list(classDir.glob("*.JPG"))
-          + list(classDir.glob("*.JPEG"))
-          + list(classDir.glob("*.PNG"))
-        )
-
-        # Run prediction on each image.
-        for imgPath in imageFiles:
-          # Predict with verbose off.
-          results = model.predict(str(imgPath), verbose=False)
-          # Extract predicted class index.
+      allPreds: List[int] = []
+      allPredProbs: List[List[float]] = []
+      allGts: List[int] = []
+      allGtProbs: List[List[float]] = []
+      failureCases: List[Tuple[Path, int, int]] = []
+      classDirs = sorted([directory for directory in splitDir.iterdir() if directory.is_dir()])
+      for classIndex, classDir in enumerate(classDirs):
+        imageFiles = list(classDir.glob("*.jpg")) + list(classDir.glob("*.jpeg")) + list(classDir.glob("*.png")) + \
+                     list(classDir.glob("*.JPG")) + list(classDir.glob("*.JPEG")) + list(classDir.glob("*.PNG"))
+        for imagePath in imageFiles:
+          results = model.predict(str(imagePath), verbose=False)
           if (len(results) > 0 and hasattr(results[0], "probs")):
-            predClass = int(results[0].probs.top1)
-            allPreds.append(predClass)
-            allGts.append(classIdx)
-
-            # Extract predicted probabilities if available.
-            # Access the underlying data tensor and convert to list.
+            predictedClass = int(results[0].probs.top1)
+            allPreds.append(predictedClass)
+            allGts.append(classIndex)
+            if (exportFailures and predictedClass != classIndex):
+              failureCases.append((imagePath, classIndex, predictedClass))
             try:
               probsData = results[0].probs.data
-              # Shape: (num_classes,)
               predProbList = probsData.cpu().numpy().tolist()
             except Exception:
               predProbList = []
-            # print(f"    Image: {imgPath.name}, GT: {classIdx}, Pred: {predClass}, Probs: {predProbList}")
-
-            allPredsProbList.append(predProbList)
+            allPredProbs.append(predProbList)
             gtProbList = [0.0] * len(predProbList)
-            if (classIdx < len(gtProbList)):
-              gtProbList[classIdx] = 1.0
-            allGtsProbList.append(gtProbList)
-
-      # Check if we collected predictions successfully.
+            if (classIndex < len(gtProbList)):
+              gtProbList[classIndex] = 1.0
+            allGtProbs.append(gtProbList)
       if (len(allPreds) > 0 and len(allGts) > 0):
-        # Compute confusion matrix from collected predictions.
         cm = confusion_matrix(allGts, allPreds)
-        # Compute weighted metrics using confusion matrix.
         weightedMetrics = ComputeWeightedMetricsFromCM(cm)
-
-        # Update result dictionary with all metrics and status.
+        classNames = [directory.name for directory in classDirs] if classDirs else [str(index) for index in
+                                                                                    range(cm.shape[0])]
+        perClassResultsDict = ComputePerClassMetrics(cm, classNames)
+        eceValue = None
+        if (computeEce and len(allPredProbs) > 0 and len(allPredProbs[0]) > 0):
+          probArray = np.array(allPredProbs)
+          labelArray = np.array(allGts)
+          eceValue = ComputeECE(probArray, labelArray)
+        failureCsv = None
+        if (exportFailures):
+          failureCsv = ExportFailureCases(runDir, split, failureCases, classNames)
         resultDict.update({
           "top1_accuracy": top1,
           "top5_accuracy": top5,
           "status"       : "success",
-          **{f: float(v) for f, v in weightedMetrics.items()},
+          **{field: float(value) for field, value in weightedMetrics.items()},
         })
-
+        if (heavy):
+          # Append per-class metrics into resultDict.
+          resultDict.update({key: float(value) for key, value in perClassResultsDict.items()})
+        if (eceValue is not None):
+          resultDict["ece"] = float(eceValue)
+        if (failureCsv):
+          resultDict["failure_cases_csv"] = str(failureCsv)
         if (figuresDir):
           try:
-            # Create figures directory under run directory.
             figsPath = runDir / figuresDir
             figsPath.mkdir(parents=True, exist_ok=True)
-
-            # Save confusion matrix figure.
-            classesNames = [d.name for d in classDirs]
-            classes = classesNames if (classesNames) else [str(i) for i in range(cm.shape[0])]
-
-            print(f"  -> Generating confusion matrix figure for {len(classes)} classes.", flush=True)
             PlotConfusionMatrix(
-              cm,  # Confusion matrix (2D list or numpy array).
-              classes,  # List of class labels.
-              normalize=False,  # Whether to normalize the confusion matrix.
-              roundDigits=3,  # Number of decimal places to round normalized values.
-              title="Confusion Matrix",  # Title of the plot.
-              cmap=plt.cm.Blues,  # Colormap for the plot.
-              display=False,  # Whether to display the plot.
-              save=True,  # Whether to save the plot.
+              cm,
+              classNames,
+              normalize=False,
+              roundDigits=3,
+              title="Confusion Matrix",
+              cmap=plt.cm.Blues,
+              display=False,
+              save=True,
               fileName=str(figsPath / f"{split}_CM_{runDir.name}.pdf"),
-              fontSize=15,  # Font size for labels and annotations.
-              annotate=True,  # Whether to annotate cells with values.
-              figSize=(8, 8),  # Figure size in inches.
-              colorbar=True,  # Whether to show colorbar.
-              returnFig=False,  # Whether to return the figure object.
-              dpi=720,  # DPI for saving the figure.
+              fontSize=15,
+              annotate=True,
+              figSize=(8, 8),
+              colorbar=True,
+              returnFig=False,
+              dpi=720,
             )
-
-            print(f"  -> Saved confusion matrix figure to: {figsPath / f'{split}_CM_{runDir.name}.pdf'}", flush=True)
-
-            print("  -> Preparing data for ROC/AUC and PRC figures.", flush=True)
-            print(f"     Collected {len(allPredsProbList)} predictions.", flush=True)
-            print(f"     Sample predicted probabilities: {allPredsProbList[0] if allPredsProbList else 'N/A'}",
-                  flush=True)
-            print(f"     Sample ground truth probabilities: {allGtsProbList[0] if allGtsProbList else 'N/A'}",
-                  flush=True)
-            allPredsProbList = np.array(allPredsProbList)
-            allGtsProbList = np.array(allGtsProbList)
-            allGtsProbListArgMax = np.argmax(allGtsProbList, axis=1)
-            print(f"     Converted predicted probabilities shape: {allPredsProbList.shape}", flush=True)
-            print(f"     Converted ground truth probabilities shape: {allGtsProbList.shape}", flush=True)
-
-            print(f"  -> Generating ROC/AUC and PRC figures for {len(classes)} classes.", flush=True)
-            print(f"     Predictions shape: {allPredsProbList.shape}, Ground Truths shape: {allGtsProbList.shape}",
-                  flush=True)
-
+            allPredProbsArray = np.array(allPredProbs)
+            allGtProbsArray = np.array(allGtProbs)
+            gtArgMax = np.argmax(allGtProbsArray, axis=1)
             PlotROCAUCCurve(
-              allGtsProbListArgMax,  # True labels (one-hot or binary).
-              allPredsProbList,  # Predicted labels (one-hot or binary).
-              classes,  # List of class names.
-              areProbabilities=True,  # Whether yPred are probabilities.
-              title="ROC Curve & AUC",  # Plot title.
-              figSize=(5, 5),  # Figure size.
-              cmap=None,  # Colormap for ROC curves.
-              display=False,  # Display the plot.
-              save=True,  # Save the plot.
+              gtArgMax,
+              allPredProbsArray,
+              classNames,
+              areProbabilities=True,
+              title="ROC Curve & AUC",
+              figSize=(5, 5),
+              cmap=None,
+              display=False,
+              save=heavy,
               fileName=str(figsPath / f"{split}_ROC_AUC_{runDir.name}.pdf"),
-              fontSize=15,  # Font size.
-              plotDiagonal=True,  # Plot diagonal reference line.
-              annotateAUC=True,  # Annotate AUC value on plot.
-              showLegend=True,  # Show legend.
-              returnFig=False,  # Return figure object.
-              dpi=720,  # DPI for saving the figure.
+              fontSize=15,
+              plotDiagonal=True,
+              annotateAUC=True,
+              showLegend=True,
+              returnFig=False,
+              dpi=720,
             )
-
             PlotPRCCurve(
-              allGtsProbListArgMax,  # True labels (one-hot or binary).
-              allPredsProbList,  # Predicted labels (one-hot or binary).
-              classes,  # List of class names.
-              areProbabilities=True,  # Whether yPred are probabilities.
-              title="PRC Curve",  # Plot title.
-              figSize=(5, 5),  # Figure size.
-              cmap=None,  # Colormap for PRC curves.
-              display=False,  # Display the plot.
-              save=True,  # Save the plot.
+              gtArgMax,
+              allPredProbsArray,
+              classNames,
+              areProbabilities=True,
+              title="PRC Curve",
+              figSize=(5, 5),
+              cmap=None,
+              display=False,
+              save=heavy,
               fileName=str(figsPath / f"{split}_PRC_{runDir.name}.pdf"),
-              fontSize=15,  # Font size.
-              annotateAvg=True,  # Annotate average precision value on plot.
-              showLegend=True,  # Show legend.
-              returnFig=False,  # Return figure object.
-              dpi=720,  # DPI for saving the figure.
+              fontSize=15,
+              annotateAvg=True,
+              showLegend=True,
+              returnFig=False,
+              dpi=720,
             )
-            print(f"  -> Saved CM/AUC/PRC figures to: {figsPath}", flush=True)
           except Exception as figError:
             print(f"  -> WARNING: Failed to save CM/AUC/PRC figures: {figError}", flush=True)
       else:
         print("  -> WARNING: No predictions collected during evaluation.", flush=True)
-        # No predictions collected, return top-k only.
         resultDict.update({
           "top1_accuracy": top1,
           "top5_accuracy": top5,
           "status"       : "success_no_cm",
         })
-
-
-
     except Exception as cmError:
       print(f"  -> WARNING: Failed to compute confusion matrix: {cmError}", flush=True)
-      # Failed to compute confusion matrix, still return top-k metrics.
       resultDict.update({
         "top1_accuracy": top1,
         "top5_accuracy": top5,
         "status"       : f"success_no_cm: {cmError}",
       })
-
-    # Return successful result.
     return resultDict, None
-
-  except Exception as e:
-    # Update status with failure reason.
-    resultDict["status"] = f"failed: {e}"
-    # Return result with error message.
-    return resultDict, str(e)
+  except Exception as error:
+    resultDict["status"] = f"failed: {error}"
+    return resultDict, str(error)
 
 
-# Main entry point.
 def Main():
-  # Create argument parser for evaluation script.
+  """Main entry point for evaluation."""
   parser = argparse.ArgumentParser(description="Evaluate YOLO11 classification experiments and aggregate metrics.")
-  # Add argument for project directory path.
   parser.add_argument("--project", type=str, default="Experiments", help="Project directory containing runs.")
-  # Add argument to select subset of runs.
   parser.add_argument(
-    "--subset",
-    type=str,
-    default="tuning",
-    choices=["tuning", "runs", "all"],
+    "--subset", type=str, default="tuning", choices=["tuning", "runs", "all"],
     help="Which runs to evaluate."
   )
-  # Add argument for dataset split to evaluate on.
+  parser.add_argument("--split", type=str, default="test", choices=["test", "val"],
+                      help="Dataset split to evaluate on.")
   parser.add_argument(
-    "--split",
-    type=str,
-    default="test",
-    choices=["test", "val"],
-    help="Dataset split to evaluate on."
-  )
-  # Add argument for output CSV filename.
-  parser.add_argument(
-    "--output",
-    type=str,
-    default="EvaluationResults.csv",
+    "--output", type=str, default="EvaluationResults.csv",
     help="Output CSV filename (written under project)."
   )
-  # Add argument to stop on first failure.
-  parser.add_argument("--fail_fast", action="store_true", help="Stop on first failure.")
-  # Add argument for CM/AUC/PRC figure output directory.
+  parser.add_argument("--failFast", action="store_true", help="Stop on first failure.")
   parser.add_argument(
-    "--figures_dir",
-    type=str,
-    default="EvaluationFigures",
+    "--figuresDir", type=str, default="EvaluationFigures",
     help="Directory to save CM/AUC/PRC figures (under each run)."
   )
-  # Parse command-line arguments.
+  parser.add_argument(
+    "--heavy", action="store_true",
+    help="Enable heavy evaluation: per-class metrics, calibration curves, and figure saving."
+  )
+  parser.add_argument("--exportFailures", action="store_true", help="Export misclassified samples to CSV.")
+  parser.add_argument("--ece", action="store_true", help="Compute Expected Calibration Error (ECE).")
   args = parser.parse_args()
-
-  # Convert project directory to Path.
   projectDir = Path(args.project)
-  # Check if project directory exists.
   if (not projectDir.exists()):
-    # Print error message if not found.
     print(f"ERROR: Project directory does not exist: {projectDir}", flush=True)
-    # Exit with error code.
     sys.exit(1)
-
-  # Discover run directories to evaluate.
   runDirs = DiscoverRunDirs(projectDir, args.subset)
-  # Check if any runs were found.
   if (not runDirs):
-    # Print error message if none found.
     print(f"ERROR: No run directories found under {projectDir} (subset='{args.subset}').", flush=True)
-    # Exit with error code.
     sys.exit(1)
-
-  # Print count of discovered runs.
   print(f"Found {len(runDirs)} run(s) to evaluate under '{projectDir}'. Subset='{args.subset}'.", flush=True)
-
-  # Initialize list to store all results.
   allResults: List[Dict] = []
-  # Initialize list to store failures.
   failures: List[Tuple[str, str]] = []
-
-  # Iterate through run directories.
-  for idx, runDir in enumerate(runDirs, 1):
-    # Print current progress and run directory.
-    print(f"[{idx}/{len(runDirs)}] Evaluating: {runDir}", flush=True)
-    # Evaluate run and capture result and error.
-    result, err = EvaluateRun(runDir, split=args.split, figuresDir=args.figures_dir)
-    # Append result to all results list.
+  for index, runDir in enumerate(runDirs, 1):
+    print(f"[{index}/{len(runDirs)}] Evaluating: {runDir}", flush=True)
+    result, error = EvaluateRun(
+      runDir,
+      split=args.split,
+      figuresDir=args.figuresDir,
+      heavy=args.heavy,
+      exportFailures=args.exportFailures,
+      computeEce=args.ece,
+    )
     allResults.append(result)
-    # Check for error message.
-    if (err is not None):
-      # Record failure with run name and error message.
-      failures.append((runDir.name, err))
-      # Print warning for the specific run.
-      print(f"  -> WARNING: {runDir.name}: {err}", flush=True)
-      # Respect fail-fast behavior if enabled.
-      if (args.fail_fast):
-        # Break out of loop early.
+    if (error is not None):
+      failures.append((runDir.name, error))
+      print(f"  -> WARNING: {runDir.name}: {error}", flush=True)
+      if (args.failFast):
         break
-
-  # Create DataFrame from all results.
-  df = pd.DataFrame(allResults)
-  # Define output CSV path under project directory.
+  resultsFrame = pd.DataFrame(allResults)
   outPath = projectDir / args.output
-  # Save DataFrame to CSV file.
-  df.to_csv(outPath, index=False)
-  # Print save location message.
+  resultsFrame.to_csv(outPath, index=False)
   print(f"\nAggregated evaluation results saved to: {outPath}", flush=True)
-
-  # Create JSON summary with key information.
   summary = {
-    "project"    : str(projectDir),
-    "subset"     : args.subset,
-    "split"      : args.split,
-    "count"      : len(allResults),
-    "failures"   : [{"run": r, "error": e} for r, e in failures],
-    "top_by_top1": df.sort_values("top1_accuracy", ascending=False).head(5).to_dict(orient="records") if (
-      "top1_accuracy" in df.columns) else [],
+    "project"       : str(projectDir),
+    "subset"        : args.subset,
+    "split"         : args.split,
+    "count"         : len(allResults),
+    "failures"      : [{"run": runName, "error": error} for runName, error in failures],
+    "heavy"         : args.heavy,
+    "ece"           : args.ece,
+    "exportFailures": args.exportFailures,
+    "top_by_top1"   : (
+      resultsFrame.sort_values("top1_accuracy", ascending=False).head(5).to_dict(orient="records")
+      if ("top1_accuracy" in resultsFrame.columns) else []
+    ),
   }
-  # Define summary JSON path.
   summaryPath = projectDir / "EvaluationSummary.json"
-  # Write summary JSON to file.
-  with open(summaryPath, "w", encoding="utf-8") as f:
-    json.dump(summary, f, indent=2)
-  # Print summary save location.
+  with open(summaryPath, "w", encoding="utf-8") as file:
+    json.dump(summary, file, indent=2)
   print(f"Summary written to: {summaryPath}", flush=True)
-
-  # Print small top-5 preview if metrics available.
-  if (("top1_accuracy" in df.columns) and ("run_name" in df.columns)):
-    # Print header for top configurations.
+  if (("top1_accuracy" in resultsFrame.columns) and ("run_name" in resultsFrame.columns)):
     print("\nTop 5 by Top-1 Accuracy:", flush=True)
-    # Select top 5 rows by Top-1 Accuracy.
-    top5 = df.sort_values("top1_accuracy", ascending=False).head(5)
-    # Iterate through top 5 rows and print.
-    for i, row in enumerate(top5.itertuples(index=False), 1):
-      # Extract run name.
-      rn = getattr(row, "run_name", "N/A")
-      # Extract Top-1 accuracy.
-      t1 = getattr(row, "top1_accuracy", 0.0)
-      # Extract Top-5 accuracy.
-      t5 = getattr(row, "top5_accuracy", 0.0)
-      # Print formatted line for this configuration.
-      print(f"  {i}. {rn}: Top-1={t1 * 100:.2f}%, Top-5={t5 * 100:.2f}%", flush=True)
-      # Print the weighted metrics if available.
-      for metric in [
-        "Weighted Precision", "Weighted Recall", "Weighted F1",
-        "Weighted Accuracy", "Weighted Specificity", "Weighted BAC", "Weighted Average"
-      ]:
-        if (metric in df.columns):
-          mv = getattr(row, metric, 0.0)
-          print(f"       {metric}: {mv * 100:.2f}%", flush=True)
+    topFive = resultsFrame.sort_values("top1_accuracy", ascending=False).head(5)
+    topFiveList = topFive.to_dict(orient="records")
+    for rank, row in enumerate(topFiveList, 1):
+      print(f"  {rank}. {row['run_name']}: Top-1 Accuracy = {row['top1_accuracy']:.4f}", flush=True)
+      for key, value in row.items():
+        if ("Weighted" in key):
+          print(f"       {key}: {value:.4f}", flush=True)
 
 
-# Execute main when script is run directly.
 if (__name__ == "__main__"):
-  # Call main entry point.
   Main()

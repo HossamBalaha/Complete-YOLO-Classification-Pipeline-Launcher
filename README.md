@@ -1,12 +1,12 @@
 # YOLO11 Universal Image Classification Pipeline
 
 [![Repo Size](https://img.shields.io/github/repo-size/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher?style=flat-square)](https://github.com/HossamBalaha)
-[![Python](https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square)](README.md)
+[![Python](https://img.shields.io/badge/python-3.8%2B-blue?style=flat-square)](https://www.python.org/)
 [![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.7-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
 [![Ultralytics YOLO11](https://img.shields.io/badge/Model-YOLO11-brightgreen.svg)](https://docs.ultralytics.com/models/yolov11/)
 [![Status](https://img.shields.io/badge/status-Active-brightgreen?style=flat-square)](README.md)
 [![Dependencies](https://img.shields.io/badge/Dependencies-numpy%20%7C%20torch%20%7C%20pandas-lightgrey.svg)](requirements.txt)
-[![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENCE)
 [![Support Me](https://img.shields.io/badge/Support-☕%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://coff.ee/hossambalaha)
 
 Complete end-to-end pipeline for training, evaluating, and validating YOLO11 classification models on **any image
@@ -45,10 +45,11 @@ validation.
 9. [Step 5: Explainability](#-step-5-explainability)
 10. [Configuration Files](#-configuration-files)
 11. [Script Outputs & Examples](#-script-outputs--examples)
-12. [Troubleshooting](#-troubleshooting)
-13. [Project Structure](#-project-structure)
-14. [References](#-references)
-15. [License](#-license)
+12. [Testing the Pipeline](#-testing-the-pipeline)
+13. [Troubleshooting](#-troubleshooting)
+14. [Project Structure](#-project-structure)
+15. [References](#-references)
+16. [License](#-license)
 
 ---
 
@@ -65,6 +66,13 @@ pip install ultralytics scikit-learn numpy torch torchvision pandas matplotlib p
 # or
 RunPipeline.bat           # Windows
 ```
+
+Important notes about hardware:
+
+- Training (Step 1 and multi-trial retraining) now requires a CUDA-enabled GPU. The training script checks for CUDA
+  and will exit with an error if CUDA isn't available. Use a machine with CUDA-compatible GPU (6GB+ VRAM recommended).
+- Evaluation (Step 2), visualization (Step 3), and explainability (Step 5) can be run on CPU but will be faster with a
+  GPU.
 
 ### Quick Test (15 minutes)
 
@@ -96,9 +104,9 @@ python Step_4_MultiTrial.py \
 
 > Notes:
 > - Use the included `dataset_config_*.json` files as templates for custom class mappings if your dataset uses
-    non-standard folder names.
+    > non-standard folder names.
 > - The repository includes sample configs that were used during testing (e.g. `dataset_config_iq_othnccd.json`,
-    `dataset_config_ct_scan.json`).
+    > `dataset_config_ct_scan.json`).
 
 ---
 
@@ -107,7 +115,9 @@ python Step_4_MultiTrial.py \
 ### Requirements
 
 - **Python:** 3.8+
-- **GPU:** CUDA-enabled (6GB+ VRAM recommended)
+- **GPU:** CUDA-enabled (required for training; 6GB+ VRAM recommended)
+    - The training script (`Step_1_Train.py`) requires CUDA and will exit if `torch.cuda.is_available()` is False.
+    - Evaluation, visualization and explainability can run on CPU but may be slower.
 - **OS:** Windows, Linux, or macOS
 
 ### Dependencies
@@ -145,17 +155,18 @@ python -c "import torch; print(torch.cuda.is_available())"
 - Auto-detects dataset structure (nested, flat, pre-split).
 - Works with ANY image classification dataset.
 - Custom class mapping via `dataset_config.json`.
-- Automatic class name fixing (e.g., "Bengin" → "Benign").
+- Automatic class name fixing (e.g., "Benign" spelled correctly from common typos).
 
 ### ✅ Comprehensive Tuning
 
 - Tests 5 YOLO models (Nano to XLarge).
 - Customizable hyperparameter search space.
-- Random sampling with `--maxExperiments` limit.
-- Resume capability - continue interrupted tuning sessions.
-- Automatic progress tracking after each experiment.
+- Random sampling with `--maxExperiments` limit (if specified, a random subset of all model/config combinations is
+  used).
+- Resume capability - continue interrupted tuning sessions using `--resume` (progress saved to `Tuning_Progress.json`).
+- Hyperparameters file passed with `--hparamsFile` supports JSON or YAML lists of parameter sets.
 - Reproducible results with seed control.
-- Auto-detection of model architecture and batch size.
+- Auto-detection of model architecture and batch size in multi-trial mode.
 
 ### ✅ Robust Evaluation
 
@@ -164,6 +175,8 @@ python -c "import torch; print(torch.cuda.is_available())"
 - Weighted Average (comprehensive score).
 - Per-run and aggregate analysis.
 - Top-1 and Top-5 accuracy metrics.
+- New evaluation options (`--heavy`, `--exportFailures`, `--ece`) for per-class metrics, exporting misclassified
+  samples, and Expected Calibration Error.
 
 ### ✅ Rich Visualization
 
@@ -172,14 +185,25 @@ python -c "import torch; print(torch.cuda.is_available())"
 - Performance zones highlighted (Low/Medium/High).
 - Customizable resolution (72-1200 DPI).
 - PDF and PNG output formats.
+- `Step_3_Visualize.py` gained `--calibration`, `--perclass` and `--fast` flags for publication-ready plots and optional
+  per-class figures.
 
 ### ✅ Multi-Trial Validation
 
 - Independent training for each trial with different data splits.
-- 95% confidence intervals.
+- 95% confidence intervals and statistical analysis (reports generated).
 - Per-trial weighted metrics (CSV export).
-- ROC-AUC and Precision-Recall curves with confidence bands.
-- Statistical robustness analysis.
+- ROC-AUC and Precision-Recall curves with confidence bands when probabilities are available.
+- `Step_4_MultiTrial.py` can automatically pick the top model from evaluation (`EvaluationResults.csv`), promote the
+  `best.pt` to project root for convenience, and supports a fast `--reevalOnly` mode (skip retraining).
+
+### ✅ Explainability
+
+- Grad-CAM-based saliency utilities (currently Grad-CAM is implemented). The explainability step supports class-balanced
+  sampling, top-N uncertainty/confidence summaries, and class-contrast mode that targets the strongest non-predicted
+  class.
+- Outputs per-image Overlays, Annotated panels, raw heatmaps, and CSV/JSON summaries (including `TopN_Summary.json` and
+  `Params.json`).
 
 ### ✅ Full Automation
 
@@ -305,8 +329,21 @@ PreparedDataset-YOLO/
 | `--tuneEpochs`     | int   | `30`                        | Epochs per tuning experiment (used if `--tune` enabled)                        |
 | `--resume`         | flag  | False                       | Resume tuning from previous progress (skips completed experiments)             |
 | `--clean`          | flag  | False                       | Remove existing project directory before starting (WARNING: deletes all data!) |
-| `--hparamsFile`    | str   | `hyperparameters.json`      | Path to hyperparameter sets JSON file                                          |
+| `--hparamsFile`    | str   | `hyperparameters.json`      | Path to hyperparameter sets file (JSON or YAML list). See examples below.      |
 | `--maxExperiments` | int   | None                        | Max experiments (random subset if specified)                                   |
+
+Notes and behavior changes:
+
+- Training (the single-run path and tuning) now requires a CUDA-enabled GPU. `Step_1_Train.py` checks
+  `torch.cuda.is_available()` and exits if CUDA is not available.
+- `--hparamsFile` may be JSON or YAML. The file must contain a list/array of hyperparameter mappings. Each entry must
+  include required keys: `name`, `lr0`, `lrf`, `momentum`, `weight_decay`, `warmup_epochs`, and `batch`.
+- `--maxExperiments` (when tuning) will randomly select a subset of all model/hyperparameter combinations. If omitted,
+  the full cross-product of models × hyperparameter sets is run.
+- Progress during tuning is saved to `{project}/Tuning_Progress.json`. Use `--resume` to skip already-completed
+  experiments.
+- After tuning, the best configuration is saved to `{project}/BestConfiguration.json` (includes selected hyperparameters
+  and metrics).
 
 ### Available Models
 
@@ -574,53 +611,27 @@ set "TIMESTAMP_POSTFIX=1"
 
 ### Command-Line Arguments
 
-| Argument        | Type | Default                 | Description                                                         |
-|-----------------|------|-------------------------|---------------------------------------------------------------------|
-| `--project`     | str  | `Experiments`           | Project directory containing experiment runs                        |
-| `--subset`      | str  | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`                  |
-| `--split`       | str  | `test`                  | Dataset split to evaluate on: `test` or `val`                       |
-| `--output`      | str  | `EvaluationResults.csv` | Output CSV filename (written under project directory)               |
-| `--figures_dir` | str  | `EvaluationFigures`     | Directory to save confusion matrix/ROC/PRC figures (under each run) |
-| `--fail_fast`   | flag | False                   | Stop evaluation on first failure                                    |
+| Argument           | Type | Default                 | Description                                                                       |
+|--------------------|------|-------------------------|-----------------------------------------------------------------------------------|
+| `--project`        | str  | `Experiments`           | Project directory containing experiment runs                                      |
+| `--subset`         | str  | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`                                |
+| `--split`          | str  | `test`                  | Dataset split to evaluate on: `test` or `val`                                     |
+| `--output`         | str  | `EvaluationResults.csv` | Output CSV filename (written under project directory)                             |
+| `--figuresDir`     | str  | `EvaluationFigures`     | Directory to save confusion matrix/ROC/PRC figures (under each run)               |
+| `--failFast`       | flag | False                   | Stop evaluation on first failure                                                  |
+| `--heavy`          | flag | False                   | Enable heavy evaluation: per-class metrics, calibration curves, and figure saving |
+| `--exportFailures` | flag | False                   | Export misclassified samples to a CSV under the run directory                     |
+| `--ece`            | flag | False                   | Compute Expected Calibration Error (ECE) when probabilities are available         |
 
-### Examples
+Notes:
 
-**Evaluate all tuning experiments:**
-
-```bash
-python Step_2_Evaluate.py --project Experiments --subset tuning --split test
-```
-
-**Evaluate all single runs:**
-
-```bash
-python Step_2_Evaluate.py --project Experiments --subset runs --split test
-```
-
-**Evaluate both tuning and single runs:**
-
-```bash
-python Step_2_Evaluate.py --project Experiments --subset all --split test
-```
-
-### Output
-
-**Experiments/EvaluationResults.csv:**
-Contains metrics for each experiment:
-
-- run_name: Experiment identifier
-- status: success/failed
-- model: YOLO model used
-- top1_accuracy: Single-label accuracy
-- top5_accuracy: Top-5 accuracy
-- Weighted Precision/Recall/F1/Accuracy/Specificity/BAC/Average: Comprehensive metrics
-- All hyperparameters used (lr0, lrf, momentum, batch, etc.)
-
-**Experiments/EvaluationSummary.json:**
-
-- Aggregated results summary
-- Top 5 configurations
-- Failure tracking and error messages
+- Use `--heavy` to compute per-class metrics and save ROC/PRC figures (may be slower). When using `--heavy` the
+  evaluation will attempt to compute per-class metrics and save figures under each run's `--figuresDir`.
+- Use `--exportFailures` to create per-run `Failures_{split}.csv` listing misclassified samples for inspection.
+- `--ece` computes the Expected Calibration Error using predicted probabilities (if available) and adds an `ece` column
+  to the output CSV.
+- An aggregated summary is written to `{project}/EvaluationSummary.json` containing top runs and any failures
+  encountered.
 
 ---
 
@@ -628,50 +639,21 @@ Contains metrics for each experiment:
 
 ### Command-Line Arguments
 
-| Argument    | Type | Default       | Description                                                             |
-|-------------|------|---------------|-------------------------------------------------------------------------|
-| `--csv`     | str  | **Required**  | Path to evaluation results CSV                                          |
-| `--output`  | str  | Auto-detected | Output path for plot (default: BubblePlot.png in same directory as CSV) |
-| `--figsize` | str  | `12x6`        | Figure size as WIDTHxHEIGHT                                             |
-| `--dpi`     | int  | `300`         | Output DPI (dots per inch, 72-1200)                                     |
+| Argument        | Type | Default       | Description                                                                                        |
+|-----------------|------|---------------|----------------------------------------------------------------------------------------------------|
+| `--csv`         | str  | **Required**  | Path to evaluation results CSV                                                                     |
+| `--output`      | str  | Auto-detected | Output path for plot (default: BubblePlot.png in same directory as CSV)                            |
+| `--figsize`     | str  | `12x6`        | Figure size as WIDTHxHEIGHT                                                                        |
+| `--dpi`         | int  | `300`         | Output DPI (dots per inch)                                                                         |
+| `--calibration` | flag | False         | If set, attempt to produce calibration/reliability diagrams (requires ECE/probability data in CSV) |
+| `--perclass`    | flag | False         | If set, plot per-class precision/recall/F1 bars when per-class data is present                     |
+| `--fast`        | flag | False         | Skip heavy publication plots (calibration/per-class) for speed                                     |
 
-### Examples
+Notes:
 
-**Basic visualization:**
-
-```bash
-python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv
-```
-
-**High-resolution output (720 DPI for publication):**
-
-```bash
-python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --dpi 720
-```
-
-**Custom size and resolution:**
-
-```bash
-python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --figsize 16x12 --dpi 300
-```
-
-### Output
-
-**Experiments/BubblePlot.png / BubblePlot.pdf:**
-
-- X-axis: Weighted Average metric (performance).
-- Y-axis: Model size (Nano, Small, Medium, Large, XLarge).
-- Bubble size: Top-1 accuracy.
-- Color: Configuration type.
-- Zones: Performance tiers (Low/Medium/High) with background highlighting.
-- Concentration peak: Density region highlighted in gold.
-
-**Features:**
-
-- Horizontal separator lines between models.
-- Legend showing all configurations.
-- Grid for easier reading.
-- High-resolution output (300+ DPI).
+- `--calibration` and `--perclass` are useful for publication-quality figures but require the corresponding data to be
+  present in the CSV (evaluation must have been run with `--heavy` / `--ece` to fill those columns).
+- `--fast` skips additional heavy plots.
 
 ---
 
@@ -682,26 +664,34 @@ python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --figsize 16x
 Trains the best model from Step 2 multiple times with different random data splits to estimate robustness and confidence
 intervals.
 
-**Each trial:**
-
-1. Randomly splits ALL dataset images into train/test.
-2. Trains a new model from scratch on train split.
-3. Evaluates on test split.
-4. Collects weighted metrics and predictions.
-
 ### Command-Line Arguments
 
-| Argument       | Type  | Default                             | Description                                                    |
-|----------------|-------|-------------------------------------|----------------------------------------------------------------|
-| `--evalCsv`    | str   | `Experiments/EvaluationResults.csv` | Path to evaluation results CSV (from Step 2)                   |
-| `--dataset`    | str   | `PreparedDataset-YOLO`              | Path to prepared dataset (YOLO format, from Step 1)            |
-| `--numTrials`  | int   | `10`                                | Number of independent trials                                   |
-| `--trainSplit` | float | `0.8`                               | Train/test split ratio per trial (0.8 = 80% train, 20% test)   |
-| `--epochs`     | int   | `50`                                | Epochs per trial                                               |
-| `--batchSize`  | int   | None                                | Batch size per trial (auto-detected if not specified)          |
-| `--seed`       | int   | `42`                                | Random seed for reproducibility                                |
-| `--hparams`    | str   | `hyperparameters.json`              | Path to hyperparameters JSON file                              |
-| `--output`     | str   | None                                | Output directory for results (auto-generated if not specified) |
+| Argument       | Type  | Default                             | Description                                                                   |
+|----------------|-------|-------------------------------------|-------------------------------------------------------------------------------|
+| `--evalCsv`    | str   | `Experiments/EvaluationResults.csv` | Path to evaluation results CSV (from Step 2)                                  |
+| `--dataset`    | str   | `PreparedDataset-YOLO`              | Path to prepared dataset (YOLO format, from Step 1)                           |
+| `--numTrials`  | int   | `10`                                | Number of independent trials                                                  |
+| `--trainSplit` | float | `0.8`                               | Train/test split ratio per trial (0.8 = 80% train, 20% test)                  |
+| `--epochs`     | int   | `50`                                | Epochs per trial                                                              |
+| `--batchSize`  | int   | None                                | Batch size per trial (overrides auto-detected batch if provided)              |
+| `--seed`       | int   | `42`                                | Random seed for reproducibility                                               |
+| `--hparams`    | str   | `hyperparameters.json`              | Path to hyperparameters JSON file (used when re-training with a named config) |
+| `--output`     | str   | None                                | Output directory for results (auto-generated if not specified)                |
+| `--reevalOnly` | flag  | False                               | Skip retraining; just re-evaluate the selected best weights (fast path)       |
+
+Notes and behavior:
+
+- The script selects the top model from the evaluation CSV by `Weighted Average` and locates its `best.pt` checkpoint
+  under `Tuning/<run>/weights/best.pt` (or the equivalent run folder). If found, this checkpoint path is returned and
+  used as the reference model for retraining/evaluation.
+- `--reevalOnly` performs a fast re-evaluation on the test split using the selected `best.pt` without retraining. It
+  writes a small `Reevaluation.json` summary and returns quickly.
+- After selecting the top model, the script copies (promotes) the referenced `best.pt` into the project root as
+  `Experiments/best.pt` for convenience — this is useful when you want a single canonical checkpoint to inspect or
+  distribute.
+- You can override the batch size detected from the evaluation record by specifying `--batchSize` on the command line.
+- Re-training uses hyperparameters from `--hparams` when a `configName` is available; if not provided, sensible defaults
+  are used.
 
 ### Examples
 
@@ -738,62 +728,16 @@ python Step_4_MultiTrial.py \
   --output "Experiments/MultiTrialResults_WithTraining"
 ```
 
-### Output
-
-**Experiments/MultiTrialResults_WithTraining/** (or custom output directory)
-
-- **SummaryStatistics.json:** Mean/Std/Min/Max across all trials
-- **TrialResults.json:** Detailed per-trial metrics and confusion matrices
-- **TrialResults.csv:** Results in CSV format
-- **WeightedMetrics.csv:** Weighted metrics per trial (Precision, Recall, F1, Accuracy, Specificity, Average)
-- **AllPredictions.npy:** NumPy array of predictions for each trial
-- **AllGroundTruths.npy:** NumPy array of ground truths for each trial
-- **AllProbabilities.npy:** Probability scores for each trial
-- **CompleteResults.pkl:** Serialized complete results for loading in Python
-- **MultiTrial_ROC_AUC.pdf:** ROC curves with 95% confidence intervals
-- **MultiTrial_PRC.pdf:** Precision-Recall curves with 95% confidence intervals
-
-### WeightedMetrics.csv Format
-
-```csv
-Precision, Recall, F1, Accuracy, Specificity, Average
-0.5556, 0.5556, 0.5556, 0.6667, 0.7333, 0.6133
-0.7692, 0.5556, 0.6452, 0.7708, 0.9000, 0.7282
-0.8333, 0.2778, 0.4167, 0.7083, 0.9667, 0.6406
-0.5882, 0.5556, 0.5714, 0.6875, 0.7667, 0.6339
-0.8000, 0.6667, 0.7273, 0.8125, 0.9000, 0.7813
-```
-
-**Usage in Python:**
-
-```python
-import pandas as pd
-
-# Load metrics.
-metricsDF = pd.read_csv("MultiTrialResults/WeightedMetrics.csv")
-
-# Get statistics.
-print("Mean Precision:", metricsDF['Precision'].mean())
-print("Mean F1:", metricsDF['F1'].mean())
-print("Mean Average:", metricsDF['Average'].mean())
-print("\nStandard Deviations:")
-print(metricsDF.std())
-
-# Find best trial.
-bestIdx = metricsDF['Average'].idxmax()
-print(f"\nBest trial: {bestIdx + 1}")
-print(f"Average: {metricsDF.loc[bestIdx, 'Average']:.4f}")
-```
-
 ---
 
 ## 📊 Step 5: Explainability
 
 This repository includes a Step 5 explainability utility that generates visual and numeric explanations for
-classification models using multiple CAM and saliency options.
+classification models using Grad-CAM style saliency.
 
 - Purpose: Produce per-image heatmap overlays and numerical summaries to help interpret model predictions.
-- Methods supported: Grad-CAM, Grad-CAM++, XGrad-CAM, Eigen-CAM (activation PCA), Layer-CAM, Score-CAM, Ablation-CAM.
+- Methods supported: Currently `gradcam` is implemented. The script uses internal Grad-CAM based hooks on the model's
+  last Conv2d layer.
 - Default behavior: The script explains the model's predicted class only (not all classes). This keeps visuals focused
   and interpretable.
 - Visualization: Professional 4-panel layout with JET and VIRIDIS colormaps, colorbars, confidence scores, and detailed
@@ -802,38 +746,39 @@ classification models using multiple CAM and saliency options.
 
 ### Command-Line Arguments
 
-| Argument      | Type  | Default       | Description.                                                                                                                                                                                                                                   |
-|---------------|-------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------| 
-| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                                                                                                                |
-| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                                                                                                            |
-| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                                                                                                            |
-| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`.                                                                                        |
-| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                                                                                                                     |
-| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`).                                                                                                                                                                                        |
-| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                                                                                                         |
-| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                                                                                                        |
-| `--camType`   | str   | `gradcam`     | CAM variant to compute. Choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, plus attribution options `saliency`, `smoothgrad`, `guidedbackprop`, `integratedgradients`, `occlusion`, `gradxinput`. |
-| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                                                                                                                     |
-| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `Experiments/Explainability/<run_or_weights>/<MethodFolder>`.                                                                                                                  |
-| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                                                                                                                   |
-| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                                                                                                                   |
-| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                                                                                                          |
-| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                                                                                                               |
+| Argument      | Type  | Default       | Description.                                                                                                                                            |
+|---------------|-------|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                         |
+| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                     |
+| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                     |
+| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`. |
+| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                              |
+| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`). Script will use CUDA if requested and available.                                                |
+| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                  |
+| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                 |
+| `--camType`   | str   | `gradcam`     | CAM variant to compute. Choices: `gradcam` (currently implemented).                                                                                     |
+| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                              |
+| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `Experiments/Explainability/<run_or_weights>/<MethodFolder>`.                           |
+| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                            |
+| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                            |
+| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                   |
+| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                        |
+| `--balanced`  | flag  | False         | Enable class-balanced sampling across classes (helpful for imbalanced datasets).                                                                        |
+| `--topN`      | int   | `20`          | Produce a Top-N uncertainty/confidence summary (saved as `TopN_Summary.json`) — useful to inspect most/least certain images.                            |
+| `--contrast`  | flag  | False         | Enable class-contrast CAM: target the highest-scoring non-predicted class for comparison (gives contrastive explanations).                              |
 
 ### Usage Examples.
 
 #### Explain Predicted Class (Standard Usage)
 
-Compute saliency for the predicted class using default Grad-CAM and custom figure settings:
-
 ```bash
 python Step_5_Explainability.py --run <run_name> --device cpu --maxImages 50 --camType gradcam --alpha 0.45 --figsize 14x12 --dpi 300 --fontSize 14
 ```
 
-#### Try SmoothGrad with higher samples (example uses defaults; tune inside script if needed)
+#### Balanced sampling + top-N uncertainty summary
 
 ```bash
-python Step_5_Explainability.py --weights Experiments/<run_name>/weights/best.pt --camType smoothgrad --maxImages 10 --figsize 12x10 --dpi 300 --fontSize 12
+python Step_5_Explainability.py --run <run_name> --balanced --topN 30 --maxImages 200 --device cuda
 ```
 
 ### Outputs.
@@ -844,45 +789,23 @@ For each image, the script generates:
 2. **`image__Annotated.png`** - Professional 4-panel visualization with:
     - Top-left: Original image with prediction info and confidence score.
     - Top-right: Saliency heatmap with JET colormap and colorbar.
-    - Bottom-left: Overlay with transparency and annotation of which class is explained (predicted class only).
+    - Bottom-left: Overlay with transparency and annotation of which class is explained (predicted class only by
+      default).
     - Bottom-right: Saliency heatmap with VIRIDIS colormap and colorbar.
     - Includes ground truth comparison, method name, and brief legend explaining color meaning.
 3. **`image__Heatmap.npy`** - Raw saliency values for further analysis.
-4. **`ExplainabilityResults.csv`** contains per-image statistics.
-
-### Output Structure
-
-```
-Experiments/Explainability/<run_name>/<MethodFolder>/
-├── Overlays/
-│   ├── image1__Overlay.png
-│   ├── image1__Annotated.png
-│   ├── image2__Overlay.png
-│   ├── image2__Annotated.png
-│   └── ...
-├── Heatmaps/
-│   ├── image1__Heatmap.npy
-│   ├── image2__Heatmap.npy
-│   └── ...
-├── ExplainabilityResults.csv
-└── Params.json
-```
+4. **`ExplainabilityResults.csv`** contains per-image statistics (mean/max saliency, predicted/true class indices and
+   names, processing time).
+5. **`Params.json`** - Captures the CLI parameters used for the run (helpful for reproducibility).
+6. **`TopN_Summary.json`** - If `--topN` is used (default 20), a JSON summarizing the most uncertain and most confident
+   images is saved.
 
 ### Method Details
 
-**SmoothGrad Algorithm:**
-
-- Adds Gaussian noise to input (σ=0.15)
-- Computes gradients for 20 noisy samples
-- Averages gradients for robust saliency
-- Applies bilateral filtering for edge-preserving smoothing
-
-**Visualization Enhancements:**
-
-- CLAHE for local contrast enhancement
-- Percentile clipping (5%-95%) to remove noise
-- Gamma correction (γ=0.6) for better visibility
-- Two colormap options (JET and VIRIDIS)
+- The current implementation uses a Grad-CAM style approach applied to the model's last convolutional layer. The README
+  previously contained a SmoothGrad description; that algorithm is not implemented in the current code and has been
+  removed to avoid confusion. If you want additional CAM methods (Grad-CAM++, XGrad-CAM, SmoothGrad, etc.), I can add
+  them in a follow-up change and document their parameters and outputs.
 
 ---
 
@@ -892,8 +815,8 @@ Experiments/Explainability/<run_name>/<MethodFolder>/
 
 **RunPipeline.bat / RunPipeline.sh:**
 
-Complete pipeline automation with all configuration options in one place. Edit these files to customize all parameters.*
-*Current defaults run only Step 4** (assumes data is already prepared).
+Complete pipeline automation with all configuration options in one place. Edit these files to customize all parameters.
+Current defaults run only Step 4 (assumes data is already prepared).
 
 **Key Configuration Variables:**
 
@@ -996,7 +919,7 @@ Define search space for tuning:
 ```
 
 (Concrete sample configs used during development are available in the repository and named
-`dataset_config_iq_othnccd.json`, `dataset_config_ct_scan.json`.)
+`dataset_config_iq_othnccd.json`, `dataset_config_ct_scan.json`).
 
 ---
 
@@ -1067,44 +990,122 @@ Files generated:
 
 ---
 
+## 🧪 Testing the Pipeline
+
+To quickly validate the entire pipeline without your own dataset, use the included `TestPipeline.py` script which
+automatically downloads MNIST or CIFAR-10 and runs all 5 steps.
+
+### Quick Test Setup
+
+```bash
+# Install TensorFlow for dataset download (if not already installed).
+pip install tensorflow
+
+# Run minimal test (MNIST, ~5-15 minutes).
+python TestPipeline.py
+
+# Fast smoke test (skip multi-trial & explainability, ~2 minutes).
+python TestPipeline.py --skipSteps 4,5
+
+# Full test with CIFAR-10 (all steps, ~20 minutes).
+python TestPipeline.py --dataset cifar10 --maxImages 1000 --epochs 3
+
+# Clean start (remove previous test results).
+python TestPipeline.py --cleanStart
+```
+
+Note: Step 1 (training) requires a CUDA-enabled GPU and `Step_1_Train.py` will exit if CUDA is not available. If
+you're running on a CPU-only machine and want to use `TestPipeline.py`, either run it with `--skipSteps 1` to skip the
+training step, or use the `--skipSteps` option to skip any other steps that require GPU. If you need a quick test that
+does not perform training, run `python TestPipeline.py --skipSteps 1,4,5`.
+
+### TestPipeline.py Options
+
+| Argument       | Default            | Description                                         |
+|----------------|--------------------|-----------------------------------------------------|
+| `--dataset`    | `mnist`            | Dataset to use: `mnist` or `cifar10`.               |
+| `--maxImages`  | `500`              | Training images to download (lower = faster test).  |
+| `--epochs`     | `2`                | Training epochs per step.                           |
+| `--projectDir` | `Test-Experiments` | Output directory for results.                       |
+| `--skipSteps`  | ``                 | Skip specific steps (comma-separated, e.g., `4,5`). |
+| `--cleanStart` | `False`            | Remove previous test results before starting.       |
+
+### Test Output Structure
+
+After running `TestPipeline.py`, results are saved to the specified `--projectDir` (default: `Test-Experiments/`):
+
+```
+Test-Experiments/
+├── Test-Training/                    # Trained model
+│   ├── weights/
+│   │   ├── best.pt                   # Best checkpoint
+│   │   └── last.pt
+│   ├── args.yaml                     # Training configuration
+│   └── ...
+├── EvaluationResults.csv             # Step 2 metrics
+├── BubblePlot.png                    # Step 3 visualization
+├── MultiTrialResults_Test/           # Step 4 robustness validation
+│   ├── SummaryStatistics.json
+│   ├── TrialResults.csv
+│   └── ...
+└── Explainability/                   # Step 5 interpretability
+    └── Test-Training/
+        └── GradCam/
+            ├── Overlays/             # CAM visualizations (PNG)
+            └── Heatmaps/             # Raw heatmap files (NPY)
+```
+
+### What Gets Tested
+
+The test script runs all 5 pipeline steps:
+
+1. **Step 1: Training** – Trains a YOLO11n model on the test dataset.
+2. **Step 2: Evaluation** – Evaluates the trained model and generates metrics CSV.
+3. **Step 3: Visualization** – Creates bubble plots of model performance.
+4. **Step 4: Multi-Trial** – Performs robustness validation across multiple random splits.
+5. **Step 5: Explainability** – Generates Grad-CAM visualizations for sample predictions.
+
+### Success Indicators
+
+A successful test produces:
+
+- ✓ All 5 steps complete without errors.
+- ✓ Console shows "✓ PASSED" for each step and "✓ ALL TESTS PASSED!" at the end.
+- ✓ `EvaluationResults.csv` generated with reasonable metrics (>50% for CIFAR-10, >80% for MNIST).
+- ✓ `BubblePlot.png` visualization created.
+- ✓ `best.pt` model saved in `Test-Training/weights/`.
+- ✓ Grad-CAM overlays generated in `Explainability/` directory.
+- ✓ No Python errors or warnings in output.
+
+### Performance Benchmarks
+
+| Configuration                   | Typical Time | GPU Memory | Expected Accuracy |
+|---------------------------------|--------------|------------|-------------------|
+| MNIST, 1 epoch, 100 images      | 1–2 min      | 1 GB       | —                 |
+| MNIST, 2 epochs, 500 images     | 3–5 min      | 2 GB       | >90%              |
+| CIFAR-10, 3 epochs, 1000 images | 10–15 min    | 4 GB       | 70–80%            |
+| Full pipeline (all steps)       | 15–30 min    | 4–6 GB     | Dataset dependent |
+
+### Test Troubleshooting
+
+| Issue                              | Solution                                                |
+|------------------------------------|---------------------------------------------------------|
+| `ModuleNotFoundError: tensorflow`  | `pip install tensorflow`                                |
+| `CUDA out of memory`               | Reduce `--maxImages` or `--epochs`                      |
+| Step 4 or 5 fails (Steps 1–3 pass) | These are non-critical; use `--skipSteps 4,5`           |
+| Dataset download timeout           | Check internet connection; TensorFlow caches data       |
+| Tests take too long                | Use `--epochs 1 --maxImages 100` for quick validation   |
+| "best.pt not found" error          | Ensure Step 1 completed; check `Test-Training/weights/` |
+
+---
+
 ## 🛠️ Troubleshooting
 
-Quick, actionable fixes for common problems when running the pipeline:
-
-- Python import errors (e.g., `ultralytics`, `torch`, `pandas`):
-    - Ensure you installed requirements: `pip install -r requirements.txt` or install the listed packages.
-    - If using `conda`, activate the environment containing the packages before running the scripts.
-    - Run `python -c "import torch, ultralytics, pandas"` to confirm imports.
-
-- `nvidia-smi` not found or `torch.cuda.is_available()` returns False:
-    - Make sure NVIDIA drivers and CUDA are installed correctly for your GPU.
-    - Confirm PyTorch was installed with CUDA support for your CUDA version.
-    - If no GPU is available, set device flags to `cpu` in the launcher or use per-step `--device cpu`.
-
-- Dataset path / file not found errors:
-    - Verify `DATASET_PATH` in `RunPipeline.sh` / `RunPipeline.bat` points to your dataset root.
-    - Use the `dataset_config_*.json` templates if your dataset uses non-standard folder names.
-    - For interactive runs the launcher will warn when the dataset path is missing and let you continue or cancel.
-
-- Permission errors when creating output directories or writing weights:
-    - Choose an output directory under your home/user folder or run the terminal with appropriate permissions.
-    - Check that antivirus or cloud-sync tools (OneDrive/Dropbox) are not locking files.
-
-- Long-running jobs / resource exhaustion:
-    - Reduce `EPOCHS`, `TUNE_EPOCHS`, or `NUM_TRIALS` for quick tests.
-    - Use smaller models (e.g., `yolo11n-cls.pt`) for smoke tests.
-    - Use `DRY_RUN=1` or `VERBOSE=1` in the launchers to preview commands without executing them.
-
-- Script exits with non-zero error codes during Steps 1–4:
-    - Inspect the printed error trace above the exit message.
-    - Re-run the failing step locally with smaller inputs to reproduce and debug.
-    - Use `--resume` for tuning runs to continue from saved progress when appropriate.
-
-- Explainability (Step 5) issues:
-    - If `--run` cannot be located, confirm the named run exists under the `PROJECT_DIR` and contains a `weights`
-      folder.
-    - If using `--weights`, provide an absolute or relative path to the `.pt` file.
-    - Try smaller `--maxImages` to debug per-image failures.
+- Training exits with "CUDA is not available": this repository now requires a CUDA-enabled GPU for training. Make sure
+  CUDA-capable PyTorch is installed and `nvidia-smi` shows your GPU.
+- Evaluation/Visualization: if you want per-class figures and calibration curves, re-run Step 2 with `--heavy` and/or
+  `--ece` so Step 3 can pick up the necessary columns.
+- Multi-trial: use `--reevalOnly` to quickly re-evaluate a found `best.pt` without retraining.
 
 If a problem persists, open an issue with:
 
@@ -1125,6 +1126,7 @@ A short overview of the repository layout and the role of main files.
 - `Step_3_Visualize.py`  — Produce publication-ready figures (BubblePlot, etc.) from evaluation CSVs.
 - `Step_4_MultiTrial.py`  — Run multi-trial robustness experiments (re-train and evaluate multiple times).
 - `Step_5_Explainability.py`  — Generate CAM/saliency overlays and per-image explainability outputs.
+- `TestPipeline.py`  — Automated end-to-end test harness (downloads MNIST or CIFAR-10 and runs all 5 steps).
 - `GenericDatasetHandler.py`  — Utilities to detect and convert dataset layouts into the pipeline's expected format.
 - `dataset_config_*.json`  — Sample dataset mapping templates (use or adapt these for custom folder/name mappings).
 - `hyperparameters.json`  — Hyperparameter sets used by the tuning mode.
@@ -1142,6 +1144,7 @@ Complete-YOLO-Classification-Pipeline-Launcher/
 ├── Step_3_Visualize.py
 ├── Step_4_MultiTrial.py
 ├── Step_5_Explainability.py
+├── TestPipeline.py
 ├── GenericDatasetHandler.py
 ├── dataset_config_template.json
 ├── dataset_config_iq_othnccd.json
@@ -1193,6 +1196,3 @@ Recommended BibTeX entry:
 
 This is a short, human-readable summary for convenience and does not substitute for the full legal code. See `LICENCE`
 for the definitive terms.
-
-
----
