@@ -58,7 +58,7 @@ class GenericDatasetHandler(object):
       self.classMapping = classMapping
       self.config = {
         "datasetFormat": "nested",
-        "classes": list(set(classMapping.values())),
+        "classes"      : list(set(classMapping.values())),
         "classMappings": classMapping,
       }
       return
@@ -71,7 +71,7 @@ class GenericDatasetHandler(object):
       self.classMapping = classMapping
       self.config = {
         "datasetFormat": "flat",
-        "classes": list(set(classMapping.values())),
+        "classes"      : list(set(classMapping.values())),
         "classMappings": classMapping,
       }
       return
@@ -138,11 +138,11 @@ class GenericDatasetHandler(object):
   def BuildManifest(self, outputDir: Path, splitMapping: dict) -> Path:
     """Build a lightweight manifest with provenance info and file hashes."""
     manifest = {
-      "built_at": time.strftime("%Y-%m-%d %H:%M:%S"),
-      "source": str(self.sourceDir),
-      "config": self.config,
+      "built_at"     : time.strftime("%Y-%m-%d %H:%M:%S"),
+      "source"       : str(self.sourceDir),
+      "config"       : self.config,
       "class_mapping": self.classMapping,
-      "splits": {},
+      "splits"       : {},
     }
 
     for splitName, splitPaths in splitMapping.items():
@@ -162,7 +162,7 @@ class GenericDatasetHandler(object):
         "files": entries,
       }
 
-    manifestPath = outputDir / "dataset_manifest.json"
+    manifestPath = outputDir / "DatasetManifest.json"
     try:
       with open(manifestPath, "w", encoding="utf-8") as file:
         json.dump(manifest, file, indent=2)
@@ -188,6 +188,8 @@ class GenericDatasetHandler(object):
         (outputDir / splitName / className).mkdir(parents=True, exist_ok=True)
 
     # Prepare data based on detected format (nested or flat).
+    # Initialize splitMapping to ensure defined in all code paths.
+    splitMapping = {"train": [], "val": [], "test": []}
     if (self.config.get("datasetFormat") == "nested"):
       splitMapping = self.PrepareNested(outputDir, trainSplit, valSplit, testSplit)
     elif (self.config.get("datasetFormat") == "flat"):
@@ -307,7 +309,7 @@ class GenericDatasetHandler(object):
     return splitMapping
 
   def CreateYAML(self, outputDir: Path) -> Path:
-    """Create dataset.yaml for YOLO training."""
+    """Create dataset YAML file for YOLO training."""
     classNames = sorted(set(self.classMapping.values()))
     classNameDict = {index: name for index, name in enumerate(classNames)}
 
@@ -319,20 +321,106 @@ nc: {len(classNames)}
 names: {classNameDict}
 """
 
-    yamlPath = outputDir / "dataset.yaml"
+    yamlPath = outputDir / "Dataset.yaml"
     with open(yamlPath, "w") as file:
       file.write(yamlContent)
 
-    print(f"Created dataset.yaml: {yamlPath}", flush=True)
+    print(f"Created Dataset.yaml: {yamlPath}", flush=True)
     return yamlPath
+
+  def CreateConfigFile(self, outputPath: Path = None, splits: dict = None, minSamplesPerClass: int = None,
+                       description: str = None) -> Path:
+    """Auto-generate a complete dataset config JSON based on detected mapping and source data."""
+    if (self.classMapping is None):
+      raise ValueError("Class mapping not available. Run auto-detection or load a config first.")
+
+    outPath = Path(outputPath) if outputPath is not None else (self.sourceDir / "DatasetConfig.json")
+
+    # Determine dataset format.
+    datasetFormat = (self.config.get("datasetFormat") if self.config else "nested")
+
+    # Classes and mappings.
+    classes = sorted(set(self.classMapping.values()))
+    classMappings = self.classMapping
+
+    # Splits defaults.
+    defaultSplits = {"train": 0.8, "val": 0.1, "test": 0.1}
+    if (splits):
+      merged = defaultSplits.copy()
+      merged.update(splits)
+      defaultSplits = merged
+
+    # Image extensions (normalized lower-case list).
+    imageExts = sorted({ext.lower() for ext in self.imageExtensions})
+
+    # Compute class distribution and total samples.
+    classDistribution = {}
+    totalSamples = 0
+
+    if (datasetFormat == "nested"):
+      for folderName, mappedClass in self.classMapping.items():
+        folder = self.sourceDir / folderName
+        count = len(self.GetImages(folder)) if folder.exists() else 0
+        classDistribution[mappedClass] = count
+        totalSamples += count
+    else:
+      # Flat structure: count by filename prefix.
+      images = self.GetImages(self.sourceDir)
+      tempCounts = {}
+      for img in images:
+        fname = img.stem
+        if ("_" in fname):
+          key = fname.split("_")[0]
+          mapped = self.classMapping.get(key, key)
+        else:
+          mapped = self.classMapping.get(fname, fname)
+        tempCounts[mapped] = tempCounts.get(mapped, 0) + 1
+        totalSamples += 1
+      classDistribution = tempCounts
+
+    minSamples = minSamplesPerClass if (minSamplesPerClass is not None) else 10
+
+    metadata = {
+      "source"           : str(self.sourceDir),
+      "modality"         : "Image",
+      "totalSamples"     : totalSamples,
+      "classDistribution": classDistribution,
+      "notes"            : "Auto-generated dataset configuration."
+    }
+
+    configObj = {
+      "name"              : description or f"{self.sourceDir.name} Dataset",
+      "description"       : description or "Auto-generated dataset configuration for YOLO training",
+      "datasetFormat"     : datasetFormat,
+      "classes"           : classes,
+      "classMappings"     : classMappings,
+      "splits"            : defaultSplits,
+      "imageExtensions"   : imageExts,
+      "minSamplesPerClass": minSamples,
+      "metadata"          : metadata
+    }
+
+    try:
+      outPath.parent.mkdir(parents=True, exist_ok=True)
+      with open(outPath, "w", encoding="utf-8") as fh:
+        json.dump(configObj, fh, indent=2, ensure_ascii=False)
+      print(f"Dataset config written: {outPath}", flush=True)
+
+      # Update internal state to reflect new config.
+      self.config = configObj
+      self.configPath = outPath
+
+      return outPath
+    except Exception as e:
+      raise RuntimeError(f"Failed to write dataset config to {outPath}: {e}")
 
   def GetConfig(self) -> dict:
     """Return detected configuration."""
     return {
       "datasetFormat": self.config.get("datasetFormat", "unknown"),
-      "classes": list(set(self.classMapping.values())),
+      "classes"      : list(set(self.classMapping.values())),
       "classMappings": self.classMapping,
-      "sourceDir": str(self.sourceDir),
+      "sourceDir"    : str(self.sourceDir),
     }
 
   def PrintSummary(self):

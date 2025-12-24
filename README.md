@@ -38,18 +38,19 @@ validation.
 2. [Installation](#-installation)
 3. [Key Features](#-key-features)
 4. [Dataset Support](#-dataset-support)
-5. [Step 1: Training](#-step-1-training)
-6. [Step 2: Evaluation](#-step-2-evaluation)
-7. [Step 3: Visualization](#-step-3-visualization)
-8. [Step 4: Multi-Trial Validation](#-step-4-multi-trial-validation)
-9. [Step 5: Explainability](#-step-5-explainability)
-10. [Configuration Files](#-configuration-files)
-11. [Script Outputs & Examples](#-script-outputs--examples)
-12. [Testing the Pipeline](#-testing-the-pipeline)
-13. [Troubleshooting](#-troubleshooting)
-14. [Project Structure](#-project-structure)
-15. [References](#-references)
-16. [License](#-license)
+5. [Step 0: Generate Config](#-step-0-generate-config)
+6. [Step 1: Training](#-step-1-training)
+7. [Step 2: Evaluation](#-step-2-evaluation)
+8. [Step 3: Visualization](#-step-3-visualization)
+9. [Step 4: Multi-Trial Validation](#-step-4-multi-trial-validation)
+10. [Step 5: Explainability](#-step-5-explainability)
+11. [Configuration Files](#-configuration-files)
+12. [Script Outputs & Examples](#-script-outputs--examples)
+13. [Testing the Pipeline](#-testing-the-pipeline)
+14. [Troubleshooting](#-troubleshooting)
+15. [Project Structure](#-project-structure)
+16. [References](#-references)
+17. [License](#-license)
 
 ---
 
@@ -58,7 +59,11 @@ validation.
 ### 1-Minute Setup
 
 ```bash
-# Install dependencies.
+# Preferred: install from the pinned requirements file (recommended for reproducibility).
+pip install -r requirements.txt
+
+# Alternatively install core packages individually (some packages like torch/ultralytics
+# may require platform-specific installation instructions; see notes below).
 pip install ultralytics scikit-learn numpy torch torchvision pandas matplotlib pyyaml HMB
 
 # Run complete pipeline (all 5 steps).
@@ -69,44 +74,34 @@ RunPipeline.bat           # Windows
 
 Important notes about hardware:
 
-- Training (Step 1 and multi-trial retraining) now requires a CUDA-enabled GPU. The training script checks for CUDA
+- Step 0: Generate Config can run on CPU and will create a `DatasetConfig.json` file for your dataset automatically.
+- Training (Step 1 and multi-trial retraining) requires a CUDA-enabled GPU. The training script checks for CUDA
   and will exit with an error if CUDA isn't available. Use a machine with CUDA-compatible GPU (6GB+ VRAM recommended).
-- Evaluation (Step 2), visualization (Step 3), and explainability (Step 5) can be run on CPU but will be faster with a
-  GPU.
+- `TestPipeline.py` may attempt to run Step 1 (training). On CPU-only systems run `python TestPipeline.py --skipSteps 1`
+  or
+  choose `--skipSteps` to avoid training steps that require CUDA.
 
-### Quick Test (15 minutes)
+### Generating a dataset config (Step 0).
+
+If you don't have a `DatasetConfig.json` for your dataset, generate one with the included helper script:
 
 ```bash
-# Quick smoke test on a small dataset or subset (replace with your dataset path).
-python Step_1_Train.py \
-  --dataset "path/to/small_dataset" \
-  --epochs 5 \
-  --tune \
-  --maxExperiments 3
+# Generate DatasetConfig.json at the dataset root.
+python Step_0_GenerateConfig.py --dataset "path/to/your/dataset"
 
-# Evaluate results.
-python Step_2_Evaluate.py --project Experiments --subset tuning
-
-# Visualize results.
-python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --dpi 720
-
-# Multi-trial validation (small quick run).
-python Step_4_MultiTrial.py \
-  --evalCsv Experiments/EvaluationResults.csv \
-  --dataset PreparedDataset-YOLO \
-  --numTrials 3 \
-  --epochs 4 \
-  --output "Experiments/MultiTrialResults_WithTraining"
-
-# If interrupted, resume with --resume flag:
-# python Step_1_Train.py --dataset "..." --tune --resume
+# Optionally override splits and description:
+python Step_0_GenerateConfig.py --dataset "path/to/your/dataset" --splits train=0.75,val=0.15,test=0.10 --description "MyDataset"
 ```
 
-> Notes:
-> - Use the included `dataset_config_*.json` files as templates for custom class mappings if your dataset uses
-    > non-standard folder names.
-> - The repository includes sample configs that were used during testing (e.g. `dataset_config_iq_othnccd.json`,
-    > `dataset_config_ct_scan.json`).
+Notes about the generated config file and naming conventions:
+
+- The generator writes a CamelCase file named `DatasetConfig.json` by default in the dataset root.
+- The dataset preparation step writes `Dataset.yaml` and a provenance file `DatasetManifest.json` into the prepared
+  YOLO dataset folder (`PreparedDataset-YOLO` by default).
+- On case-sensitive filesystems (Linux/macOS) the CamelCase filenames matter. If you prefer lower-case filenames change
+  the handler or rename files accordingly.
+- To include Step 0 in the launcher, set `RUN_STEP_0=1` in `RunPipeline.sh` or `RunPipeline.bat` (this will run
+  `Step_0_GenerateConfig.py` before Step 1).
 
 ---
 
@@ -291,7 +286,7 @@ All datasets are converted to YOLO classification format:
 
 ```
 PreparedDataset-YOLO/
-├── dataset.yaml
+├── Dataset.yaml
 ├── train/
 │   ├── class1/
 │   ├── class2/
@@ -816,16 +811,18 @@ For each image, the script generates:
 **RunPipeline.bat / RunPipeline.sh:**
 
 Complete pipeline automation with all configuration options in one place. Edit these files to customize all parameters.
-Current defaults run only Step 4 (assumes data is already prepared).
+A new `Step 0` is included to auto-generate a dataset config JSON before training. Set `RUN_STEP_0=1` to enable this
+step.
 
 **Key Configuration Variables:**
 
 ```bash
-# Pipeline execution control (RUN_STEP_1=0, RUN_STEP_2=0, RUN_STEP_3=0, RUN_STEP_4=1 by default).
-RUN_STEP_1=0  # 1 to enable training/tuning
-RUN_STEP_2=0  # 1 to enable evaluation
-RUN_STEP_3=0  # 1 to enable visualization
-RUN_STEP_4=1  # 1 to enable multi-trial validation
+# Pipeline execution control (RUN_STEP_0=0, RUN_STEP_1=0, RUN_STEP_2=0, RUN_STEP_3=0, RUN_STEP_4=1 by default).
+RUN_STEP_0=0  # 1 to enable dataset config generation.
+RUN_STEP_1=0  # 1 to enable training/tuning.
+RUN_STEP_2=0  # 1 to enable evaluation.
+RUN_STEP_3=0  # 1 to enable visualization.
+RUN_STEP_4=1  # 1 to enable multi-trial validation.
 
 # Common settings
 # Dataset options: set DATASET_PATH to your dataset root and optionally provide a dataset_config JSON mapping file.
@@ -834,6 +831,9 @@ DATASET_CONFIG="dataset_config_template.json"  # or another dataset_config file 
 OUTPUT_DIR="PreparedDataset-YOLO"
 PROJECT_DIR="Experiments"
 RANDOM_SEED=42
+
+# Step 0 settings
+# (no user-configurable options; the step auto-generates a DatasetConfig.json)
 
 # Step 1 settings
 MODEL="yolo11n-cls.pt"         # or yolo11s/m/l/x-cls.pt
@@ -1119,19 +1119,20 @@ If a problem persists, open an issue with:
 
 A short overview of the repository layout and the role of main files.
 
-- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 1–5 and expose top-level configuration
+- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 0–5 and expose top-level configuration
   variables.
+- `Step_0_GenerateConfig.py`  — Prepare or auto-generate a dataset mapping/config JSON for non-standard datasets.
 - `Step_1_Train.py`  — Prepare dataset (YOLO format), train models, and optionally run hyperparameter tuning.
 - `Step_2_Evaluate.py`  — Evaluate experiments and produce `EvaluationResults.csv`.
 - `Step_3_Visualize.py`  — Produce publication-ready figures (BubblePlot, etc.) from evaluation CSVs.
 - `Step_4_MultiTrial.py`  — Run multi-trial robustness experiments (re-train and evaluate multiple times).
 - `Step_5_Explainability.py`  — Generate CAM/saliency overlays and per-image explainability outputs.
-- `TestPipeline.py`  — Automated end-to-end test harness (downloads MNIST or CIFAR-10 and runs all 5 steps).
+- `TestPipeline.py`  — Automated end-to-end test harness (downloads MNIST or CIFAR-10 and runs all steps).
 - `GenericDatasetHandler.py`  — Utilities to detect and convert dataset layouts into the pipeline's expected format.
 - `dataset_config_*.json`  — Sample dataset mapping templates (use or adapt these for custom folder/name mappings).
 - `hyperparameters.json`  — Hyperparameter sets used by the tuning mode.
 - `requirements.txt`  — Python dependencies for the project.
-- `README.md`, `LICENCE` — Documentation and license.
+- `README.md`, `LICENCE`  — Documentation and license.
 
 Example tree (top-level files):
 
@@ -1139,6 +1140,7 @@ Example tree (top-level files):
 Complete-YOLO-Classification-Pipeline-Launcher/
 ├── RunPipeline.sh
 ├── RunPipeline.bat
+├── Step_0_GenerateConfig.py
 ├── Step_1_Train.py
 ├── Step_2_Evaluate.py
 ├── Step_3_Visualize.py

@@ -68,35 +68,16 @@ echo "To enable a step set RUN_STEP_1=1 (or 2/3/4/5) near the top of this file."
 echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!)."
 echo
 
-echo "----------------------------------------------------------------------"
-echo "BEGINNER GUIDE - Quick actions and tips."
-echo "1) If you are new: start with only Step 5 (explainability) to test the repo quickly."
-echo "   - set RUN_STEP_5=1 and all other RUN_STEP_* to 0, then run RunPipeline.sh."
-echo "2) To run training later:"
-echo "   - set RUN_STEP_1=1 and ensure DATASET_PATH points to your image folder."
-echo "   - DATASET_PATH: provide full path. Use quotes around paths with spaces."
-echo "3) Important variables to customize:"
-echo "   - DATASET_PATH  : your raw dataset location."
-echo "   - OUTPUT_DIR    : where the prepared YOLO dataset will be written."
-echo "   - PROJECT_DIR   : where experiment outputs (models, CSVs) will be stored."
-echo "   - MODEL/EPOCHS/BATCH_SIZE: control model and training duration."
-echo "4) If you don't have a GPU, set device flags to \"cpu\" (runs will be slower)."
-echo "5) Quick environment checks before running:"
-echo "   - Check Python:    python --version."
-echo "   - Check GPU:       nvidia-smi   (if you have NVIDIA drivers)."
-echo "   - Check packages:  python -c \"import ultralytics,torch,pandas\"  (no output means imports succeeded)."
-echo "6) Resuming long tuning runs: use RESUME_TUNING=1 to skip completed experiments (keep PROJECT_DIR the same)."
-echo "7) If you see permission errors, run the terminal as Administrator or choose folders under your user directory."
-echo "----------------------------------------------------------------------"
 
 # ========================================================================
 # PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable.
 # ========================================================================
+RUN_STEP_0=1
 RUN_STEP_1=0
 RUN_STEP_2=0
 RUN_STEP_3=0
 RUN_STEP_4=0
-RUN_STEP_5=1
+RUN_STEP_5=0
 
 # Verbose flag: set to 1 to print summary commands before running each step (useful for debugging).
 VERBOSE=0
@@ -384,6 +365,7 @@ maybeReevalOnly=""
 if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
     echo
     echo "[VERBOSE] Commands summary (short):"
+    if [[ "$RUN_STEP_0" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 0: $PYTHON_CMD Step0_GenerateConfig.py --dataset \"$DATASET_PATH\" --output \"$DATASET_PATH/DatasetConfig.json\""; fi
     if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
     if [[ "$RUN_STEP_2" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"$PROJECT_DIR\" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output \"$EVAL_OUTPUT\" --figures_dir \"$EVAL_FIGURES_DIR\" $maybeHeavy."; fi
     if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizPerClass $maybeVizFast."; fi
@@ -395,6 +377,22 @@ fi
 if [[ "$DRY_RUN" -eq 1 ]] 2>/dev/null; then
     echo "DRY_RUN=1 set - exiting after printing command summaries."
     exit 0
+fi
+
+if [[ $RUN_STEP_0 -eq 1 ]]; then
+    echo
+    echo "========================================================================"
+    echo "Step 0: Generate dataset config (DatasetConfig.json)."
+    echo "========================================================================"
+    echo "Dataset path:    $DATASET_PATH"
+    echo "Output config:   $DATASET_PATH/DatasetConfig.json"
+    echo
+    if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
+        echo "Command: $PYTHON_CMD Step0_GenerateConfig.py --dataset \"$DATASET_PATH\" --output \"$DATASET_PATH/DatasetConfig.json\""
+    fi
+    if [[ "$DRY_RUN" -eq 0 ]] 2>/dev/null; then
+        $PYTHON_CMD Step_0_GenerateConfig.py --dataset "$DATASET_PATH" --output "$DATASET_PATH/DatasetConfig.json"
+    fi
 fi
 
 if [[ $RUN_STEP_1 -eq 1 ]]; then
