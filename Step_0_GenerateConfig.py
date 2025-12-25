@@ -1,16 +1,10 @@
-#!/usr/bin/env python3
-"""Step_0_GenerateConfig.py
-Utility to auto-generate a complete dataset config JSON for the pipeline.
-"""
-
-from pathlib import Path
 import argparse
-import json
-
+from pathlib import Path
 from GenericDatasetHandler import GenericDatasetHandler
+from utils.LoggerConfigurator import ConfigureLogger
 
 
-def parseSplits(s: str):
+def ParseSplits(s: str):
   """Parse split string like 'train=0.8,val=0.1,test=0.1' into a dict."""
   if (not s):
     return None
@@ -48,17 +42,14 @@ def main():
   # Instantiate handler which auto-detects structure and class mappings.
   handler = GenericDatasetHandler(datasetPath)
 
-  splits = parseSplits(args.splits) if (args.splits) else None
+  splits = ParseSplits(args.splits) if (args.splits) else None
 
-  outPath = Path(args.output) if (args.output) else None
-
-  # Default output location: <dataset>/Step_0/DatasetConfig.json unless --output provided.
+  # Default output location: <dataset>/Step0/DatasetConfig.json unless --output provided.
+  ConfigureLogger("ERROR")
   if (args.output):
     outPath = Path(args.output)
   else:
-    step0Dir = datasetPath / "Step0"
-    step0Dir.mkdir(parents=True, exist_ok=True)
-    outPath = step0Dir / "DatasetConfig.json"
+    outPath = datasetPath / "DatasetConfig.json"
 
   configPath = handler.CreateConfigFile(
     outputPath=outPath, splits=splits,

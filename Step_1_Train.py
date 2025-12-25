@@ -1,7 +1,5 @@
-# Import seed and warning utilities from HMB package.
-from HMB.Initializations import SeedEverything
-
 import argparse, sys, shutil, time, json, torch, yaml, logging
+from utils.LoggerConfigurator import ConfigureLogger
 import numpy as np
 import pandas as pd
 from typing import List
@@ -9,13 +7,12 @@ from pathlib import Path
 from ultralytics import YOLO
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix
+from HMB.Initializations import SeedEverything
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics
 from GenericDatasetHandler import GenericDatasetHandler
 
-# Reduce verbosity from Ultralytics and other noisy libraries.
-logging.getLogger("ultralytics").setLevel(logging.ERROR)
-logging.getLogger("matplotlib").setLevel(logging.ERROR)
-logging.getLogger("PIL").setLevel(logging.ERROR)
+# Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
+ConfigureLogger("ERROR")
 
 
 def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
@@ -284,7 +281,7 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
         "lrf"          : float(bestResult["lrf"]),
         "momentum"     : float(bestResult["momentum"]),
         "weight_decay" : float(bestResult["weight_decay"]),
-        "warmup_epochs" : float(bestResult["warmup_epochs"]),
+        "warmup_epochs": float(bestResult["warmup_epochs"]),
         "batch"        : int(bestResult["batch"]),
         "degrees"      : float(bestResult.get("degrees", 0.0)),
         "translate"    : float(bestResult.get("translate", 0.0)),
@@ -399,19 +396,14 @@ if (__name__ == "__main__"):
     datasetConfig = Path(args.datasetConfig) if (args.datasetConfig) else None
     # Resolve base output directory for prepared dataset.
     if (args.outputDir is None):
-      baseOutput = Path(f"{sourceDir.name}-YOLO")
+      outputDir = Path(f"{sourceDir.name}-YOLO")
     else:
-      baseOutput = Path(args.outputDir)
-    # Use a step-specific subdirectory to store prepared dataset files.
-    outputDir = baseOutput / "Step1"
-    outputDir.mkdir(parents=True, exist_ok=True)
+      outputDir = Path(args.outputDir)
 
     # Ensure YOLO project outputs also go into a step-specific subdirectory under the project.
-    projectBase = Path(args.project)
-    projectStep = projectBase / "Step1"
-    projectStep.mkdir(parents=True, exist_ok=True)
+    projectBase = Path(args.project) / "Step1"
     # Redirect args.project so code and helper functions saving under args.project use the step dir.
-    args.project = str(projectStep)
+    args.project = str(projectBase)
 
     print(f"\nUsing generic dataset handler for: {sourceDir}", flush=True)
     try:

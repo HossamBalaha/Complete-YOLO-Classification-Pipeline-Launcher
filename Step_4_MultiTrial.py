@@ -1,4 +1,6 @@
-import argparse, sys, json, pickle, shutil, os, logging
+import argparse, sys, json, pickle, shutil, os
+from utils.LoggerConfigurator import ConfigureLogger
+
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -10,9 +12,7 @@ import HMB.StatisticalAnalysisHelper as sah
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
-logging.getLogger("ultralytics").setLevel(logging.ERROR)
-logging.getLogger("matplotlib").setLevel(logging.ERROR)
-logging.getLogger("PIL").setLevel(logging.ERROR)
+ConfigureLogger("ERROR")
 
 
 def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
@@ -42,12 +42,9 @@ def PerformMultiTrialEvaluation(
   """Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split."""
   # Ensure outputs are stored in an organized Step_4 subdirectory.
   if (outputDir is None):
-    outputDir = Path(datasetPath).parent / "MultiTrialResults_WithTraining"
-  # Use a Step4 folder inside the specified outputDir to keep files grouped per step.
-  stepDir = Path(outputDir) / "Step4"
-  stepDir.mkdir(parents=True, exist_ok=True)
-  # Redirect outputDir to the step-specific folder for all subsequent writes.
-  outputDir = stepDir
+    outputDir = Path(datasetPath).parent / "Step4"
+  else:
+    outputDir = Path(outputDir) / "Step4"
   if (seed is None):
     seed = np.random.randint(0, 10000)
   if (modelArch is None):
@@ -364,20 +361,20 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   summaryPath = outputDir / "SummaryStatistics.json"
   with open(summaryPath, "w") as file:
     json.dump(summaryStats, file, indent=2)
-  print(f"✓ Summary statistics saved: {summaryPath}", flush=True)
+  print(f"\u2713 Summary statistics saved: {summaryPath}", flush=True)
   trialsPath = outputDir / "TrialResults.json"
   with open(trialsPath, "w") as file:
     json.dump(allTrialResults, file, indent=2)
-  print(f"✓ Trial results saved: {trialsPath}", flush=True)
+  print(f"\u2713 Trial results saved: {trialsPath}", flush=True)
   predsPath = outputDir / "AllPredictions.npy"
   np.save(predsPath, np.array(allTrialPredictions))
-  print(f"✓ Predictions saved: {predsPath}", flush=True)
+  print(f"\u2713 Predictions saved: {predsPath}", flush=True)
   gtsPath = outputDir / "AllGroundTruths.npy"
   np.save(gtsPath, np.array(allTrialGroundTruths))
-  print(f"✓ Ground truths saved: {gtsPath}", flush=True)
+  print(f"\u2713 Ground truths saved: {gtsPath}", flush=True)
   probsPath = outputDir / "AllProbabilities.npy"
   np.save(probsPath, np.array(allTrialProbabilities))
-  print(f"✓ Probabilities saved: {probsPath}", flush=True)
+  print(f"\u2713 Probabilities saved: {probsPath}", flush=True)
   picklePath = outputDir / "CompleteResults.pkl"
   pickleData = {
     "summary"      : summaryStats,
@@ -390,13 +387,13 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   }
   with open(picklePath, "wb") as file:
     pickle.dump(pickleData, file)
-  print(f"✓ Complete results saved: {picklePath}", flush=True)
+  print(f"\u2713 Complete results saved: {picklePath}", flush=True)
   summaryDF = pd.DataFrame(allTrialResults)
   csvPath = outputDir / "TrialResults.csv"
   summaryDF.to_csv(csvPath, index=False)
-  print(f"✓ Trial results CSV saved: {csvPath}", flush=True)
+  print(f"\u2713 Trial results CSV saved: {csvPath}", flush=True)
   metricsCSVPath = GenerateWeightedMetricsCSV(allTrialResults, outputDir)
-  print(f"✓ Weighted metrics CSV saved: {metricsCSVPath}", flush=True)
+  print(f"\u2713 Weighted metrics CSV saved: {metricsCSVPath}", flush=True)
   dataSah, namesSah, metricsSah = sah.ExtractDataFromSummaryFile(metricsCSVPath)
   print("\nWeighted Metrics Summary Table:", flush=True)
   print("Names:", namesSah, flush=True)
@@ -422,7 +419,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     fixedTicksColor="black",
     extension=".pdf",
   )
-  print("✓ Performance plots generated.", flush=True)
+  print("\u2713 Performance plots generated.", flush=True)
   print("\nGenerating statistical analysis report...", flush=True)
   overallReport = []
   for metric in metricsSah:
@@ -438,7 +435,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   reportDF = pd.DataFrame(overallReport)
   reportCsvPath = outputDir / "StatisticalAnalysisReport.csv"
   reportDF.to_csv(reportCsvPath, index=False)
-  print(f"✓ Statistical analysis report saved: {reportCsvPath}", flush=True)
+  print(f"\u2713 Statistical analysis report saved: {reportCsvPath}", flush=True)
   print(f"\n{'=' * 80}", flush=True)
   print("MULTI-TRIAL EVALUATION COMPLETE!", flush=True)
   print(f"{'=' * 80}\n", flush=True)
@@ -508,12 +505,52 @@ def GetTop1ModelFromEvaluation(evaluationCsv: Path):
   print(f"  Top-1 Accuracy: {top1Acc:.4f}", flush=True)
   print(f"  Model Architecture: {modelArch}", flush=True)
   print(f"  Batch Size: {batchSize}", flush=True)
-  projectDir = evaluationCsv.parent
-  modelPath = projectDir / "Tuning" / runName / "weights" / "best.pt"
-  if (not modelPath.exists()):
-    modelPath = projectDir / runName / "weights" / "best.pt"
-  if (not modelPath.exists()):
-    raise FileNotFoundError(f"Model weights not found: {modelPath}")
+  # Attempt to robustly locate the run's weights file. Evaluation CSV may be
+  # stored under a step-specific folder (e.g., Project/Step2/EvaluationResults.csv),
+  # while runs are typically under Step1 or Tuning subfolders. Walk ancestors and
+  # look into Step* folders to find the run.
+  startDir = evaluationCsv.parent
+
+  def find_weights_for_run(name: str, start: Path, max_ancestors: int = 6) -> Optional[Path]:
+    # Walk up the directory tree up to max_ancestors ancestors.
+    current = start
+    checked = set()
+    for depth, ancestor in enumerate([current] + list(current.parents)[:max_ancestors]):
+      try:
+        # Common locations: ancestor/Tuning/runName/weights/best.pt
+        candidates = [ancestor / "Tuning" / name, ancestor / name]
+        # Also check Step* subfolders under ancestor
+        for stepFolder in [d for d in ancestor.iterdir() if d.is_dir() and d.name.startswith("Step")]:
+          candidates.append(stepFolder / "Tuning" / name)
+          candidates.append(stepFolder / name)
+        for cand in candidates:
+          if cand.exists() and cand.is_dir():
+            weightsDir = cand / "weights"
+            # Prefer best.pt > last.pt > any .pt
+            if (weightsDir.exists() and weightsDir.is_dir()):
+              best = weightsDir / "best.pt"
+              if best.exists():
+                return best
+              last = weightsDir / "last.pt"
+              if last.exists():
+                return last
+              for p in weightsDir.glob("*.pt"):
+                return p
+        # As a fallback, search for a matching weights file via rglob in the ancestor
+        pattern = f"**/{name}/weights/best.pt"
+        for p in ancestor.rglob(pattern):
+          return p
+        # also accept any .pt under a matching run folder
+        pattern_any = f"**/{name}/weights/*.pt"
+        for p in ancestor.rglob(pattern_any):
+          return p
+      except Exception:
+        continue
+    return None
+
+  modelPath = find_weights_for_run(runName, startDir)
+  if (modelPath is None):
+    raise FileNotFoundError(f"Model weights not found for run '{runName}' starting from {startDir}")
   print(f"  Model Path: {modelPath}\n", flush=True)
   return modelPath, modelArch, batchSize, configName
 

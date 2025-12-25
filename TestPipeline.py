@@ -190,9 +190,12 @@ def RunStep3(projectDir: str):
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 3: VISUALIZATION", flush=True)
   print("=" * 80 + "\n", flush=True)
-  csvPath = Path(projectDir) / "EvaluationResults.csv"
+  # Evaluation CSV is written into a step-specific folder (Step2). Check there first.
+  csvPath = Path(projectDir) / "Step2" / "EvaluationResults.csv"
   if (not csvPath.exists()):
-    print(f"WARNING: Evaluation CSV not found: {csvPath}. Skipping visualization.", flush=True)
+    csvPath = Path(projectDir) / "EvaluationResults.csv"
+  if (not csvPath.exists()):
+    print(f"WARNING: Evaluation CSV not found under Step2 or project root. Skipping visualization.", flush=True)
     return True
   cmd = (
     f"python Step_3_Visualize.py "
@@ -214,9 +217,12 @@ def RunStep4(projectDir: str):
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 4: MULTI-TRIAL EVALUATION", flush=True)
   print("=" * 80 + "\n", flush=True)
-  csvPath = Path(projectDir) / "EvaluationResults.csv"
+  # Step2 stores evaluation CSV inside Step2; check there first.
+  csvPath = Path(projectDir) / "Step2" / "EvaluationResults.csv"
   if (not csvPath.exists()):
-    print(f"WARNING: Evaluation CSV not found: {csvPath}. Skipping multi-trial.", flush=True)
+    csvPath = Path(projectDir) / "EvaluationResults.csv"
+  if (not csvPath.exists()):
+    print(f"WARNING: Evaluation CSV not found under Step2 or project root. Skipping multi-trial.", flush=True)
     return True
   cmd = (
     f"python Step_4_MultiTrial.py "
@@ -224,7 +230,7 @@ def RunStep4(projectDir: str):
     f"--dataset \"PreparedDataset-YOLO-Test\" "
     f"--numTrials 2 "
     f"--epochs 1 "
-    f"--output \"{projectDir}/MultiTrialResults_Test\""
+    f"--output \"{projectDir}\""
   )
   print(f"Command: {cmd}\n", flush=True)
   result = os.system(cmd)
@@ -240,20 +246,29 @@ def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5):
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 5: EXPLAINABILITY", flush=True)
   print("=" * 80 + "\n", flush=True)
-  cmd = (
-    f"python Step_5_Explainability.py "
-    f"--project \"{projectDir}\" "
-    f"--run \"Test-Training\" "
-    f"--device cpu "
-    f"--maxImages {maxImages} "
-    f"--inputDir \"{inputDir}\" "
-    f"--camType gradcam"
-  )
-  print(f"Command: {cmd}\n", flush=True)
-  result = os.system(cmd)
-  if (result != 0):
-    print("WARNING: Step 5 failed (non-critical for testing).", flush=True)
-    return True
+  L = [
+    "gradcam", "gradcampp", "xgradcam",
+    # "eigencam", "layercam", "scorecam", "ablationcam",
+    # "saliency", "smoothgrad", "guidedbackprop",
+    # "integratedgradients", "occlusion", "gradxinput"
+  ]
+  for el in L:
+    print(f"Supported CAM method: {el}", flush=True)
+    cmd = (
+      f"python Step_5_Explainability.py "
+      f"--project \"{projectDir}\" "
+      f"--run \"Test-Training\" "
+      f"--device cpu "
+      f"--figsize \"14x16\" "
+      f"--maxImages {maxImages} "
+      f"--inputDir \"{inputDir}\" "
+      f"--camType {el}"
+    )
+    print(f"Command: {cmd}\n", flush=True)
+    result = os.system(cmd)
+    if (result != 0):
+      print("WARNING: Step 5 failed (non-critical for testing).", flush=True)
+      return True
   print("\n✓ Step 5 completed successfully.", flush=True)
   return True
 
@@ -268,26 +283,38 @@ def PrintTestSummary(config: dict):
     print(f"  {key}: {value}", flush=True)
   print("\nExpected outputs:", flush=True)
   projectDir = Path(config["projectDir"])
-  print(f"  - Training runs: {projectDir / 'Test-Training'}", flush=True)
-  print(f"  - Evaluation CSV: {projectDir / 'EvaluationResults.csv'}", flush=True)
-  print(f"  - Bubble plot: {projectDir / 'BubblePlot.png'}", flush=True)
-  print(f"  - Multi-trial results: {projectDir / 'MultiTrialResults_Test'}", flush=True)
-  explainabilityPath = projectDir / "Explainability" / "Test-Training" / "GradCam" / "Overlays"
+  print("  - Training runs: {}".format(projectDir / "Step1" / "Test-Training"), flush=True)
+  print("  - Evaluation CSV: {}".format(projectDir / "Step2" / "EvaluationResults.csv"), flush=True)
+  print("  - Bubble plot: {} (or same folder as CSV)".format(projectDir / "Step2" / "BubblePlot.png"), flush=True)
+  print("  - Multi-trial results: {}".format(projectDir / "Step4" / "MultiTrialResults_Test"), flush=True)
+  explainabilityPath = projectDir / "Step5" / "Explainability" / "Test-Training" / "GradCam" / "Overlays"
+  # Fallback common explainability path if Step5-nested layout differs.
+  if (not explainabilityPath.exists()):
+    explainabilityPath = projectDir / "Explainability" / "Test-Training" / "GradCam" / "Overlays"
   print(f"  - Explainability overlays: {explainabilityPath}", flush=True)
   print("\n" + "=" * 80, flush=True)
 
 
-def Main():
+def main():
   """Main entry point for the test pipeline."""
   parser = argparse.ArgumentParser(description="Test the Complete YOLO Classification Pipeline on MNIST or CIFAR-10.")
-  parser.add_argument("--dataset", type=str, default="mnist", choices=["mnist", "cifar10"],
-                      help="Dataset to use for testing (default: mnist).")
-  parser.add_argument("--maxImages", type=int, default=500,
-                      help="Maximum number of training images to download (default: 500).")
+  parser.add_argument(
+    "--dataset", type=str, default="mnist", choices=["mnist", "cifar10"],
+    help="Dataset to use for testing (default: mnist)."
+  )
+  parser.add_argument(
+    "--maxImages", type=int, default=500,
+    help="Maximum number of training images to download (default: 500)."
+  )
   parser.add_argument("--epochs", type=int, default=2, help="Number of training epochs (default: 2).")
-  parser.add_argument("--projectDir", type=str, default="Test-Experiments",
-                      help="Project directory for results (default: Test-Experiments).")
-  parser.add_argument("--skipSteps", type=str, default="", help="Comma-separated list of steps to skip (e.g., \"4,5\").")
+  parser.add_argument(
+    "--projectDir", type=str, default="Test-Experiments",
+    help="Project directory for results (default: Test-Experiments)."
+  )
+  parser.add_argument(
+    "--skipSteps", type=str, default="",
+    help="Comma-separated list of steps to skip (e.g., \"4,5\")."
+  )
   parser.add_argument("--cleanStart", action="store_true", help="Remove existing test results before starting.")
   args = parser.parse_args()
   skipSteps = set(map(int, args.skipSteps.split(","))) if (args.skipSteps) else set()
@@ -303,7 +330,7 @@ def Main():
   print(f"Max Images: {args.maxImages}", flush=True)
   print(f"Epochs: {args.epochs}", flush=True)
   print(f"Project Directory: {projectDir}", flush=True)
-  print(f"Skip Steps: {skipSteps if skipSteps else 'None'}\n", flush=True)
+  print("Skip Steps: {}\n".format(skipSteps if (skipSteps) else "None"), flush=True)
   tempDir = Path("TempDownloads")
   tempDir.mkdir(parents=True, exist_ok=True)
   if (args.dataset.lower() == "mnist"):
@@ -359,5 +386,9 @@ def Main():
 
 
 if (__name__ == "__main__"):
-  success = Main()
+  success = main()
   sys.exit(0 if success else 1)
+
+  # Usage examples.
+  # python TestPipeline.py --dataset mnist --maxImages 500 --skipSteps "1,3,4,5"
+  # python TestPipeline.py --dataset cifar10 --maxImages 100
