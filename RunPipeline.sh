@@ -11,6 +11,7 @@
 # Complete Classification Pipeline Launcher.
 # ========================================================================
 # This script runs the complete workflow for image classification:
+#   Step 0: Generate dataset config.
 #   Step 1: Train/Tune YOLO11 models.
 #   Step 2: Evaluate all experiments.
 #   Step 3: Visualize results.
@@ -187,7 +188,6 @@ EVAL_HEAVY=0
 EVAL_EXPORT_FAILURES=0
 EVAL_ECE=0
 VIZ_CALIBRATION=0
-VIZ_PERCLASS=0
 VIZ_FAST=0
 MULTITRIAL_REEVAL_ONLY=0
 
@@ -354,8 +354,6 @@ maybeHeavy=""
 [[ $EVAL_ECE -eq 1 ]] && maybeHeavy="$maybeHeavy --ece"
 maybeVizCalib=""
 [[ $VIZ_CALIBRATION -eq 1 ]] && maybeVizCalib="--calibration"
-maybeVizPerClass=""
-[[ $VIZ_PERCLASS -eq 1 ]] && maybeVizPerClass="--perclass"
 maybeVizFast=""
 [[ $VIZ_FAST -eq 1 ]] && maybeVizFast="--fast"
 maybeReevalOnly=""

@@ -3,6 +3,7 @@ REM ========================================================================
 REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
+REM   Step 0: Generate dataset config.
 REM   Step 1: Train/Tune YOLO11 models.
 REM   Step 2: Evaluate all experiments.
 REM   Step 3: Visualize results.
@@ -184,7 +185,6 @@ set "EVAL_ECE=0"
 
 REM Visualization flags for evaluation results.
 set "VIZ_CALIBRATION=0"
-set "VIZ_PERCLASS=0"
 set "VIZ_FAST=0"
 
 REM Multi-trial re-evaluation flag.
@@ -337,8 +337,6 @@ if %EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --export_failures"
 if %EVAL_ECE%==1 set "maybeHeavy=%maybeHeavy% --ece"
 set "maybeVizCalib="
 if %VIZ_CALIBRATION%==1 set "maybeVizCalib=--calibration"
-set "maybeVizPerClass="
-if %VIZ_PERCLASS%==1 set "maybeVizPerClass=--perclass"
 set "maybeVizFast="
 if %VIZ_FAST%==1 set "maybeVizFast=--fast"
 set "maybeReevalOnly="

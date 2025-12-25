@@ -170,7 +170,7 @@ def main():
     "--calibration", action="store_true",
     help="Plot calibration curve if ECE/probabilities are available in CSV (publication mode)."
   )
-  parser.add_argument("--fast", action="store_true", help="Skip heavy plots (calibration/per-class) for speed.")
+  parser.add_argument("--fast", action="store_true", help="Skip heavy plots (e.g., calibration) for speed.")
   args = parser.parse_args()
   csvPath = Path(args.csv)
   if (not csvPath.exists()):
