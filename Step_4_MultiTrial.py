@@ -1,4 +1,4 @@
-import argparse, sys, json, pickle, shutil, os
+import argparse, sys, json, pickle, shutil, os, logging
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -8,6 +8,11 @@ from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix, accuracy_score
 import HMB.StatisticalAnalysisHelper as sah
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics
+
+# Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
+logging.getLogger("ultralytics").setLevel(logging.ERROR)
+logging.getLogger("matplotlib").setLevel(logging.ERROR)
+logging.getLogger("PIL").setLevel(logging.ERROR)
 
 
 def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
@@ -35,6 +40,14 @@ def PerformMultiTrialEvaluation(
   hparamsJsonPath: Path = None,
 ):
   """Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split."""
+  # Ensure outputs are stored in an organized Step_4 subdirectory.
+  if (outputDir is None):
+    outputDir = Path(datasetPath).parent / "MultiTrialResults_WithTraining"
+  # Use a Step4 folder inside the specified outputDir to keep files grouped per step.
+  stepDir = Path(outputDir) / "Step4"
+  stepDir.mkdir(parents=True, exist_ok=True)
+  # Redirect outputDir to the step-specific folder for all subsequent writes.
+  outputDir = stepDir
   if (seed is None):
     seed = np.random.randint(0, 10000)
   if (modelArch is None):
@@ -48,7 +61,7 @@ def PerformMultiTrialEvaluation(
             modelArch = modelNameCandidate + ".pt"
       if (modelArch is None):
         print(f"Detecting model architecture from: {modelPath}", flush=True)
-        tempModel = YOLO(str(modelPath))
+        tempModel = YOLO(str(modelPath), verbose=False)
         modelInfo = str(tempModel.model)
         if ("11l" in modelInfo or "11l" in modelPath.parent.parent.parent.name):
           modelArch = "yolo11l-cls.pt"

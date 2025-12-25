@@ -1,15 +1,21 @@
 # Import seed and warning utilities from HMB package.
 from HMB.Initializations import SeedEverything
 
-import argparse, sys, shutil, time, json, torch, yaml
+import argparse, sys, shutil, time, json, torch, yaml, logging
 import numpy as np
 import pandas as pd
+from typing import List
 from pathlib import Path
 from ultralytics import YOLO
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics
 from GenericDatasetHandler import GenericDatasetHandler
+
+# Reduce verbosity from Ultralytics and other noisy libraries.
+logging.getLogger("ultralytics").setLevel(logging.ERROR)
+logging.getLogger("matplotlib").setLevel(logging.ERROR)
+logging.getLogger("PIL").setLevel(logging.ERROR)
 
 
 def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
@@ -23,24 +29,24 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     print(f"Using external hyperparameters from file. Count: {len(hyperparameterSets)}", flush=True)
   else:
     hyperparameterSets = [{
-      "name": "Default",
-      "lr0": 0.01,
-      "lrf": 0.2,
-      "momentum": 0.937,
-      "weight_decay": 0.0005,
+      "name"         : "Default",
+      "lr0"          : 0.01,
+      "lrf"          : 0.2,
+      "momentum"     : 0.937,
+      "weight_decay" : 0.0005,
       "warmup_epochs": 3.0,
-      "batch": 16,
-      "degrees": 5.0,
-      "translate": 0.1,
-      "scale": 0.1,
-      "shear": 0.0,
-      "hsv_h": 0.015,
-      "hsv_s": 0.7,
-      "hsv_v": 0.4,
-      "flipud": 0.0,
-      "fliplr": 0.5,
-      "mosaic": 0.0,
-      "mixup": 0.0,
+      "batch"        : 16,
+      "degrees"      : 5.0,
+      "translate"    : 0.1,
+      "scale"        : 0.1,
+      "shear"        : 0.0,
+      "hsv_h"        : 0.015,
+      "hsv_s"        : 0.7,
+      "hsv_v"        : 0.4,
+      "flipud"       : 0.0,
+      "fliplr"       : 0.5,
+      "mosaic"       : 0.0,
+      "mixup"        : 0.0,
     }]
   allResults = []
   totalPossibleExperiments = len(modelsToTest) * len(hyperparameterSets)
@@ -87,7 +93,8 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     experimentId = f"{modelName}_{hparams['name']}"
     if (experimentId in completedExperiments):
       skippedExperiments += 1
-      print(f"Skipping experiment {currentExperiment}/{totalExperimentsToRun} (already completed): {experimentId}", flush=True)
+      print(f"Skipping experiment {currentExperiment}/{totalExperimentsToRun} (already completed): {experimentId}",
+            flush=True)
       continue
     print(f"\n{'-' * 80}", flush=True)
     print(f"Experiment {currentExperiment}/{totalExperimentsToRun}", flush=True)
@@ -96,7 +103,7 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     print(f"{'-' * 80}\n", flush=True)
     startTime = time.time()
     try:
-      model = YOLO(modelName, task="classify")
+      model = YOLO(modelName, task="classify", verbose=False)
       experimentName = f"{modelName.replace('.pt', '')}_{hparams['name']}"
       model.train(
         data=str(outputDir),
@@ -159,19 +166,19 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
         weightedMetrics = {}
         print(f"Warning: Could not collect predictions for confusion matrix: {predictionError}", flush=True)
       resultDict = {
-        "experiment": currentExperiment,
-        "model": modelName,
+        "experiment"      : currentExperiment,
+        "model"           : modelName,
         "hyperparams_name": hparams["name"],
-        "lr0": hparams["lr0"],
-        "lrf": hparams["lrf"],
-        "momentum": hparams["momentum"],
-        "weight_decay": hparams["weight_decay"],
-        "warmup_epochs": hparams["warmup_epochs"],
-        "batch": hparams["batch"],
-        "top1_accuracy": top1Accuracy,
-        "top5_accuracy": top5Accuracy,
+        "lr0"             : hparams["lr0"],
+        "lrf"             : hparams["lrf"],
+        "momentum"        : hparams["momentum"],
+        "weight_decay"    : hparams["weight_decay"],
+        "warmup_epochs"   : hparams["warmup_epochs"],
+        "batch"           : hparams["batch"],
+        "top1_accuracy"   : top1Accuracy,
+        "top5_accuracy"   : top5Accuracy,
         "duration_seconds": duration,
-        "status": "success",
+        "status"          : "success",
         **weightedMetrics,
       }
       print(f"\n{'=' * 80}", flush=True)
@@ -186,45 +193,45 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     except Exception as tuningError:
       duration = time.time() - startTime
       resultDict = {
-        "experiment": currentExperiment,
-        "model": modelName,
-        "hyperparams_name": hparams["name"],
-        "lr0": hparams["lr0"],
-        "lrf": hparams["lrf"],
-        "momentum": hparams["momentum"],
-        "weight_decay": hparams["weight_decay"],
-        "warmup_epochs": hparams["warmup_epochs"],
-        "batch": hparams["batch"],
-        "top1_accuracy": 0.0,
-        "top5_accuracy": 0.0,
-        "duration_seconds": duration,
-        "status": f"failed: {tuningError}",
-        "Weighted Precision": 0.0,
-        "Weighted Recall": 0.0,
-        "Weighted F1": 0.0,
-        "Weighted Accuracy": 0.0,
+        "experiment"          : currentExperiment,
+        "model"               : modelName,
+        "hyperparams_name"    : hparams["name"],
+        "lr0"                 : hparams["lr0"],
+        "lrf"                 : hparams["lrf"],
+        "momentum"            : hparams["momentum"],
+        "weight_decay"        : hparams["weight_decay"],
+        "warmup_epochs"       : hparams["warmup_epochs"],
+        "batch"               : hparams["batch"],
+        "top1_accuracy"       : 0.0,
+        "top5_accuracy"       : 0.0,
+        "duration_seconds"    : duration,
+        "status"              : f"failed: {tuningError}",
+        "Weighted Precision"  : 0.0,
+        "Weighted Recall"     : 0.0,
+        "Weighted F1"         : 0.0,
+        "Weighted Accuracy"   : 0.0,
         "Weighted Specificity": 0.0,
-        "Weighted BAC": 0.0,
-        "Weighted Average": 0.0,
+        "Weighted BAC"        : 0.0,
+        "Weighted Average"    : 0.0,
       }
       print(f"\nERROR in experiment {currentExperiment}: {tuningError}\n", flush=True)
     allResults.append(resultDict)
     try:
       progressData = {
-        "last_updated": time.strftime("%Y-%m-%d %H:%M:%S"),
+        "last_updated"             : time.strftime("%Y-%m-%d %H:%M:%S"),
         "total_experiments_planned": totalExperimentsToRun,
-        "completed_count": len(allResults),
-        "skipped_count": skippedExperiments,
-        "experiments": [],
+        "completed_count"          : len(allResults),
+        "skipped_count"            : skippedExperiments,
+        "experiments"              : [],
       }
       for result in allResults:
         experimentId = f"{result['model']}_{result['hyperparams_name']}"
         progressData["experiments"].append({
-          "experiment_id": experimentId,
-          "model": result["model"],
+          "experiment_id"   : experimentId,
+          "model"           : result["model"],
           "hyperparams_name": result["hyperparams_name"],
-          "completed": True,
-          "result": result,
+          "completed"       : True,
+          "result"          : result,
         })
       with open(progressPath, "w", encoding="utf-8") as file:
         json.dump(progressData, file, indent=2)
@@ -268,28 +275,28 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     print(f"{'=' * 80}\n", flush=True)
     bestConfigPath = Path(args.project) / "BestConfiguration.json"
     bestConfig = {
-      "model": bestResult["model"],
+      "model"           : bestResult["model"],
       "hyperparams_name": bestResult["hyperparams_name"],
-      "top1_accuracy": float(bestResult["top1_accuracy"]),
-      "top5_accuracy": float(bestResult["top5_accuracy"]),
-      "hyperparameters": {
-        "lr0": float(bestResult["lr0"]),
-        "lrf": float(bestResult["lrf"]),
-        "momentum": float(bestResult["momentum"]),
-        "weight_decay": float(bestResult["weight_decay"]),
-        "warmup_epochs": float(bestResult["warmup_epochs"]),
-        "batch": int(bestResult["batch"]),
-        "degrees": float(bestResult.get("degrees", 0.0)),
-        "translate": float(bestResult.get("translate", 0.0)),
-        "scale": float(bestResult.get("scale", 0.0)),
-        "shear": float(bestResult.get("shear", 0.0)),
-        "hsv_h": float(bestResult.get("hsv_h", 0.0)),
-        "hsv_s": float(bestResult.get("hsv_s", 0.0)),
-        "hsv_v": float(bestResult.get("hsv_v", 0.0)),
-        "flipud": float(bestResult.get("flipud", 0.0)),
-        "fliplr": float(bestResult.get("fliplr", 0.0)),
-        "mosaic": float(bestResult.get("mosaic", 0.0)),
-        "mixup": float(bestResult.get("mixup", 0.0)),
+      "top1_accuracy"   : float(bestResult["top1_accuracy"]),
+      "top5_accuracy"   : float(bestResult["top5_accuracy"]),
+      "hyperparameters" : {
+        "lr0"          : float(bestResult["lr0"]),
+        "lrf"          : float(bestResult["lrf"]),
+        "momentum"     : float(bestResult["momentum"]),
+        "weight_decay" : float(bestResult["weight_decay"]),
+        "warmup_epochs" : float(bestResult["warmup_epochs"]),
+        "batch"        : int(bestResult["batch"]),
+        "degrees"      : float(bestResult.get("degrees", 0.0)),
+        "translate"    : float(bestResult.get("translate", 0.0)),
+        "scale"        : float(bestResult.get("scale", 0.0)),
+        "shear"        : float(bestResult.get("shear", 0.0)),
+        "hsv_h"        : float(bestResult.get("hsv_h", 0.0)),
+        "hsv_s"        : float(bestResult.get("hsv_s", 0.0)),
+        "hsv_v"        : float(bestResult.get("hsv_v", 0.0)),
+        "flipud"       : float(bestResult.get("flipud", 0.0)),
+        "fliplr"       : float(bestResult.get("fliplr", 0.0)),
+        "mosaic"       : float(bestResult.get("mosaic", 0.0)),
+        "mixup"        : float(bestResult.get("mixup", 0.0)),
       },
     }
     with open(bestConfigPath, "w", encoding="utf-8") as file:
@@ -314,10 +321,14 @@ if (__name__ == "__main__"):
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
   parser = argparse.ArgumentParser(description="Train YOLO11 classification model on any image classification dataset")
-  parser.add_argument("--dataset", type=str, default=None, help="Path to image classification dataset (auto-detects class structure). Supports nested folders, flat structure, and custom formats.")
-  parser.add_argument("--datasetConfig", type=str, default=None, help="Optional: Path to DatasetConfig.json for custom dataset configurations.")
-  parser.add_argument("--outputDir", type=str, default=None, help="Output directory for prepared dataset (auto-generated if not specified).")
-  parser.add_argument("--model", type=str, default="yolo11n-cls.pt", help="YOLO classification model (e.g. yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt).")
+  parser.add_argument("--dataset", type=str, default=None,
+                      help="Path to image classification dataset (auto-detects class structure). Supports nested folders, flat structure, and custom formats.")
+  parser.add_argument("--datasetConfig", type=str, default=None,
+                      help="Optional: Path to DatasetConfig.json for custom dataset configurations.")
+  parser.add_argument("--outputDir", type=str, default=None,
+                      help="Output directory for prepared dataset (auto-generated if not specified).")
+  parser.add_argument("--model", type=str, default="yolo11n-cls.pt",
+                      help="YOLO classification model (e.g. yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt).")
   parser.add_argument("--epochs", type=int, default=50, help="Number of training epochs.")
   parser.add_argument("--imgsz", type=int, default=640, help="Input image size.")
   parser.add_argument("--batch", type=int, default=16, help="Batch size.")
@@ -326,11 +337,17 @@ if (__name__ == "__main__"):
   parser.add_argument("--valSplit", type=float, default=0.2, help="Validation split ratio (default: 0.2).")
   parser.add_argument("--testSplit", type=float, default=0.1, help="Test split ratio (default: 0.1).")
   parser.add_argument("--tune", action="store_true", help="Enable comprehensive model and hyperparameter tuning.")
-  parser.add_argument("--tuneEpochs", type=int, default=30, help="Number of epochs for each tuning experiment (default: 30).")
-  parser.add_argument("--resume", action="store_true", help="Resume tuning from previous progress (loads Tuning_Progress.json and skips completed experiments).")
-  parser.add_argument("--clean", action="store_true", help="Remove existing project directory before starting (clean start). Warning: deletes all previous experiments!")
-  parser.add_argument("--hparamsFile", type=str, default=str((Path(__file__).parent / "hyperparameters.json").resolve()), help="Path to JSON/YAML file containing hyperparameter sets for tuning.")
-  parser.add_argument("--maxExperiments", type=int, default=None, help="Maximum number of experiments to run. If less than total possible experiments, random subset will be selected.")
+  parser.add_argument("--tuneEpochs", type=int, default=30,
+                      help="Number of epochs for each tuning experiment (default: 30).")
+  parser.add_argument("--resume", action="store_true",
+                      help="Resume tuning from previous progress (loads Tuning_Progress.json and skips completed experiments).")
+  parser.add_argument("--clean", action="store_true",
+                      help="Remove existing project directory before starting (clean start). Warning: deletes all previous experiments!")
+  parser.add_argument("--hparamsFile", type=str,
+                      default=str((Path(__file__).parent / "hyperparameters.json").resolve()),
+                      help="Path to JSON/YAML file containing hyperparameter sets for tuning.")
+  parser.add_argument("--maxExperiments", type=int, default=None,
+                      help="Maximum number of experiments to run. If less than total possible experiments, random subset will be selected.")
   args = parser.parse_args()
   if (args.clean):
     projectPath = Path(args.project)
@@ -380,10 +397,22 @@ if (__name__ == "__main__"):
   if (args.dataset):
     sourceDir = Path(args.dataset)
     datasetConfig = Path(args.datasetConfig) if (args.datasetConfig) else None
+    # Resolve base output directory for prepared dataset.
     if (args.outputDir is None):
-      outputDir = Path(f"{sourceDir.name}-YOLO")
+      baseOutput = Path(f"{sourceDir.name}-YOLO")
     else:
-      outputDir = Path(args.outputDir)
+      baseOutput = Path(args.outputDir)
+    # Use a step-specific subdirectory to store prepared dataset files.
+    outputDir = baseOutput / "Step1"
+    outputDir.mkdir(parents=True, exist_ok=True)
+
+    # Ensure YOLO project outputs also go into a step-specific subdirectory under the project.
+    projectBase = Path(args.project)
+    projectStep = projectBase / "Step1"
+    projectStep.mkdir(parents=True, exist_ok=True)
+    # Redirect args.project so code and helper functions saving under args.project use the step dir.
+    args.project = str(projectStep)
+
     print(f"\nUsing generic dataset handler for: {sourceDir}", flush=True)
     try:
       handler = GenericDatasetHandler(sourceDir, datasetConfig)
@@ -415,7 +444,7 @@ if (__name__ == "__main__"):
         bestConfig = PerformComprehensiveTuning(outputDir, args, loadedHparams)
     else:
       print("\nStarting training with Ultralytics YOLO...", flush=True)
-      model = YOLO(args.model, task="classify")
+      model = YOLO(args.model, task="classify", verbose=False)
       model.train(
         data=str(outputDir),
         epochs=args.epochs,
@@ -423,7 +452,7 @@ if (__name__ == "__main__"):
         batch=args.batch,
         project=args.project,
         name=args.name,
-        verbose=True,
+        verbose=False,
         augment=True,
         optimizer="AdamW",
         lr0=0.01,
@@ -451,5 +480,6 @@ if (__name__ == "__main__"):
   except Exception as trainingError:
     print(f"ERROR: {trainingError}", flush=True)
     import traceback
+
     traceback.print_exc()
     sys.exit(1)

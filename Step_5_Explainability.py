@@ -1,10 +1,14 @@
-import argparse, json, time, cv2, torch, matplotlib
+import argparse, json, time, cv2, torch, matplotlib, heapq, logging
 import numpy as np
 import pandas as pd
-from pathlib import Path
 from PIL import Image
+from pathlib import Path
 from ultralytics import YOLO
-import heapq
+
+# Quiet ultralytics and other libraries to prevent noisy output during explainability runs.
+logging.getLogger("ultralytics").setLevel(logging.ERROR)
+logging.getLogger("matplotlib").setLevel(logging.ERROR)
+logging.getLogger("PIL").setLevel(logging.ERROR)
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -290,7 +294,8 @@ def Main():
   parser.add_argument("--dpi", type=int, default=300, help="DPI (resolution) for saved annotated figure.")
   parser.add_argument("--fontSize", type=int, default=14, help="Base font size for figure text.")
   parser.add_argument("--topN", type=int, default=20, help="Top-N images for uncertainty/confidence reports")
-  parser.add_argument("--contrast", action="store_true", help="Enable class-contrast CAM (target highest non-pred class)")
+  parser.add_argument("--contrast", action="store_true",
+                      help="Enable class-contrast CAM (target highest non-pred class)")
   args = parser.parse_args()
   if (args.debug):
     print("DEBUG: Debug mode enabled", flush=True)
@@ -348,14 +353,20 @@ def Main():
     print(f"ERROR: Input directory not found: {inputDir}", flush=True)
     return
   runName = runDir.name if (runDir) else weightsPath.stem
+
   def CamTypeToFolderName(camTypeString):
     """Return CamelCase folder name for a camType string."""
     mapping = {
       "gradcam": "GradCam",
     }
     return mapping.get(camTypeString.lower(), camTypeString.title())
+
   methodFolder = CamTypeToFolderName(args.camType)
   outputBase = Path(args.outputDir) if (args.outputDir) else (projectPath / "Explainability" / runName / methodFolder)
+  # Use a Step5 directory inside the explainability output base for better organization.
+  outputBase = outputBase / "Step5"
+  outputBase.mkdir(parents=True, exist_ok=True)
+  # Prepare output directories for overlays and heatmaps.
   overlaysDir = outputBase / "Overlays"
   heatmapsDir = outputBase / "Heatmaps"
   overlaysDir.mkdir(parents=True, exist_ok=True)
@@ -363,6 +374,7 @@ def Main():
   if (args.debug):
     print(f"DEBUG: Using CAM method: {args.camType} -> folder: {methodFolder}", flush=True)
     print(f"DEBUG: Output base directory: {outputBase}", flush=True)
+  # Load the YOLO model and extract the underlying torch model for CAM computations.
   print(f"Loading model: {weightsPath}", flush=True)
   yolo = YOLO(str(weightsPath), task="classify", verbose=False)
   torchModel = ExtractModel(yolo)
@@ -374,12 +386,18 @@ def Main():
   classNames = LoadClassNames(runDir, yolo)
   if (args.debug):
     print(f"DEBUG: Loaded class names: {classNames}", flush=True)
+  # Collect image groups by class from the input directory.
   imageGroups = GroupImagesByClass(inputDir)
   if (args.debug):
-    print(f"DEBUG: Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }", flush=True)
+    print(
+      f"DEBUG: Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }",
+      flush=True
+    )
   if (args.balanced):
+    # Select a balanced subset of images across classes.
     imageFiles = SelectBalancedImages(imageGroups, args.maxImages)
   else:
+    # Build a sorted list of image files to process.
     imageFiles = []
     for classImages in imageGroups.values():
       imageFiles.extend(classImages)
@@ -392,6 +410,7 @@ def Main():
   results = []
   uncertaintyHeap = []
   confidenceHeap = []
+  # Iterate through images and compute saliency maps, overlays, and annotations.
   for idx, imagePath in enumerate(imageFiles, 1):
     try:
       startTime = time.time()
@@ -441,7 +460,8 @@ def Main():
         print(f"DEBUG: Saliency map shape: {saliencyMap.shape}", flush=True)
         print(f"DEBUG: Saliency range: [{saliencyMap.min():.4f}, {saliencyMap.max():.4f}]", flush=True)
       saliencyMap = NormalizeHeatmap(saliencyMap)
-      saliencyResized = cv2.resize(saliencyMap, (originalImage.shape[1], originalImage.shape[0]), interpolation=cv2.INTER_LINEAR)
+      saliencyResized = cv2.resize(saliencyMap, (originalImage.shape[1], originalImage.shape[0]),
+                                   interpolation=cv2.INTER_LINEAR)
       overlay = ApplyHeatmapOverlay(originalImage, saliencyResized, alpha=args.alpha)
       className = FormatClassName(predictedClass, classNames, str(predictedClass))
       predictedClassName = className
@@ -476,14 +496,14 @@ def Main():
       np.save(heatmapPath, saliencyResized)
       elapsed = time.time() - startTime
       results.append({
-        "image": str(imagePath),
-        "true_class_idx": trueClass if (trueClass is not None) else -1,
-        "true_class_name": trueClassName,
-        "predicted_class_idx": predictedClass,
+        "image"               : str(imagePath),
+        "true_class_idx"      : trueClass if (trueClass is not None) else -1,
+        "true_class_name"     : trueClassName,
+        "predicted_class_idx" : predictedClass,
         "predicted_class_name": predictedClassName,
-        "mean_saliency": float(np.mean(saliencyResized)),
-        "max_saliency": float(np.max(saliencyResized)),
-        "time_s": elapsed,
+        "mean_saliency"       : float(np.mean(saliencyResized)),
+        "max_saliency"        : float(np.max(saliencyResized)),
+        "time_s"              : elapsed,
       })
       if ((idx % 10) == 0):
         print(f"Processed {idx}/{len(imageFiles)} images...", flush=True)
@@ -493,6 +513,7 @@ def Main():
         import traceback
         traceback.print_exc()
   resultsFrame = pd.DataFrame(results)
+  # Save results and parameters to the step output folder.
   csvPath = outputBase / "ExplainabilityResults.csv"
   resultsFrame.to_csv(csvPath, index=False)
   paramsPath = outputBase / "Params.json"
@@ -502,12 +523,19 @@ def Main():
     uncertaintySorted = sorted(uncertaintyHeap, key=lambda item: item[0])
     confidenceSorted = sorted(confidenceHeap, key=lambda item: item[0])
     summaryTop = {
-      "top_uncertain": [{"confidence": float(confidenceVal), "image": str(pathVal)} for confidenceVal, pathVal in uncertaintySorted],
-      "top_confident": [{"confidence": float(-confidenceVal), "image": str(pathVal)} for confidenceVal, pathVal in confidenceSorted],
+      "topUncertain": [
+        {"confidence": float(confidenceVal), "image": str(pathVal)}
+        for confidenceVal, pathVal in uncertaintySorted
+      ],
+      "topConfident": [
+        {"confidence": float(-confidenceVal), "image": str(pathVal)}
+        for confidenceVal, pathVal in confidenceSorted
+      ],
     }
-    with open(outputBase / "TopN_Summary.json", "w") as file:
+    # Save Top N summaries using CamelCase filename.
+    with open(outputBase / "TopNSummary.json", "w") as file:
       json.dump(summaryTop, file, indent=2)
-    print(f"Top-N uncertainty/confidence summary saved: {outputBase / 'TopN_Summary.json'}", flush=True)
+    print(f"Top-N uncertainty/confidence summary saved: {outputBase / 'TopNSummary.json'}", flush=True)
   print("\n✅ Processing complete!", flush=True)
   print(f"Processed {len(results)}/{len(imageFiles)} images successfully", flush=True)
   print(f"Overlays saved to: {str(overlaysDir)}", flush=True)

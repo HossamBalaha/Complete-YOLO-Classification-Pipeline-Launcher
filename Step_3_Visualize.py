@@ -95,7 +95,9 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   axis.legend(handles=legendElements, loc="upper left", bbox_to_anchor=(1.02, 1), fontsize=10, title="Legend", title_fontsize=12, frameon=True, fancybox=True)
   plt.tight_layout()
   if (outputPath is None):
-    outputPath = evaluationCsv.parent / "BubblePlot.png"
+    stepDir = evaluationCsv.parent / "Step3"
+    stepDir.mkdir(parents=True, exist_ok=True)
+    outputPath = stepDir / "BubblePlot.png"
   figure.savefig(outputPath, dpi=dpiValue, bbox_inches="tight")
   pdfOutputPath = outputPath.with_suffix(".pdf")
   figure.savefig(pdfOutputPath, dpi=dpiValue, bbox_inches="tight")
@@ -188,10 +190,12 @@ def Main():
             if (isinstance(perClassRaw, str)):
               perClassRaw = json.loads(perClassRaw)
             if (isinstance(perClassRaw, list)):
-              baseDir = outputPath.parent if outputPath else csvPath.parent
-              PlotPerClassBars(perClassRaw, "precision", baseDir / f"perclass_precision_{row['run_name']}.png", dpiValue=args.dpi)
-              PlotPerClassBars(perClassRaw, "recall", baseDir / f"perclass_recall_{row['run_name']}.png", dpiValue=args.dpi)
-              PlotPerClassBars(perClassRaw, "f1", baseDir / f"perclass_f1_{row['run_name']}.png", dpiValue=args.dpi)
+              # Store per-class figures in the Step3 folder for organization.
+              perclass_dir = (outputPath.parent if outputPath else csvPath.parent) / "Step3"
+              perclass_dir.mkdir(parents=True, exist_ok=True)
+              PlotPerClassBars(perClassRaw, "precision", perclass_dir / f"perclass_precision_{row['run_name']}.png", dpiValue=args.dpi)
+              PlotPerClassBars(perClassRaw, "recall", perclass_dir / f"perclass_recall_{row['run_name']}.png", dpiValue=args.dpi)
+              PlotPerClassBars(perClassRaw, "f1", perclass_dir / f"perclass_f1_{row['run_name']}.png", dpiValue=args.dpi)
           except Exception as error:
             print(f"Warning: failed to plot per-class metrics for {row.get('run_name','?')}: {error}", flush=True)
     except Exception as error:

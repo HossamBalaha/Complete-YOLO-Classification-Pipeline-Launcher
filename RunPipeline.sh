@@ -107,6 +107,11 @@ DATASET_CONFIG="dataset_config_template.json"
 # Output directory for prepared YOLO format dataset.
 OUTPUT_DIR="PreparedDataset-YOLO"
 
+# Append timestamp to project directory name?
+# 1 = yes (e.g., Experiments_20231216_143052).
+# 0 = no (use project name as-is).
+TIMESTAMP_POSTFIX=0
+
 # Project directory where all results will be saved.
 PROJECT_DIR="Experiments"
 
@@ -161,11 +166,6 @@ RESUME_TUNING=0
 # 1 = yes (delete existing experiments before starting - WARNING: deletes all previous experiments!).
 # 0 = no (keep existing experiments).
 CLEAN_START=0
-
-# Append timestamp to project directory name?
-# 1 = yes (e.g., Experiments_20231216_143052).
-# 0 = no (use project name as-is).
-TIMESTAMP_POSTFIX=0
 
 # ========================================================================
 # STEP 2 CONFIGURATION - Evaluation and Metrics Aggregation.

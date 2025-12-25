@@ -1,4 +1,4 @@
-import argparse, json, sys, yaml
+import argparse, json, sys, yaml, logging
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -7,6 +7,11 @@ import matplotlib.pyplot as plt
 from sklearn.metrics import confusion_matrix
 from typing import Dict, List, Optional, Tuple
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics, PlotConfusionMatrix, PlotROCAUCCurve, PlotPRCCurve
+
+# Suppress verbose output from Ultralytics and noisy libraries.
+logging.getLogger("ultralytics").setLevel(logging.ERROR)
+logging.getLogger("matplotlib").setLevel(logging.ERROR)
+logging.getLogger("PIL").setLevel(logging.ERROR)
 
 
 def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
@@ -331,6 +336,9 @@ def Main():
   if (not projectDir.exists()):
     print(f"ERROR: Project directory does not exist: {projectDir}", flush=True)
     sys.exit(1)
+  # Create a step-specific output folder to organize results for Step 2.
+  projectStep = projectDir / "Step2"
+  projectStep.mkdir(parents=True, exist_ok=True)
   runDirs = DiscoverRunDirs(projectDir, args.subset)
   if (not runDirs):
     print(f"ERROR: No run directories found under {projectDir} (subset='{args.subset}').", flush=True)
@@ -355,7 +363,7 @@ def Main():
       if (args.failFast):
         break
   resultsFrame = pd.DataFrame(allResults)
-  outPath = projectDir / args.output
+  outPath = projectStep / args.output
   resultsFrame.to_csv(outPath, index=False)
   print(f"\nAggregated evaluation results saved to: {outPath}", flush=True)
   summary = {
@@ -372,7 +380,7 @@ def Main():
       if ("top1_accuracy" in resultsFrame.columns) else []
     ),
   }
-  summaryPath = projectDir / "EvaluationSummary.json"
+  summaryPath = projectStep / "EvaluationSummary.json"
   with open(summaryPath, "w", encoding="utf-8") as file:
     json.dump(summary, file, indent=2)
   print(f"Summary written to: {summaryPath}", flush=True)

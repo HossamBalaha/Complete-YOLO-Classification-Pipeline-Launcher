@@ -99,6 +99,11 @@ set "DATASET_CONFIG=dataset_config_test.json"
 REM Output directory for prepared YOLO format dataset.
 set "OUTPUT_DIR=PreparedDataset-YOLO"
 
+REM Append timestamp to project directory name?
+REM 1 = yes (e.g., Experiments_20231216_143052).
+REM 0 = no (use project name as-is).
+set "TIMESTAMP_POSTFIX=0"
+
 REM Project directory where all results will be saved.
 set "PROJECT_DIR=Experiments"
 
@@ -153,11 +158,6 @@ REM Clean start mode (removes existing project directory)?
 REM 1 = yes (delete existing experiments before starting - WARNING: deletes all previous experiments!).
 REM 0 = no (keep existing experiments).
 set "CLEAN_START=0"
-
-REM Append timestamp to project directory name?
-REM 1 = yes (e.g., Experiments_20231216_143052).
-REM 0 = no (use project name as-is).
-set "TIMESTAMP_POSTFIX=0"
 
 REM ========================================================================
 REM STEP 2 CONFIGURATION - Evaluation and Metrics Aggregation.
