@@ -15,6 +15,25 @@ REM ========================================================================
 
 setlocal enabledelayedexpansion
 
+REM Determine script directory (repo root) and switch to it so relative paths work.
+set "SCRIPT_DIR=%~dp0"
+cd /d "%SCRIPT_DIR%"
+
+REM Prefer a local venv if present, otherwise use python on PATH.
+if exist "%SCRIPT_DIR%venv\Scripts\python.exe" (
+    set "PYTHON_CMD=%SCRIPT_DIR%venv\Scripts\python.exe"
+) else (
+    where python >nul 2>nul
+    if %errorlevel%==0 (
+        set "PYTHON_CMD=python"
+    ) else (
+        set "PYTHON_CMD=python"
+    )
+)
+
+REM Ensure repo root is on PYTHONPATH for imports.
+set "PYTHONPATH=%SCRIPT_DIR%;%PYTHONPATH%"
+
 REM Show help if requested.
 if "%~1"=="--help" (
     echo.

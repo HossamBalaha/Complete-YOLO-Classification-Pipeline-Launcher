@@ -23,6 +23,23 @@
 
 set -e
 
+# -- Repository / Python environment detection --
+# Detect the script directory (repo root) and switch to it so relative paths work.
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+cd "$SCRIPT_DIR" || exit 1
+
+# Prefer a local venv if present, otherwise prefer python3, then python.
+if [[ -x "$SCRIPT_DIR/venv/bin/python" ]]; then
+    PYTHON_CMD="$SCRIPT_DIR/venv/bin/python"
+elif command -v python3 >/dev/null 2>&1; then
+    PYTHON_CMD=python3
+else
+    PYTHON_CMD=python
+fi
+
+# Ensure project root is on PYTHONPATH for imports.
+export PYTHONPATH="$SCRIPT_DIR:${PYTHONPATH:-}"
+
 # Help handling (mirror .bat).
 if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo
@@ -44,7 +61,7 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
 fi
 
 # Utility variables and functions.
-PYTHON_CMD=python
+# (PYTHON_CMD is detected earlier from venv / python3 / python)
 
 pauseIfInteractive() {
     if [[ -t 0 ]]; then

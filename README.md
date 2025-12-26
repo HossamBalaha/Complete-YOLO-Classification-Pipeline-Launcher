@@ -67,6 +67,8 @@ pip install -r requirements.txt
 pip install ultralytics scikit-learn numpy torch torchvision pandas matplotlib pyyaml HMB
 
 # Run complete pipeline (all 5 steps).
+# The launchers now prefer a local virtual environment (./venv) if present, otherwise fall back to the system python.
+# They also add the repository root to PYTHONPATH automatically so imports work when running from the repo folder.
 ./RunPipeline.sh          # Linux/Mac
 # or
 RunPipeline.bat           # Windows
@@ -141,6 +143,8 @@ nvidia-smi
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
+Note: The `RunPipeline` launchers now detect and prefer a local virtual environment located at `./venv` (POSIX: `venv/bin/python`, Windows: `venv\Scripts\python.exe`) and will automatically use that python executable if found. They also set `PYTHONPATH` to the repository root so `import` statements work when running the included `Step_*.py` scripts without installing the package. If you prefer to use a conda environment, the scripts still attempt to activate `tf` (if conda is installed) but will continue if that activation fails.
+
 ---
 
 ## ✨ Key Features
@@ -158,7 +162,8 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 - Customizable hyperparameter search space.
 - Random sampling with `--maxExperiments` limit (if specified, a random subset of all model/config combinations is
   used).
-- Resume capability - continue interrupted tuning sessions using `--resume` (progress saved to `Tuning_Progress.json`).
+- Resume capability - continue interrupted tuning sessions using `--resume` (progress saved to
+  `Step1/Tuning_Progress.json`).
 - Hyperparameters file passed with `--hparamsFile` supports JSON or YAML lists of parameter sets.
 - Reproducible results with seed control.
 - Auto-detection of model architecture and batch size in multi-trial mode.
@@ -180,8 +185,8 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 - Performance zones highlighted (Low/Medium/High).
 - Customizable resolution (72-1200 DPI).
 - PDF and PNG output formats.
-- `Step_3_Visualize.py` gained `--calibration`, `--perclass` and `--fast` flags for publication-ready plots and optional
-  per-class figures.
+- `Step_3_Visualize.py` gained `--calibration` and `--fast` flags for publication-ready plots and optional heavy
+  plots; per-class figures are produced by Step 2 when evaluation is run with `--heavy`.
 
 ### ✅ Multi-Trial Validation
 
@@ -195,9 +200,9 @@ python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ### ✅ Explainability
 
 - Multiple CAM and attribution methods are implemented for model interpretability, including Grad-CAM, Grad-CAM++,
-  XGrad-CAM, Eigen-CAM, Layer-CAM, Score-CAM, Ablation-CAM, vanilla Saliency, SmoothGrad, Guided Backprop, Integrated
-  Gradients, Occlusion sensitivity, and Grad×Input. The explainability step supports class-balanced sampling, Top-N
-  uncertainty/confidence summaries, and a class-contrast mode that targets the strongest non-predicted class.
+  XGrad-CAM, Eigen-CAM, Layer-CAM, Score-CAM, Ablation-CAM, Saliency (absolute gradients), SmoothGrad, SmoothGrad++,
+  Integrated Gradients, Occlusion sensitivity, and Grad×Input. The explainability step supports class-balanced sampling,
+  Top-N uncertainty/confidence summaries, and a class-contrast mode that targets the strongest non-predicted class.
 - Outputs include per-image Overlays, Annotated panels, raw heatmaps, and run-level CSV/JSON summaries (including
   `TopNSummary.json` and `Params.json`).
 
@@ -317,7 +322,7 @@ PreparedDataset-YOLO/
 | `--epochs`         | int   | `50`                        | Training epochs for single training run                                        |
 | `--imgsz`          | int   | `640`                       | Input image size                                                               |
 | `--batch`          | int   | `16`                        | Batch size                                                                     |
-| `--project`        | str   | `Experiments`               | Project output directory                                                       |
+| `--project`        | str   | `Experiments`               | Project output directory (Step1 outputs are written under `<project>/Step1`)   |
 | `--name`           | str   | `Classification-Experiment` | Experiment name prefix                                                         |
 | `--valSplit`       | float | `0.2`                       | Validation split ratio                                                         |
 | `--testSplit`      | float | `0.1`                       | Test split ratio                                                               |
@@ -336,9 +341,10 @@ Notes and behavior changes:
   include required keys: `name`, `lr0`, `lrf`, `momentum`, `weight_decay`, `warmup_epochs`, and `batch`.
 - `--maxExperiments` (when tuning) will randomly select a subset of all model/hyperparameter combinations. If omitted,
   the full cross-product of models × hyperparameter sets is run.
-- Progress during tuning is saved to `{project}/Tuning_Progress.json`. Use `--resume` to skip already-completed
-  experiments.
-- After tuning, the best configuration is saved to `{project}/BestConfiguration.json` (includes selected hyperparameters
+- Progress during tuning is saved to `{project}/Step1/Tuning_Progress.json` by default (when running `Step_1_Train.py`).
+  Use `--resume` to skip already-completed experiments.
+- After tuning, the best configuration is saved to `{project}/Step1/BestConfiguration.json` (includes selected
+  hyperparameters
   and metrics).
 
 ### Available Models
@@ -392,6 +398,7 @@ python Step_1_Train.py \
   --dataset "path/to/dataset" \
   --tune \
   --tuneEpochs 30 \
+  --maxExperiments 50 \
   --resume
 ```
 
@@ -452,19 +459,23 @@ python Step_1_Train.py \
 
 ```
 Experiments/
-├── Tuning/                              # Tuned experiments.
-│   ├── yolo11n-cls_Default/
-│   ├── yolo11s-cls_LargeBatch/
-│   └── yolo11m-cls_HighLR/
-│       └── weights/
-│           ├── best.pt                  # Best model.
-│           └── last.pt                  # Last epoch.
-├── SingleRun/                           # Single training run.
-│   └── weights/
-│       ├── best.pt
-│       └── last.pt
-├── Tuning_Results.csv                   # Results summary (if tuning).
-└── Tuning_Progress.json                 # Progress tracking (for resume).
+├── Step1/                              # Step 1 (training) outputs and tuning results.
+│   ├── Tuning/                          # Tuned experiments.
+│   │   ├── yolo11n-cls_Default/
+│   │   ├── yolo11s-cls_LargeBatch/
+│   │   └── yolo11m-cls_HighLR/
+│   │       └── weights/
+│   │           ├── best.pt              # Best model.
+│   │           └── last.pt              # Last epoch.
+│   ├── SingleRun/                       # Single training run.
+│   │   └── weights/
+│   │       ├── best.pt
+│   │       └── last.pt
+│   ├── Tuning_Results.csv               # Results summary (if tuning) saved under Step1.
+│   └── Tuning_Progress.json             # Progress tracking (for resume) saved under Step1.
+├── Step2/                              # Step 2 (evaluation) outputs.
+│   └── EvaluationResults.csv
+└── Tuning_Progress.json                 # (legacy - prefer Step1/Tuning_Progress.json)
 ```
 
 ### Resume Tuning Feature
@@ -473,7 +484,7 @@ The `--resume` flag allows you to continue interrupted tuning sessions without r
 
 **How it works:**
 
-1. After each experiment completes, progress is saved to `Tuning_Progress.json`
+1. After each experiment completes, progress is saved to `Step1/Tuning_Progress.json` (default).
 2. When resuming, completed experiments are automatically skipped
 3. All previous results are preserved in final outputs
 
@@ -515,11 +526,11 @@ python Step_1_Train.py --dataset "path/to/dataset" --tune --tuneEpochs 30 --maxE
 
 **Notes:**
 
-- Progress file location: `{project}/Tuning_Progress.json` (default: `Experiments/Tuning_Progress.json`)
+- Progress file location: `{project}/Step1/Tuning_Progress.json` (default: `Experiments/Step1/Tuning_Progress.json`)
 - To start fresh: delete or rename the progress file
 - Safe to use `--resume` even if no progress file exists (starts normally)
 - See the "Resume Tuning" notes above for how the `--resume` flag works (progress is saved to
-  `{project}/Tuning_Progress.json`).
+  `{project}/Step1/Tuning_Progress.json`).
 
 ### Clean Start Mode
 
@@ -607,17 +618,17 @@ set "TIMESTAMP_POSTFIX=1"
 
 ### Command-Line Arguments
 
-| Argument           | Type | Default                 | Description                                                                       |
-|--------------------|------|-------------------------|-----------------------------------------------------------------------------------|
-| `--project`        | str  | `Experiments`           | Project directory containing experiment runs                                      |
-| `--subset`         | str  | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`                                |
-| `--split`          | str  | `test`                  | Dataset split to evaluate on: `test` or `val`                                     |
-| `--output`         | str  | `EvaluationResults.csv` | Output CSV filename (written under project directory)                             |
-| `--figuresDir`     | str  | `EvaluationFigures`     | Directory to save confusion matrix/ROC/PRC figures (under each run)               |
-| `--failFast`       | flag | False                   | Stop evaluation on first failure                                                  |
-| `--heavy`          | flag | False                   | Enable heavy evaluation: per-class metrics, calibration curves, and figure saving |
-| `--exportFailures` | flag | False                   | Export misclassified samples to a CSV under the run directory                     |
-| `--ece`            | flag | False                   | Compute Expected Calibration Error (ECE) when probabilities are available         |
+| Argument           | Type | Default                 | Description                                                                        |
+|--------------------|------|-------------------------|------------------------------------------------------------------------------------|
+| `--project`        | str  | `Experiments`           | Project directory containing runs. Evaluations are written under `<project>/Step2` |
+| `--subset`         | str  | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`                                 |
+| `--split`          | str  | `test`                  | Dataset split to evaluate on: `test` or `val`                                      |
+| `--output`         | str  | `EvaluationResults.csv` | Output CSV filename (written under `<project>/Step2`)                              |
+| `--figuresDir`     | str  | `EvaluationFigures`     | Directory to save confusion matrix/ROC/PRC figures (under each run)                |
+| `--failFast`       | flag | False                   | Stop evaluation on first failure                                                   |
+| `--heavy`          | flag | False                   | Enable heavy evaluation: per-class metrics, calibration curves, and figure saving  |
+| `--exportFailures` | flag | False                   | Export misclassified samples to a CSV under the run directory                      |
+| `--ece`            | flag | False                   | Compute Expected Calibration Error (ECE) when probabilities are available          |
 
 Notes:
 
@@ -626,7 +637,7 @@ Notes:
 - Use `--exportFailures` to create per-run `Failures_{split}.csv` listing misclassified samples for inspection.
 - `--ece` computes the Expected Calibration Error using predicted probabilities (if available) and adds an `ece` column
   to the output CSV.
-- An aggregated summary is written to `{project}/EvaluationSummary.json` containing top runs and any failures
+- An aggregated summary is written to `{project}/Step2/EvaluationSummary.json` containing top runs and any failures
   encountered.
 
 ---
@@ -642,12 +653,11 @@ Notes:
 | `--figsize`     | str  | `12x6`        | Figure size as WIDTHxHEIGHT                                                                        |
 | `--dpi`         | int  | `300`         | Output DPI (dots per inch)                                                                         |
 | `--calibration` | flag | False         | If set, attempt to produce calibration/reliability diagrams (requires ECE/probability data in CSV) |
-| `--perclass`    | flag | False         | If set, plot per-class precision/recall/F1 bars when per-class data is present                     |
 | `--fast`        | flag | False         | Skip heavy publication plots (calibration/per-class) for speed                                     |
 
 Notes:
 
-- `--calibration` and `--perclass` are useful for publication-quality figures but require the corresponding data to be
+- `--calibration` is useful for publication-quality reliability diagrams but requires the corresponding data to be
   present in the CSV (evaluation must have been run with `--heavy` / `--ece` to fill those columns).
 - `--fast` skips additional heavy plots.
 
@@ -662,18 +672,18 @@ intervals.
 
 ### Command-Line Arguments
 
-| Argument       | Type  | Default                             | Description                                                                   |
-|----------------|-------|-------------------------------------|-------------------------------------------------------------------------------|
-| `--evalCsv`    | str   | `Experiments/EvaluationResults.csv` | Path to evaluation results CSV (from Step 2)                                  |
-| `--dataset`    | str   | `PreparedDataset-YOLO`              | Path to prepared dataset (YOLO format, from Step 1)                           |
-| `--numTrials`  | int   | `10`                                | Number of independent trials                                                  |
-| `--trainSplit` | float | `0.8`                               | Train/test split ratio per trial (0.8 = 80% train, 20% test)                  |
-| `--epochs`     | int   | `50`                                | Epochs per trial                                                              |
-| `--batchSize`  | int   | None                                | Batch size per trial (overrides auto-detected batch if provided)              |
-| `--seed`       | int   | `42`                                | Random seed for reproducibility                                               |
-| `--hparams`    | str   | `hyperparameters.json`              | Path to hyperparameters JSON file (used when re-training with a named config) |
-| `--output`     | str   | None                                | Output directory for results (auto-generated if not specified)                |
-| `--reevalOnly` | flag  | False                               | Skip retraining; just re-evaluate the selected best weights (fast path)       |
+| Argument       | Type  | Default                                   | Description                                                                   |
+|----------------|-------|-------------------------------------------|-------------------------------------------------------------------------------|
+| `--evalCsv`    | str   | `Experiments/Step2/EvaluationResults.csv` | Path to evaluation results CSV (from Step 2)                                  |
+| `--dataset`    | str   | `PreparedDataset-YOLO`                    | Path to prepared dataset (YOLO format, from Step 1)                           |
+| `--numTrials`  | int   | `10`                                      | Number of independent trials                                                  |
+| `--trainSplit` | float | `0.8`                                     | Train/test split ratio per trial (0.8 = 80% train, 20% test)                  |
+| `--epochs`     | int   | `50`                                      | Epochs per trial                                                              |
+| `--batchSize`  | int   | None                                      | Batch size per trial (overrides auto-detected batch if provided)              |
+| `--seed`       | int   | `42`                                      | Random seed for reproducibility                                               |
+| `--hparams`    | str   | `hyperparameters.json`                    | Path to hyperparameters JSON file (used when re-training with a named config) |
+| `--output`     | str   | None                                      | Output directory for results (auto-generated if not specified)                |
+| `--reevalOnly` | flag  | False                                     | Skip retraining; just re-evaluate the selected best weights (fast path)       |
 
 Notes and behavior:
 
@@ -695,7 +705,7 @@ Notes and behavior:
 
 ```bash
 python Step_4_MultiTrial.py \
-  --evalCsv Experiments/EvaluationResults.csv \
+  --evalCsv Experiments/Step2/EvaluationResults.csv \
   --dataset PreparedDataset-YOLO \
   --numTrials 10 \
   --epochs 50 \
@@ -706,7 +716,7 @@ python Step_4_MultiTrial.py \
 
 ```bash
 python Step_4_MultiTrial.py \
-  --evalCsv Experiments/EvaluationResults.csv \
+  --evalCsv Experiments/Step2/EvaluationResults.csv \
   --dataset PreparedDataset-YOLO \
   --numTrials 3 \
   --epochs 4 \
@@ -717,7 +727,7 @@ python Step_4_MultiTrial.py \
 
 ```bash
 python Step_4_MultiTrial.py \
-  --evalCsv Experiments/EvaluationResults.csv \
+  --evalCsv Experiments/Step2/EvaluationResults.csv \
   --dataset PreparedDataset-YOLO \
   --numTrials 20 \
   --epochs 50 \
@@ -732,9 +742,9 @@ This repository includes a Step 5 explainability utility that generates visual a
 classification models using several CAM and attribution techniques.
 
 - Purpose: Produce per-image heatmap overlays and numerical summaries to help interpret model predictions.
-- Methods supported: Multiple CAM and attribution methods are implemented, including Grad-CAM, Grad-CAM++, XGrad-CAM,
-  Eigen-CAM, Layer-CAM, Score-CAM, Ablation-CAM, vanilla Saliency (absolute gradients), SmoothGrad, Guided Backprop,
-  Integrated Gradients, Occlusion sensitivity, and Grad×Input.
+- Methods supported: Multiple CAM and attribution methods are implemented, including the following CLI choices:
+  `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`,
+  `integratedgradients`, `occlusion`, `gradxinput`, and `smoothgradcampp`.
 - Default behavior: The script explains the model's predicted class by default in order to keep visuals focused and
   interpretable. A contrast mode is available to visualize the highest-scoring non-predicted class for contrastive
   explanations.
@@ -746,26 +756,26 @@ classification models using several CAM and attribution techniques.
 
 The explainability script supports a number of options to control sampling, method selection, and outputs.
 
-| Argument      | Type  | Default       | Description.                                                                                                                                                                                                                      |
-|---------------|-------|---------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                                                                                                   
-| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                                                                                               
-| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                                                                                               
-| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`.                                                                           
-| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                                                                                                        
-| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`). Script will use CUDA if requested and available.                                                                                                                          
-| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                                                                                            
-| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                                                                                           
-| `--camType`   | str   | `gradcam`     | CAM/attribution variant to compute. Choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`, `guidedbackprop`, `integratedgradients`, `occlusion`, `gradxinput`. 
-| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                                                                                                        
-| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `<project>/Step5/<run_or_weights>/<MethodFolder>`.                                                                                                                
-| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                                                                                                      
-| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                                                                                                      
-| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                                                                                             
-| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                                                                                                  
-| `--balanced`  | flag  | False         | Enable class-balanced sampling across classes (helpful for imbalanced datasets).                                                                                                                                                  
-| `--topN`      | int   | `20`          | Produce a Top-N uncertainty/confidence summary (saved as `TopNSummary.json`) — useful to inspect most/least certain images.                                                                                                       
-| `--contrast`  | flag  | False         | Enable class-contrast CAM: target the highest-scoring non-predicted class for comparison (gives contrastive explanations).                                                                                                        
+| Argument      | Type  | Default       | Description.                                                                                                                                                                                                                       |
+|---------------|-------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                                                                                                    
+| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                                                                                                
+| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                                                                                                
+| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`.                                                                            
+| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                                                                                                         
+| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`). Script will use CUDA if requested and available.                                                                                                                           
+| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                                                                                             
+| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                                                                                            
+| `--camType`   | str   | `gradcam`     | CAM/attribution variant to compute. Choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`, `integratedgradients`, `occlusion`, `gradxinput`, `smoothgradcampp`. 
+| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                                                                                                         
+| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `<project>/Step5/<run_or_weights>/<MethodFolder>`.                                                                                                                 
+| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                                                                                                       
+| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                                                                                                       
+| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                                                                                              
+| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                                                                                                   
+| `--balanced`  | flag  | False         | Enable class-balanced sampling across classes (helpful for imbalanced datasets).                                                                                                                                                   
+| `--topN`      | int   | `20`          | Produce a Top-N uncertainty/confidence summary (saved as `TopNSummary.json`) — useful to inspect most/least certain images.                                                                                                        
+| `--contrast`  | flag  | False         | Enable class-contrast CAM: target the highest-scoring non-predicted class for comparison (gives contrastive explanations).                                                                                                         
 
 ### Usage examples.
 
@@ -819,7 +829,7 @@ outputs whether you run the explainability step standalone or via the launcher.
   layer to collect activations and gradients for forming class-specific activation maps.
 - Score-CAM and Ablation-CAM are forward-pass based methods that score channel contributions using masked inputs.
 - Eigen-CAM is a gradient-free approach that uses principal components of activations to form maps.
-- Attribution methods such as Saliency, SmoothGrad, Guided Backpropagation, Integrated Gradients, Occlusion, and
+- Attribution methods such as Saliency, SmoothGrad, Integrated Gradients, Occlusion, and
   Grad×Input are also implemented and available via `--camType`.
 
 ### Coding style and conventions.
@@ -839,8 +849,7 @@ documentation update.
 
 A short overview of the repository layout and the role of main files.
 
-- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 0–5 and expose top-level configuration
-  variables.
+- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 0–5 and expose top-level configuration variables. The launchers now detect and prefer a local `venv` (if present) and add the repository root to `PYTHONPATH` to make running scripts from the repo folder reliable.
 - `Step_0_GenerateConfig.py`  — Prepare or auto-generate a dataset mapping/config JSON for non-standard datasets.
 - `Step_1_Train.py`  — Prepare dataset (YOLO format), train models, and optionally run hyperparameter tuning.
 - `Step_2_Evaluate.py`  — Evaluate experiments and produce `EvaluationResults.csv`.
