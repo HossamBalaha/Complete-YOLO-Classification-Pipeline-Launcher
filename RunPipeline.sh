@@ -382,8 +382,8 @@ if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
     echo "[VERBOSE] Commands summary (short):"
     if [[ "$RUN_STEP_0" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 0: $PYTHON_CMD Step0_GenerateConfig.py --dataset \"$DATASET_PATH\" --output \"$DATASET_PATH/DatasetConfig.json\""; fi
     if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
-    if [[ "$RUN_STEP_2" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"$PROJECT_DIR\" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output \"$EVAL_OUTPUT\" --figures_dir \"$EVAL_FIGURES_DIR\" $maybeHeavy."; fi
-    if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizPerClass $maybeVizFast."; fi
+    if [[ "$RUN_STEP_2" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"$PROJECT_DIR\" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output \"$EVAL_OUTPUT\" --figuresDir \"$EVAL_FIGURES_DIR\" $maybeHeavy."; fi
+    if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast."; fi
     if [[ "$RUN_STEP_4" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"$PROJECT_DIR/EvaluationResults.csv\" --dataset \"$MULTITRIAL_DATASET\" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output \"$PROJECT_DIR/MultiTrialResults_WithTraining\" $maybeReevalOnly."; fi
     if [[ "$RUN_STEP_5" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 5: $PYTHON_CMD Step_5_Explainability.py --project \"$PROJECT_DIR\" --run $EXPL_RUN --device $EXPL_DEVICE --maxImages $EXPL_MAX_IMAGES --camType $EXPL_CAM_TYPE."; fi
 fi
@@ -470,13 +470,13 @@ fi
 if [[ $RUN_STEP_2 -eq 1 ]]; then
     echo
     echo "[STEP 2] Evaluating experiments..."
-    $PYTHON_CMD Step_2_Evaluate.py --project "$PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output "$EVAL_OUTPUT" --figures_dir "$EVAL_FIGURES_DIR" $maybeHeavy
+    $PYTHON_CMD Step_2_Evaluate.py --project "$PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
 fi
 
 if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
-    $PYTHON_CMD Step_3_Visualize.py --csv "$PROJECT_DIR/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizPerClass $maybeVizFast
+    $PYTHON_CMD Step_3_Visualize.py --csv "$PROJECT_DIR/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
 fi
 
 if [[ $RUN_STEP_4 -eq 1 ]]; then
