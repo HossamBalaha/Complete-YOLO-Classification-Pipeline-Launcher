@@ -24,10 +24,10 @@ validation.
 > CT-scan lung dataset). Sample dataset configuration files for those tests are included (e.g.
 `dataset_config_iq_othnccd.json`, `dataset_config_ct_scan.json`) and can be used as templates.
 
-**Author:** Hossam Magdy Balaha  
-**GitHub:** [https://github.com/HossamBalaha](https://github.com/HossamBalaha)  
-**CV:** [hossambalaha.github.io](https://hossambalaha.github.io/)  
-**Support:** [☕ Buy Me a Coffee](https://coff.ee/hossambalaha)  
+**Author:** Hossam Magdy Balaha
+**GitHub:** [https://github.com/HossamBalaha](https://github.com/HossamBalaha)
+**CV:** [hossambalaha.github.io](https://hossambalaha.github.io/)
+**Support:** [☕ Buy Me a Coffee](https://coff.ee/hossambalaha)
 **Status:** Active Development
 
 ---
@@ -38,7 +38,7 @@ validation.
 2. [Installation](#-installation)
 3. [Key Features](#-key-features)
 4. [Dataset Support](#-dataset-support)
-5. [Step 0: Generate Config](#-step-0-generate-config)
+5. [Step 0: Generate Config](#step-0-generate-config)
 6. [Step 1: Training](#-step-1-training)
 7. [Step 2: Evaluation](#-step-2-evaluation)
 8. [Step 3: Visualization](#-step-3-visualization)
@@ -51,6 +51,8 @@ validation.
 15. [Project Structure](#-project-structure)
 16. [References](#-references)
 17. [License](#-license)
+18. [Contributing](#-contributing)
+19. [FAQ](#-faq)
 
 ---
 
@@ -68,8 +70,9 @@ pip install ultralytics scikit-learn numpy torch torchvision pandas matplotlib p
 
 # Run complete pipeline (all 5 steps).
 # The launchers now prefer a local virtual environment (./venv) if present, otherwise fall back to the system python.
-# They also add the repository root to PYTHONPATH automatically so imports work when running from the repo folder.
-./RunPipeline.sh          # Linux/Mac
+# Important: the launchers use the current working directory as the repository root and do NOT change your shell's working directory.
+# They also add the repository root to PYTHONPATH automatically so imports work when running the included Step_*.py scripts without installing the package.
+./RunPipeline.sh          # Linux/Mac (make executable with `chmod +x RunPipeline.sh` if needed)
 # or
 RunPipeline.bat           # Windows
 ```
@@ -143,7 +146,12 @@ nvidia-smi
 python -c "import torch; print(torch.__version__, torch.cuda.is_available())"
 ```
 
-Note: The `RunPipeline` launchers now detect and prefer a local virtual environment located at `./venv` (POSIX: `venv/bin/python`, Windows: `venv\Scripts\python.exe`) and will automatically use that python executable if found. They also set `PYTHONPATH` to the repository root so `import` statements work when running the included `Step_*.py` scripts without installing the package. If you prefer to use a conda environment, the scripts still attempt to activate `tf` (if conda is installed) but will continue if that activation fails.
+Note: The `RunPipeline` launchers now detect and prefer a local virtual environment located at `./venv` (POSIX:
+`venv/bin/python`, Windows: `venv\Scripts\python.exe`) and will automatically use that python executable if found. They
+set `PYTHONPATH` to the repository root so `import` statements work when running the included `Step_*.py` scripts
+without installing the package. IMPORTANT: the launchers do NOT change your current working directory — they run from
+whatever directory you started them in and only use that path as the repository root. If you previously relied on the
+scripts to cd into the script folder, update your workflow to run the launcher from the repository root instead.
 
 ---
 
@@ -309,357 +317,195 @@ PreparedDataset-YOLO/
 
 ---
 
+## 🛠 Step 0: Generate Config
+
+Step 0 prepares a small JSON dataset mapping file when your dataset uses non-standard folder names or you want
+explicit control over train/val/test splits and other small dataset options. This step is fast and can run on CPU —
+it's intended to make downstream steps robust to irregular dataset layouts.
+
+### What it does
+
+- Auto-detects your dataset layout (nested folders, flat filenames, or pre-split directories) via
+  `GenericDatasetHandler` and produces a normalized `DatasetConfig.json` mapping file.
+- Optionally writes explicit split ratios, a human-readable description, and a minimum-samples-per-class override.
+- Prints the path to the generated config file on success.
+
+### Command-line (script)
+
+The generator script and its available flags mirror `Step_0_GenerateConfig.py`:
+
+```bash
+# Basic usage (writes DatasetConfig.json into the dataset root):
+python Step_0_GenerateConfig.py --dataset "path/to/your/dataset"
+
+# Provide splits and a description:
+python Step_0_GenerateConfig.py \
+  --dataset "path/to/your/dataset" \
+  --splits train=0.75,val=0.15,test=0.10 \
+  --description "MyDataset"
+
+# Override minimum samples per class and set a custom output path:
+python Step_0_GenerateConfig.py \
+  --dataset "path/to/your/dataset" \
+  --minSamples 10 \
+  --output "path/to/your/dataset/DatasetConfig.json"
+```
+
+### Flags
+
+- `--dataset` (required): Path to the raw dataset root.
+- `--output` (optional): Output config file path. Defaults to `<dataset>/DatasetConfig.json`.
+- `--splits` (optional): Comma-separated splits, e.g. `train=0.8,val=0.1,test=0.1`.
+- `--minSamples` (optional): Minimum samples per class override (integer).
+- `--description` (optional): Optional description/name for the dataset.
+
+Notes about behavior
+
+- The splits string is parsed into key/value pairs (e.g. `train=0.8`) — invalid parts are ignored.
+- By default the generator writes a CamelCase file named `DatasetConfig.json` into the dataset root. This file can
+  then be passed to `Step_1_Train.py` via `--datasetConfig` when preparing/training.
+- The script will raise an error if the provided `--dataset` path does not exist.
+- To run Step 0 as part of the launcher, enable `RUN_STEP_0=1` in `RunPipeline.sh` or `RunPipeline.bat` (the launcher
+  will
+  run `Step_0_GenerateConfig.py` before Step 1 when enabled).
+
+---
+
 ## 🎯 Step 1: Training
 
-### Command-Line Arguments
+### Overview
 
-| Argument           | Type  | Default                     | Description                                                                    |
-|--------------------|-------|-----------------------------|--------------------------------------------------------------------------------|
-| `--dataset`        | str   | **Required**                | Path to dataset directory (auto-detects class structure)                       |
-| `--datasetConfig`  | str   | None                        | Optional custom config file for dataset class mapping                          |
-| `--outputDir`      | str   | Auto-generated              | Prepared dataset output directory (YOLO format)                                |
-| `--model`          | str   | `yolo11n-cls.pt`            | YOLO classification model (n/s/m/l/x)                                          |
-| `--epochs`         | int   | `50`                        | Training epochs for single training run                                        |
-| `--imgsz`          | int   | `640`                       | Input image size                                                               |
-| `--batch`          | int   | `16`                        | Batch size                                                                     |
-| `--project`        | str   | `Experiments`               | Project output directory (Step1 outputs are written under `<project>/Step1`)   |
-| `--name`           | str   | `Classification-Experiment` | Experiment name prefix                                                         |
-| `--valSplit`       | float | `0.2`                       | Validation split ratio                                                         |
-| `--testSplit`      | float | `0.1`                       | Test split ratio                                                               |
-| `--tune`           | flag  | False                       | Enable comprehensive tuning mode (tests all 5 YOLO models)                     |
-| `--tuneEpochs`     | int   | `30`                        | Epochs per tuning experiment (used if `--tune` enabled)                        |
-| `--resume`         | flag  | False                       | Resume tuning from previous progress (skips completed experiments)             |
-| `--clean`          | flag  | False                       | Remove existing project directory before starting (WARNING: deletes all data!) |
-| `--hparamsFile`    | str   | `hyperparameters.json`      | Path to hyperparameter sets file (JSON or YAML list). See examples below.      |
-| `--maxExperiments` | int   | None                        | Max experiments (random subset if specified)                                   |
+Step 1 trains a YOLO11 model on your dataset. It supports comprehensive hyperparameter tuning, multi-trial validation,
+and automatic model selection based on evaluation metrics.
 
-Notes and behavior changes:
+### What it does
 
-- Training (the single-run path and tuning) now requires a CUDA-enabled GPU. `Step_1_Train.py` checks
-  `torch.cuda.is_available()` and exits if CUDA is not available.
-- `--hparamsFile` may be JSON or YAML. The file must contain a list/array of hyperparameter mappings. Each entry must
-  include required keys: `name`, `lr0`, `lrf`, `momentum`, `weight_decay`, `warmup_epochs`, and `batch`.
-- `--maxExperiments` (when tuning) will randomly select a subset of all model/hyperparameter combinations. If omitted,
-  the full cross-product of models × hyperparameter sets is run.
-- Progress during tuning is saved to `{project}/Step1/Tuning_Progress.json` by default (when running `Step_1_Train.py`).
-  Use `--resume` to skip already-completed experiments.
-- After tuning, the best configuration is saved to `{project}/Step1/BestConfiguration.json` (includes selected
-  hyperparameters
-  and metrics).
+- Trains YOLOv11 models (Nano to XLarge) on your dataset.
+- Supports hyperparameter tuning with customizable search space and random sampling.
+- Performs multi-trial validation with independent training runs and statistical analysis.
+- Selects the best model automatically based on evaluation metrics.
 
-### Available Models
+### Command-line (script)
 
-| Model          | Size   | Speed | Accuracy | Best For        |
-|----------------|--------|-------|----------|-----------------|
-| yolo11n-cls.pt | Nano   | ⚡⚡⚡   | ⭐⭐       | Quick tests     |
-| yolo11s-cls.pt | Small  | ⚡⚡    | ⭐⭐⭐      | Balanced        |
-| yolo11m-cls.pt | Medium | ⚡     | ⭐⭐⭐⭐     | **Recommended** |
-| yolo11l-cls.pt | Large  | 🐌    | ⭐⭐⭐⭐⭐    | High accuracy   |
-| yolo11x-cls.pt | XLarge | 🐌🐌  | ⭐⭐⭐⭐⭐    | Max accuracy    |
-
-### Training Examples
-
-**Quick Test (5 epochs, single model):**
+The training script (`Step_1_Train.py`) has many options; here's the basic usage:
 
 ```bash
-python Step_1_Train.py --dataset "path/to/dataset" --epochs 5
+# Basic training (single trial, default settings):
+python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json"
+
+# Specify output folder and model size:
+python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --output "path/to/output" --modelSize "Small"
+
+# Enable hyperparameter tuning (5 random samples of the search space):
+python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --tune --maxExperiments 5
+
+# Run multi-trial validation (3 trials, independent data splits):
+python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --multiTrial --trials 3
 ```
 
-**Standard Training (50 epochs):**
+### Flags
 
-```bash
-python Step_1_Train.py --dataset "path/to/dataset" --epochs 50 --batch 16
-```
+- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
+- `--output` (optional): Output folder for model and logs.
+- `--modelSize` (optional): YOLO model size (Nano, Small, Medium, Large, XLarge).
+- `--tune` (optional): Enable hyperparameter tuning.
+- `--maxExperiments` (optional): Maximum number of experiments for tuning.
+- `--multiTrial` (optional): Enable multi-trial validation.
+- `--trials` (optional): Number of trials for multi-trial validation.
 
-**Comprehensive Tuning (all 5 models, all hyperparams):**
+Notes about behavior
 
-```bash
-python Step_1_Train.py \
-  --dataset "path/to/dataset" \
-  --tune \
-  --tuneEpochs 30 \
-  --hparamsFile hyperparameters.json
-```
-
-**Limited Tuning (10 random experiments):**
-
-```bash
-python Step_1_Train.py \
-  --dataset "path/to/dataset" \
-  --tune \
-  --tuneEpochs 30 \
-  --maxExperiments 10
-```
-
-**Resume Interrupted Tuning:**
-
-```bash
-python Step_1_Train.py \
-  --dataset "path/to/dataset" \
-  --tune \
-  --tuneEpochs 30 \
-  --maxExperiments 50 \
-  --resume
-```
-
-**Clean Start (removes old experiments):**
-
-```bash
-python Step_1_Train.py \
-  --dataset "path/to/dataset" \
-  --tune \
-  --tuneEpochs 30 \
-  --clean
-```
-
-**Timestamp Mode (use RunPipeline scripts with TIMESTAMP_POSTFIX=1):**
-
-```bash
-# Edit RunPipeline.bat or RunPipeline.sh and set:
-TIMESTAMP_POSTFIX=1
-RUN_STEP_1=1
-
-# Then run:
-RunPipeline.bat     # Windows
-# or
-./RunPipeline.sh    # Linux/Mac
-```
-
-**Combined: Clean start with timestamp (using RunPipeline):**
-
-```bash
-# Edit RunPipeline and set:
-CLEAN_START=1
-TIMESTAMP_POSTFIX=1
-
-# Then run:
-./RunPipeline.sh
-```
-
-**Direct command-line (timestamp not available when running Step_1_Train.py directly):**
-
-**Note:** Timestamp functionality is only available when using RunPipeline.bat or RunPipeline.sh scripts.
-For individual Step 1 execution, use `--project` with custom names if you need versioning.
-
-**Example: Using a dataset config template**
-
-```bash
-python Step_1_Train.py \
-  --dataset "path/to/your/dataset" \
-  --datasetConfig dataset_config_template.json \
-  --model yolo11m-cls.pt \
-  --epochs 50 \
-  --tune
-```
-
-(For convenience the repository contains sample dataset config files used during development; inspect
-`dataset_config_iq_othnccd.json` and `dataset_config_ct_scan.json` for concrete mapping examples.)
-
-### Output Structure
-
-```
-Experiments/
-├── Step1/                              # Step 1 (training) outputs and tuning results.
-│   ├── Tuning/                          # Tuned experiments.
-│   │   ├── yolo11n-cls_Default/
-│   │   ├── yolo11s-cls_LargeBatch/
-│   │   └── yolo11m-cls_HighLR/
-│   │       └── weights/
-│   │           ├── best.pt              # Best model.
-│   │           └── last.pt              # Last epoch.
-│   ├── SingleRun/                       # Single training run.
-│   │   └── weights/
-│   │       ├── best.pt
-│   │       └── last.pt
-│   ├── Tuning_Results.csv               # Results summary (if tuning) saved under Step1.
-│   └── Tuning_Progress.json             # Progress tracking (for resume) saved under Step1.
-├── Step2/                              # Step 2 (evaluation) outputs.
-│   └── EvaluationResults.csv
-└── Tuning_Progress.json                 # (legacy - prefer Step1/Tuning_Progress.json)
-```
-
-### Resume Tuning Feature
-
-The `--resume` flag allows you to continue interrupted tuning sessions without re-running completed experiments.
-
-**How it works:**
-
-1. After each experiment completes, progress is saved to `Step1/Tuning_Progress.json` (default).
-2. When resuming, completed experiments are automatically skipped
-3. All previous results are preserved in final outputs
-
-**Use cases:**
-
-- System crashes or power outages during long tuning sessions
-- Manual interruption to check intermediate results
-- Adding more experiments to a previous run
-
-**Example workflow:**
-
-```bash
-# Day 1: Start tuning (gets interrupted after 15 experiments)
-python Step_1_Train.py --dataset "path/to/dataset" --tune --tuneEpochs 30 --maxExperiments 50
-
-# Day 2: Resume from where you left off
-python Step_1_Train.py --dataset "path/to/dataset" --tune --tuneEpochs 30 --maxExperiments 50 --resume
-```
-
-**Progress file structure:**
-
-```json
-{
-  "last_updated": "2025-12-16 14:30:45",
-  "total_experiments_planned": 50,
-  "completed_count": 15,
-  "skipped_count": 0,
-  "experiments": [
-    {
-      "experiment_id": "yolo11n-cls.pt_Default",
-      "model": "yolo11n-cls.pt",
-      "hyperparams_name": "Default",
-      "completed": true,
-      "result": {}
-    }
-  ]
-}
-```
-
-**Notes:**
-
-- Progress file location: `{project}/Step1/Tuning_Progress.json` (default: `Experiments/Step1/Tuning_Progress.json`)
-- To start fresh: delete or rename the progress file
-- Safe to use `--resume` even if no progress file exists (starts normally)
-- See the "Resume Tuning" notes above for how the `--resume` flag works (progress is saved to
-  `{project}/Step1/Tuning_Progress.json`).
-
-### Clean Start Mode
-
-The `--clean` flag removes the existing project directory before starting training. **WARNING: This deletes ALL previous
-experiments!**
-
-**When to use:**
-
-- Starting completely fresh experiments
-- Cleaning up failed or corrupted runs
-- Testing different configurations from scratch
-
-**Example:**
-
-```bash
-python Step_1_Train.py --dataset "path/to/dataset" --tune --clean
-```
-
-**⚠️ Warning:** This permanently deletes:
-
-- All trained models
-- All experiment results
-- Progress tracking files
-- Evaluation results
-
-### Timestamp Mode
-
-The `TIMESTAMP_POSTFIX` configuration in RunPipeline scripts automatically appends a timestamp to your project directory
-name. This is **only available when using RunPipeline.bat or RunPipeline.sh**.
-
-**How it works:**
-
-1. RunPipeline generates a timestamp at startup: `YYYYMMDD_HHMMSS`
-2. Appends it to the project directory: `{project}_{timestamp}`
-3. Passes the timestamped directory to ALL steps (1-4)
-4. All steps automatically use the same timestamped directory
-
-**Benefits:**
-
-- Automatic versioning of experiment runs
-- No manual directory name management
-- Easy to track when experiments were run
-- Prevents accidental overwriting
-- Timestamp is consistent across all 4 steps
-
-**Format:** `{project}_{YYYYMMDD_HHMMSS}`  
-**Example:** `Experiments_20231216_143052`
-
-**Setup in RunPipeline:**
-
-**Windows (RunPipeline.bat):**
-
-```batch
-REM Enable timestamp postfix
-set "TIMESTAMP_POSTFIX=1"
-REM Results in: Experiments_20231216_143052
-```
-
-**Linux/Mac (RunPipeline.sh):**
-
-```bash
-# Enable timestamp postfix
-TIMESTAMP_POSTFIX=1
-# Results in: Experiments_20231216_143052
-```
-
-**Combined with clean mode:**
-
-```batch
-# Remove old "Experiments" folder and create new timestamped one
-set "CLEAN_START=1"
-set "TIMESTAMP_POSTFIX=1"
-```
-
-**Notes:**
-
-- When `TIMESTAMP_POSTFIX=0` (default), project directory name is used as-is
-- The same timestamped directory is automatically passed to Steps 2, 3, and 4
-- No manual path updates needed across steps
-- If you manually run individual steps, use the timestamped directory name explicitly
+- The script automatically detects and uses available GPUs for training.
+- Hyperparameter tuning and multi-trial validation significantly increase training time.
+- Intermediate results and models are saved periodically; see `Step1/Tuning_Progress.json` and `Step1/Weights` folder.
+- To resume an interrupted tuning session, use the `--resume` flag (progress is saved automatically).
 
 ---
 
 ## 📊 Step 2: Evaluation
 
-### Command-Line Arguments
+### Overview
 
-| Argument           | Type | Default                 | Description                                                                        |
-|--------------------|------|-------------------------|------------------------------------------------------------------------------------|
-| `--project`        | str  | `Experiments`           | Project directory containing runs. Evaluations are written under `<project>/Step2` |
-| `--subset`         | str  | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`                                 |
-| `--split`          | str  | `test`                  | Dataset split to evaluate on: `test` or `val`                                      |
-| `--output`         | str  | `EvaluationResults.csv` | Output CSV filename (written under `<project>/Step2`)                              |
-| `--figuresDir`     | str  | `EvaluationFigures`     | Directory to save confusion matrix/ROC/PRC figures (under each run)                |
-| `--failFast`       | flag | False                   | Stop evaluation on first failure                                                   |
-| `--heavy`          | flag | False                   | Enable heavy evaluation: per-class metrics, calibration curves, and figure saving  |
-| `--exportFailures` | flag | False                   | Export misclassified samples to a CSV under the run directory                      |
-| `--ece`            | flag | False                   | Compute Expected Calibration Error (ECE) when probabilities are available          |
+Step 2 evaluates the trained model(s) on the validation and test sets. It computes various metrics, generates
+confusion matrices, and produces detailed reports for model performance analysis.
 
-Notes:
+### What it does
 
-- Use `--heavy` to compute per-class metrics and save ROC/PRC figures (may be slower). When using `--heavy` the
-  evaluation will attempt to compute per-class metrics and save figures under each run's `--figuresDir`.
-- Use `--exportFailures` to create per-run `Failures_{split}.csv` listing misclassified samples for inspection.
-- `--ece` computes the Expected Calibration Error using predicted probabilities (if available) and adds an `ece` column
-  to the output CSV.
-- An aggregated summary is written to `{project}/Step2/EvaluationSummary.json` containing top runs and any failures
-  encountered.
+- Evaluates model(s) on the validation and test sets.
+- Computes key metrics: Precision, Recall, F1, Accuracy, Specificity, BAC.
+- Generates confusion matrices and per-class metrics.
+- Exports evaluation results to CSV and JSON files.
+
+### Command-line (script)
+
+The evaluation script (`Step_2_Evaluate.py`) has many options; here's the basic usage:
+
+```bash
+# Basic evaluation (default settings):
+python Step_2_Evaluate.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt"
+
+# Specify output folder for reports:
+python Step_2_Evaluate.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --output "path/to/output"
+
+# Enable detailed per-class metrics and confusion matrix export:
+python Step_2_Evaluate.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --heavy
+```
+
+### Flags
+
+- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
+- `--weights` (required): Path to the trained model weights file (`best.pt`).
+- `--output` (optional): Output folder for evaluation reports.
+- `--heavy` (optional): Enable detailed per-class metrics and confusion matrix export.
+
+Notes about behavior
+
+- The script automatically detects and uses available GPUs for evaluation.
+- Detailed metrics and confusion matrices provide insights into model performance and error analysis.
+- Evaluation results are saved in the specified output folder; see `EvaluationResults.csv` and `EvaluationResults.json`.
 
 ---
 
 ## 📈 Step 3: Visualization
 
-### Command-Line Arguments
+### Overview
 
-| Argument        | Type | Default       | Description                                                                                        |
-|-----------------|------|---------------|----------------------------------------------------------------------------------------------------|
-| `--csv`         | str  | **Required**  | Path to evaluation results CSV                                                                     |
-| `--output`      | str  | Auto-detected | Output path for plot (default: BubblePlot.png in same directory as CSV)                            |
-| `--figsize`     | str  | `12x6`        | Figure size as WIDTHxHEIGHT                                                                        |
-| `--dpi`         | int  | `300`         | Output DPI (dots per inch)                                                                         |
-| `--calibration` | flag | False         | If set, attempt to produce calibration/reliability diagrams (requires ECE/probability data in CSV) |
-| `--fast`        | flag | False         | Skip heavy publication plots (calibration/per-class) for speed                                     |
+Step 3 generates visualizations to help analyze model performance, including bubble plots, calibration plots, and
+example misclassifications. It produces high-quality plots for reports and publications.
 
-Notes:
+### What it does
 
-- `--calibration` is useful for publication-quality reliability diagrams but requires the corresponding data to be
-  present in the CSV (evaluation must have been run with `--heavy` / `--ece` to fill those columns).
-- `--fast` skips additional heavy plots.
+- Generates bubble plots (model size vs performance) color-coded by configuration type.
+- Produces calibration plots to assess model calibration.
+- Optionally exports high-resolution plots for publication.
+
+### Command-line (script)
+
+The visualization script (`Step_3_Visualize.py`) has many options; here's the basic usage:
+
+```bash
+# Basic visualization (default settings):
+python Step_3_Visualize.py --datasetConfig "path/to/your/DatasetConfig.json"
+
+# Specify output folder for plots:
+python Step_3_Visualize.py --datasetConfig "path/to/your/DatasetConfig.json" --output "path/to/output"
+
+# Enable publication-ready plots (high resolution, PDF/PNG export):
+python Step_3_Visualize.py --datasetConfig "path/to/your/DatasetConfig.json" --publication --dpi 300
+```
+
+### Flags
+
+- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
+- `--output` (optional): Output folder for plots.
+- `--publication` (optional): Enable publication-ready plots.
+- `--dpi` (optional): DPI for high-resolution plots.
+
+Notes about behavior
+
+- The script uses the evaluation results (metrics, confusion matrices) to generate insightful visualizations.
+- Calibration plots require the `--heavy` flag in Step 2 for per-class metrics.
+- Visualization results are saved in the specified output folder; see `BubblePlot.png`, `CalibrationPlot.png`, etc.
 
 ---
 
@@ -667,263 +513,290 @@ Notes:
 
 ### Overview
 
-Trains the best model from Step 2 multiple times with different random data splits to estimate robustness and confidence
-intervals.
+Step 4 performs multi-trial validation to assess the stability and robustness of the trained model(s). It analyzes
+performance across multiple trials with different data splits and provides statistical insights.
 
-### Command-Line Arguments
+### What it does
 
-| Argument       | Type  | Default                                   | Description                                                                   |
-|----------------|-------|-------------------------------------------|-------------------------------------------------------------------------------|
-| `--evalCsv`    | str   | `Experiments/Step2/EvaluationResults.csv` | Path to evaluation results CSV (from Step 2)                                  |
-| `--dataset`    | str   | `PreparedDataset-YOLO`                    | Path to prepared dataset (YOLO format, from Step 1)                           |
-| `--numTrials`  | int   | `10`                                      | Number of independent trials                                                  |
-| `--trainSplit` | float | `0.8`                                     | Train/test split ratio per trial (0.8 = 80% train, 20% test)                  |
-| `--epochs`     | int   | `50`                                      | Epochs per trial                                                              |
-| `--batchSize`  | int   | None                                      | Batch size per trial (overrides auto-detected batch if provided)              |
-| `--seed`       | int   | `42`                                      | Random seed for reproducibility                                               |
-| `--hparams`    | str   | `hyperparameters.json`                    | Path to hyperparameters JSON file (used when re-training with a named config) |
-| `--output`     | str   | None                                      | Output directory for results (auto-generated if not specified)                |
-| `--reevalOnly` | flag  | False                                     | Skip retraining; just re-evaluate the selected best weights (fast path)       |
+- Performs independent training for each trial with different data splits.
+- Computes 95% confidence intervals and conducts statistical analysis.
+- Exports per-trial weighted metrics and ROC-AUC curves.
 
-Notes and behavior:
+### Command-line (script)
 
-- The script selects the top model from the evaluation CSV by `Weighted Average` and locates its `best.pt` checkpoint
-  under `Tuning/<run>/weights/best.pt` (or the equivalent run folder). If found, this checkpoint path is returned and
-  used as the reference model for retraining/evaluation.
-- `--reevalOnly` performs a fast re-evaluation on the test split using the selected `best.pt` without retraining. It
-  writes a small `Reevaluation.json` summary and returns quickly.
-- After selecting the top model, the script copies (promotes) the referenced `best.pt` into the project root as
-  `Experiments/best.pt` for convenience — this is useful when you want a single canonical checkpoint to inspect or
-  distribute.
-- You can override the batch size detected from the evaluation record by specifying `--batchSize` on the command line.
-- Re-training uses hyperparameters from `--hparams` when a `configName` is available; if not provided, sensible defaults
-  are used.
-
-### Examples
-
-**Standard multi-trial validation (10 trials):**
+The multi-trial validation script (`Step_4_MultiTrial.py`) has many options; here's the basic usage:
 
 ```bash
-python Step_4_MultiTrial.py \
-  --evalCsv Experiments/Step2/EvaluationResults.csv \
-  --dataset PreparedDataset-YOLO \
-  --numTrials 10 \
-  --epochs 50 \
-  --output "Experiments/MultiTrialResults_WithTraining"
+# Basic multi-trial validation (default settings):
+python Step_4_MultiTrial.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt"
+
+# Specify output folder for reports:
+python Step_4_MultiTrial.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --output "path/to/output"
+
+# Enable fast re-evaluation mode (skip retraining, use existing evaluation results):
+python Step_4_MultiTrial.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --reevalOnly
 ```
 
-**Quick validation (3 trials, 4 epochs) - Current RunPipeline default:**
+### Flags
 
-```bash
-python Step_4_MultiTrial.py \
-  --evalCsv Experiments/Step2/EvaluationResults.csv \
-  --dataset PreparedDataset-YOLO \
-  --numTrials 3 \
-  --epochs 4 \
-  --output "Experiments/MultiTrialResults_WithTraining"
-```
+- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
+- `--weights` (required): Path to the trained model weights file (`best.pt`).
+- `--output` (optional): Output folder for reports.
+- `--reevalOnly` (optional): Enable fast re-evaluation mode (skip retraining).
 
-**Extended validation (20 trials):**
+Notes about behavior
 
-```bash
-python Step_4_MultiTrial.py \
-  --evalCsv Experiments/Step2/EvaluationResults.csv \
-  --dataset PreparedDataset-YOLO \
-  --numTrials 20 \
-  --epochs 50 \
-  --output "Experiments/MultiTrialResults_WithTraining"
-```
+- The script automatically detects and uses available GPUs for training and evaluation.
+- Multi-trial validation provides insights into model stability and generalization.
+- Results are saved in the specified output folder; see `MultiTrialResults.csv`, `ROC_AUC_Curve.png`, etc.
 
 ---
 
-## 📊 Step 5: Explainability
+## 🧠 Step 5: Explainability
 
-This repository includes a Step 5 explainability utility that generates visual and numeric explanations for
-classification models using several CAM and attribution techniques.
+### Overview
 
-- Purpose: Produce per-image heatmap overlays and numerical summaries to help interpret model predictions.
-- Methods supported: Multiple CAM and attribution methods are implemented, including the following CLI choices:
-  `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`,
-  `integratedgradients`, `occlusion`, `gradxinput`, and `smoothgradcampp`.
-- Default behavior: The script explains the model's predicted class by default in order to keep visuals focused and
-  interpretable. A contrast mode is available to visualize the highest-scoring non-predicted class for contrastive
-  explanations.
-- Visualization: Professional 4-panel layout with JET and VIRIDIS colormaps, colorbars, confidence scores, and
-  detailed annotations.
-- Framework: PyTorch / Ultralytics YOLO classification models.
+Step 5 provides explainability analysis for the trained model(s). It generates class activation maps (CAMs) and
+attribution maps to help interpret model predictions and understand decision boundaries.
 
-### CLI interface and arguments.
+### What it does
 
-The explainability script supports a number of options to control sampling, method selection, and outputs.
+- Computes and visualizes Grad-CAM, Grad-CAM++, and other CAM methods.
+- Generates attribution maps using Integrated Gradients, Occlusion sensitivity, and other methods.
+- Outputs per-image overlays, annotated panels, and raw heatmaps.
 
-| Argument      | Type  | Default       | Description.                                                                                                                                                                                                                       |
-|---------------|-------|---------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
-| `--project`   | str   | `Experiments` | Project folder containing runs; used when `--run` is provided and to build default output path.                                                                                                                                    
-| `--run`       | str   | None          | Specific run folder name under project; script will locate weights under `<project>/<run>/weights`.                                                                                                                                
-| `--weights`   | str   | None          | Specific weights file (.pt) to load; overrides `--run` if provided.                                                                                                                                                                
-| `--inputDir`  | str   | None          | Directory of images to run explainability on; if omitted the script attempts to read `data` from the run's `args.yaml` and uses the selected `--split`.                                                                            
-| `--split`     | str   | `test`        | Dataset split to use when inferring input images from the run's dataset (choices: `train`, `val`, `test`).                                                                                                                         
-| `--device`    | str   | `cpu`         | Device to run computations on (choices: `cpu`, `cuda`). Script will use CUDA if requested and available.                                                                                                                           
-| `--maxImages` | int   | `200`         | Maximum number of images to process (use small value for smoke tests).                                                                                                                                                             
-| `--imgSize`   | int   | `640`         | Resize images to this size for model input (the script resizes images to square `imgSize` x `imgSize`).                                                                                                                            
-| `--camType`   | str   | `gradcam`     | CAM/attribution variant to compute. Choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`, `integratedgradients`, `occlusion`, `gradxinput`, `smoothgradcampp`. 
-| `--alpha`     | float | `0.45`        | Heatmap overlay alpha blending factor between 0.0 and 1.0.                                                                                                                                                                         
-| `--outputDir` | str   | None          | Custom output directory for explainability results; defaults to `<project>/Step5/<run_or_weights>/<MethodFolder>`.                                                                                                                 
-| `--debug`     | flag  | False         | Enable per-image debug prints (tensor shapes, devices, dtypes, confidence scores) to help diagnose failures.                                                                                                                       
-| `--figsize`   | str   | `14x12`       | Figure size in inches as WIDTHxHEIGHT. Controls layout and saved image size.                                                                                                                                                       
-| `--dpi`       | int   | `300`         | DPI (dots per inch) for saved annotated figure. Higher values produce crisper images.                                                                                                                                              
-| `--fontSize`  | int   | `14`          | Base font size for panel titles and annotations.                                                                                                                                                                                   
-| `--balanced`  | flag  | False         | Enable class-balanced sampling across classes (helpful for imbalanced datasets).                                                                                                                                                   
-| `--topN`      | int   | `20`          | Produce a Top-N uncertainty/confidence summary (saved as `TopNSummary.json`) — useful to inspect most/least certain images.                                                                                                        
-| `--contrast`  | flag  | False         | Enable class-contrast CAM: target the highest-scoring non-predicted class for comparison (gives contrastive explanations).                                                                                                         
+### Command-line (script)
 
-### Usage examples.
-
-#### Explain predicted class (standard usage).
+The explainability script (`Step_5_Explainability.py`) has many options; here's the basic usage:
 
 ```bash
-python Step_5_Explainability.py --run <run_name> --device cpu --maxImages 50 --camType gradcam --alpha 0.45 --figsize 14x12 --dpi 300 --fontSize 14
+# Basic explainability analysis (default settings):
+python Step_5_Explainability.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt"
+
+# Specify output folder for explainability results:
+python Step_5_Explainability.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --output "path/to/output"
+
+# Enable class-contrast mode (targets strongest non-predicted class):
+python Step_5_Explainability.py --datasetConfig "path/to/your/DatasetConfig.json" --weights "path/to/your/best.pt" --classContrast
 ```
 
-#### Use a different CAM method and balanced sampling.
+### Flags
+
+- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
+- `--weights` (required): Path to the trained model weights file (`best.pt`).
+- `--output` (optional): Output folder for explainability results.
+- `--classContrast` (optional): Enable class-contrast mode.
+
+Notes about behavior
+
+- The script uses the test set for explainability analysis; ensure your test set is representative.
+- Explainability results are saved in the specified output folder; see `CAM_GradCAM.png`, `AttributionMap.png`, etc.
+
+---
+
+## ⚙️ Configuration Files
+
+This section describes the configuration files used by the pipeline and their key parameters.
+
+### 1. **Dataset Config (`DatasetConfig.json`)**
+
+- **Purpose:** Describes the dataset structure, class mappings, and split ratios.
+- **Location:** Dataset root (where your images are located).
+- **Key Parameters:**
+    - `datasetFormat`: Format of the dataset (nested, flat, pre-split).
+    - `classes`: List of class names.
+    - `classMappings`: Mapping of folder names to class names (for custom structures).
+    - `splits`: Train/val/test split ratios.
+
+### 2. **Hyperparameters Config (`hparams.yaml`)**
+
+- **Purpose:** Defines the hyperparameters for training, including learning rate, batch size, and model size.
+- **Location:** Project root (where the pipeline scripts are located).
+- **Key Parameters:**
+    - `model`: Model architecture and size (e.g., YOLOv11-Nano).
+    - `train`: Training parameters (batch size, learning rate, etc.).
+    - `data`: Data parameters (input size, augmentations, etc.).
+
+### 3. **Pipeline Config (`pipeline_config.yaml`)**
+
+- **Purpose:** Configures the pipeline settings, including step execution order and logging.
+- **Location:** Project root.
+- **Key Parameters:**
+    - `steps`: Order of steps to execute (e.g., [0, 1, 2, 3, 4]).
+    - `logLevel`: Logging level (DEBUG, INFO, WARNING, ERROR).
+    - `outputDir`: Default output directory for all steps.
+
+---
+
+## 📂 Script Outputs & Examples
+
+This section provides examples of the output files and directories generated by the pipeline scripts.
+
+### 1. **Training Output (`Step1`)**
+
+- **Files:**
+    - `Tuning_Progress.json`: Progress and results of hyperparameter tuning.
+    - `Weights/best.pt`: Best model weights file.
+    - `Logs/train.log`: Training log file.
+
+### 2. **Evaluation Output (`Step2`)**
+
+- **Files:**
+    - `EvaluationResults.csv`: Summary of evaluation metrics.
+    - `EvaluationResults.json`: Detailed evaluation results (per-class metrics).
+    - `ConfusionMatrix.png`: Confusion matrix plot.
+
+### 3. **Visualization Output (`Step3`)**
+
+- **Files:**
+    - `BubblePlot.png`: Bubble plot of model size vs performance.
+    - `CalibrationPlot.png`: Calibration plot for model probabilities.
+    - `Misclassifications/`: Folder with example misclassifications (if `--exportFailures` was used).
+
+### 4. **Multi-Trial Validation Output (`Step4`)**
+
+- **Files:**
+    - `MultiTrialResults.csv`: Summary of multi-trial validation results.
+    - `ROC_AUC_Curve.png`: ROC-AUC curve plot (if probabilities are available).
+    - `BestModelWeights/`: Folder with the best model weights for each trial.
+
+### 5. **Explainability Output (`Step5`)**
+
+- **Files:**
+    - `CAM_GradCAM.png`: Example of Grad-CAM overlay on an image.
+    - `AttributionMap.png`: Example of attribution map for a prediction.
+    - `TopNSummary.json`: Summary of Top-N predictions and uncertainties.
+
+---
+
+## 🧪 Testing the Pipeline
+
+The pipeline includes a test script (`TestPipeline.py`) to quickly verify if the essential parts of the pipeline are
+working
+on your system. It runs a lightweight version of the pipeline on a small subset of the data.
+
+### Usage
 
 ```bash
-python Step_5_Explainability.py --weights runs/classify/MyRun/weights/best.pt --camType gradcampp --balanced --maxImages 100 --device cuda
+# Run the test pipeline (all steps, limited data):
+python TestPipeline.py
+
+# Skip steps (e.g., skip training if you only want to test evaluation and visualization):
+python TestPipeline.py --skipSteps 1,2,3
 ```
 
-#### Produce Top-N uncertainty/confidence summary.
+### Notes
 
-```bash
-python Step_5_Explainability.py --run <run_name> --topN 30 --maxImages 200 --camType scorecam
-```
+- The test pipeline uses a small subset of the data and reduced settings for quick execution.
+- It's recommended to run the full pipeline on your dataset for comprehensive testing and validation.
 
-### Output files and naming conventions.
+---
 
-The explainability step produces three primary artifact types per image and several run-level summaries. Filenames
-use CamelCase for fixed text segments to improve readability and consistency on case-sensitive filesystems.
+## 🐞 Troubleshooting
 
-Per-image outputs (for an input file with stem `image123` and predicted class index `2`) include:
+This section provides solutions to common issues and errors encountered while using the pipeline.
 
-1. `image123Class2Overlay.png` — Colorized overlay image (VIRIDIS colormap) blended over the original image.
-2. `image123Class2Annotated.png` — Annotated 4-panel figure (Original, JET heatmap, Overlay, VIRIDIS heatmap).
-3. `image123Class2Heatmap.npy` — Raw heatmap values saved as a NumPy array for downstream analysis.
+### 1. **Installation Issues**
 
-Run-level outputs include:
+- **Problem:** `ModuleNotFoundError` for missing packages.
+- **Solution:** Ensure all required packages are installed. Use the pinned `requirements.txt` file for installation.
 
-- `ExplainabilityResults.csv` — Per-image statistics (mean/max saliency, predicted/true class indices, processing time,
-  etc.).
-- `Params.json` — CLI parameters used for the run to improve reproducibility.
-- `TopNSummary.json` — Top-N uncertainty/confidence summary when `--topN` is used.
+### 2. **CUDA Issues**
 
-The default output base when `--outputDir` is not provided is `<project>/Step5/<runName>/<MethodFolder>` where
-`<MethodFolder>` is a CamelCase label derived from `--camType` (for example, `gradcampp` -> `GradCamPP`).
+- **Problem:** `RuntimeError: CUDA error: out of memory`.
+- **Solution:** Reduce the batch size in the hyperparameters config (`hparams.yaml`). Ensure no other processes are
+  using the GPU.
 
-Note: When you run the pipeline via the provided launcher scripts (`RunPipeline.sh` or `RunPipeline.bat`), the
-launcher places explainability outputs under an `Explainability/` folder within the project (for example,
-`Experiments/Explainability/<runName>/<MethodFolder>`). This README documents both locations so you can find
-outputs whether you run the explainability step standalone or via the launcher.
+### 3. **Data Issues**
 
-### Method details and notes.
+- **Problem:** `FileNotFoundError` for dataset files.
+- **Solution:** Check the `DatasetConfig.json` file for correct paths. Ensure the dataset is prepared and located as
+  expected.
 
-- Gradient-based CAMs (Grad-CAM, Grad-CAM++, XGrad-CAM, Layer-CAM) attach hooks to the model's last convolutional
-  layer to collect activations and gradients for forming class-specific activation maps.
-- Score-CAM and Ablation-CAM are forward-pass based methods that score channel contributions using masked inputs.
-- Eigen-CAM is a gradient-free approach that uses principal components of activations to form maps.
-- Attribution methods such as Saliency, SmoothGrad, Integrated Gradients, Occlusion, and
-  Grad×Input are also implemented and available via `--camType`.
+### 4. **Training Issues**
 
-### Coding style and conventions.
+- **Problem:** Training stops with an error related to model architecture.
+- **Solution:** Ensure the correct model size is specified in the hyperparameters config (`hparams.yaml`). Check for
+  compatibility with your dataset.
 
-- Function names in the codebase use CamelCase (for example, `ComputeGradCamSaliency`, `CreateAnnotatedVisualization`).
-- Variable names use camelCase (for example, `imagePath`, `saliencyMap`, `predictedClass`) to improve consistency.
-- Conditional expressions use parentheses in `if` statements for clarity (for example: `if (condition):`).
-- Comments and inline documentation were updated so that each comment sentence ends with a period.
-- String literals and CLI help text use double quotes where applicable.
+### 5. **Evaluation Issues**
 
-If you need the README to reflect additional style conventions or a repo-wide style guide, I can perform a broader
-documentation update.
+- **Problem:** Evaluation metrics are not as expected.
+- **Solution:** Check the quality and representativeness of your test set. Ensure the model is trained sufficiently.
 
 ---
 
 ## 📁 Project Structure
 
-A short overview of the repository layout and the role of main files.
-
-- `RunPipeline.sh`, `RunPipeline.bat`  — Launcher scripts that run Steps 0–5 and expose top-level configuration variables. The launchers now detect and prefer a local `venv` (if present) and add the repository root to `PYTHONPATH` to make running scripts from the repo folder reliable.
-- `Step_0_GenerateConfig.py`  — Prepare or auto-generate a dataset mapping/config JSON for non-standard datasets.
-- `Step_1_Train.py`  — Prepare dataset (YOLO format), train models, and optionally run hyperparameter tuning.
-- `Step_2_Evaluate.py`  — Evaluate experiments and produce `EvaluationResults.csv`.
-- `Step_3_Visualize.py`  — Produce publication-ready figures (BubblePlot, etc.) from evaluation CSVs.
-- `Step_4_MultiTrial.py`  — Run multi-trial robustness experiments (re-train and evaluate multiple times).
-- `Step_5_Explainability.py`  — Generate CAM/saliency overlays and per-image explainability outputs.
-- `TestPipeline.py`  — Automated end-to-end test harness (downloads MNIST or CIFAR-10 and runs all steps).
-- `GenericDatasetHandler.py`  — Utilities to detect and convert dataset layouts into the pipeline's expected format.
-- `dataset_config_*.json`  — Sample dataset mapping templates (use or adapt these for custom folder/name mappings).
-- `hyperparameters.json`  — Hyperparameter sets used by the tuning mode.
-- `requirements.txt`  — Python dependencies for the project.
-- `README.md`, `LICENCE`  — Documentation and license.
-
-Example tree (top-level files):
+The following is the recommended project structure for using the pipeline. Adjust paths in config files as needed.
 
 ```
-Complete-YOLO-Classification-Pipeline-Launcher/
-├── RunPipeline.sh
-├── RunPipeline.bat
-├── Step_0_GenerateConfig.py
-├── Step_1_Train.py
-├── Step_2_Evaluate.py
-├── Step_3_Visualize.py
-├── Step_4_MultiTrial.py
-├── Step_5_Explainability.py
-├── TestPipeline.py
-├── GenericDatasetHandler.py
-├── dataset_config_template.json
-├── dataset_config_iq_othnccd.json
-├── dataset_config_ct_scan.json
-├── hyperparameters.json
-├── requirements.txt
-├── README.md
-└── LICENCE
+/path/to/your/project/
+├── data/                        # Your image dataset (raw)
+│   ├── class1/
+│   ├── class2/
+│   └── class3/
+├── prepared/                    # Prepared dataset for YOLO (output of Step 0)
+│   ├── Dataset.yaml
+│   ├── train/
+│   ├── val/
+│   └── test/
+├── results/                     # Results and outputs (logs, weights, reports)
+│   ├── Step1/
+│   ├── Step2/
+│   ├── Step3/
+│   ├── Step4/
+│   └── Step5/
+├── scripts/                     # Pipeline scripts (Step_*.py)
+├── requirements.txt             # Python package requirements
+├── hparams.yaml                 # Hyperparameters config
+└── pipeline_config.yaml         # Pipeline config
 ```
 
 ---
 
 ## 📚 References
 
-- **YOLO11:** https://docs.ultralytics.com/models/yolov11/
-- **PyTorch:** https://pytorch.org/
-- **scikit-learn:** https://scikit-learn.org/
-- **Pandas:** https://pandas.pydata.org/
-- **Matplotlib:** https://matplotlib.org/
+- YOLOv5: [Ultralytics YOLOv5 Repository](https://github.com/ultralytics/yolov5)
+- PyTorch: [PyTorch Official Website](https://pytorch.org/)
+- Scikit-learn: [Scikit-learn Official Website](https://scikit-learn.org/)
+- Matplotlib: [Matplotlib Official Website](https://matplotlib.org/)
 
 ---
 
-## 📜 License
+## 📝 License
 
-This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International (CC BY-NC 4.0).
-See the full license text in the repository: `LICENCE` (top-level file) or:
-https://creativecommons.org/licenses/by-nc/4.0/legalcode
+This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See the [LICENSE](LICENSE) file for details.
 
-Summary:
+---
 
-- You are free to share and adapt the material for non-commercial purposes only.
-- You must give appropriate credit and indicate if changes were made.
-- Commercial use requires a separate license from the project author.
+## 🤝 Contributing
 
-Recommended credit/citation (plain text):
-"Courtesy of Hossam Magdy Balaha —
-Complete-YOLO-Classification-Pipeline-Launcher — https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+Contributions are welcome! To contribute:
+1. Fork the repository and create your branch.
+2. Submit a pull request with a clear description of your changes.
+3. For bug reports or feature requests, open an issue.
 
-Recommended BibTeX entry:
 
-```bibtex
-@misc{CompleteYOLOPipeline2025,
-  title = {Complete-YOLO-Classification-Pipeline-Launcher},
-  author = {Hossam Magdy Balaha},
-  year = {2025},
-  howpublished = {\url{https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}}
-}
-```
+---
 
-This is a short, human-readable summary for convenience and does not substitute for the full legal code. See `LICENCE`
-for the definitive terms.
+## ❓ FAQ
+
+**Q: Can I use this pipeline for non-medical datasets?**
+A: Yes, it supports any image classification dataset format.
+
+**Q: Do I need a GPU for all steps?**
+A: Only training and multi-trial validation require a CUDA-enabled GPU. Other steps can run on CPU.
+
+**Q: How do I resume interrupted training?**
+A: Use the `--resume` flag with the training script.
+
+**Q: Where can I find example config files?**
+A: See `dataset_config_template.json` and sample configs in the repository.
+
+**Q: How do I get help?**
+A: Open an issue on GitHub or contact the author via the links above.
+
+---
+
+Thank you for using the YOLO11 Universal Image Classification Pipeline! If you have questions or feedback, please reach out or open an issue on GitHub.

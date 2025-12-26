@@ -23,14 +23,15 @@
 
 set -e
 
-# -- Repository / Python environment detection --
-# Detect the script directory (repo root) and switch to it so relative paths work.
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-cd "$SCRIPT_DIR" || exit 1
+# -- Repository / Python environment detection (NO cd) --
+# Use current working directory as repository root (do NOT change directory).
+REPO_ROOT="$(pwd)"
+
+echo "Repository root (REPO_ROOT) = $REPO_ROOT"
 
 # Prefer a local venv if present, otherwise prefer python3, then python.
-if [[ -x "$SCRIPT_DIR/venv/bin/python" ]]; then
-    PYTHON_CMD="$SCRIPT_DIR/venv/bin/python"
+if [[ -x "$REPO_ROOT/venv/bin/python" ]]; then
+    PYTHON_CMD="$REPO_ROOT/venv/bin/python"
 elif command -v python3 >/dev/null 2>&1; then
     PYTHON_CMD=python3
 else
@@ -38,7 +39,7 @@ else
 fi
 
 # Ensure project root is on PYTHONPATH for imports.
-export PYTHONPATH="$SCRIPT_DIR:${PYTHONPATH:-}"
+export PYTHONPATH="$REPO_ROOT:${PYTHONPATH:-}"
 
 # Help handling (mirror .bat).
 if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
@@ -50,7 +51,7 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  RunPipeline.sh --help     Show this help message and exit."
     echo
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_1..5   Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_1..5    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  VERBOSE=1        Print exact commands that will be run."

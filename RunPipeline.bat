@@ -3,7 +3,7 @@ REM ========================================================================
 REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
-REM   ComputeGradXInputStep 0: Generate dataset config.
+REM   Step 0: Generate dataset config.
 REM   Step 1: Train/Tune YOLO11 models.
 REM   Step 2: Evaluate all experiments.
 REM   Step 3: Visualize results.
@@ -15,13 +15,14 @@ REM ========================================================================
 
 setlocal enabledelayedexpansion
 
-REM Determine script directory (repo root) and switch to it so relative paths work.
-set "SCRIPT_DIR=%~dp0"
-cd /d "%SCRIPT_DIR%"
+REM Use current working directory as repository root (do NOT change directory).
+set "REPO_ROOT=%cd%"
+
+echo "Repository root (REPO_ROOT) = %REPO_ROOT%"
 
 REM Prefer a local venv if present, otherwise use python on PATH.
-if exist "%SCRIPT_DIR%venv\Scripts\python.exe" (
-    set "PYTHON_CMD=%SCRIPT_DIR%venv\Scripts\python.exe"
+if exist "%REPO_ROOT%\venv\Scripts\python.exe" (
+    set "PYTHON_CMD=%REPO_ROOT%\venv\Scripts\python.exe"
 ) else (
     where python >nul 2>nul
     if %errorlevel%==0 (
@@ -32,7 +33,7 @@ if exist "%SCRIPT_DIR%venv\Scripts\python.exe" (
 )
 
 REM Ensure repo root is on PYTHONPATH for imports.
-set "PYTHONPATH=%SCRIPT_DIR%;%PYTHONPATH%"
+set "PYTHONPATH=%REPO_ROOT%;%PYTHONPATH%"
 
 REM Show help if requested.
 if "%~1"=="--help" (
@@ -44,7 +45,7 @@ if "%~1"=="--help" (
     echo "  RunPipeline.bat --help     Show this help message and exit."
     echo.
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..5   Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..5    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  VERBOSE=1        Print exact commands that will be run."
