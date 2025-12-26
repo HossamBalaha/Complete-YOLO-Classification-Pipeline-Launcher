@@ -3,7 +3,7 @@ REM ========================================================================
 REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
-REM   Step 0: Generate dataset config.
+REM   ComputeGradXInputStep 0: Generate dataset config.
 REM   Step 1: Train/Tune YOLO11 models.
 REM   Step 2: Evaluate all experiments.
 REM   Step 3: Visualize results.
@@ -522,7 +522,7 @@ if !RUN_STEP_5! equ 1 (
     REM Support EXPL_CAM_TYPE=all to run all supported methods in sequence.
     if /I "!EXPL_CAM_TYPE!"=="all" (
         REM Iterate through list of methods.
-        for %%M in (gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad guidedbackprop integratedgradients occlusion gradxinput) do (
+        for %%M in (gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad integratedgradients occlusion gradxinput) do (
             if not "!EXPL_WEIGHTS!"=="" (
                 set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""

@@ -247,10 +247,9 @@ def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5):
   print("RUNNING STEP 5: EXPLAINABILITY", flush=True)
   print("=" * 80 + "\n", flush=True)
   L = [
-    "gradcam", "gradcampp", "xgradcam",
-    # "eigencam", "layercam", "scorecam", "ablationcam",
-    # "saliency", "smoothgrad", "guidedbackprop",
-    # "integratedgradients", "occlusion", "gradxinput"
+    "gradcam", "gradcampp", "xgradcam", "eigencam", "layercam", "scorecam", "ablationcam",
+    "saliency", "smoothgrad", "integratedgradients", "occlusion", "gradxinput",
+    "smoothgradcampp"
   ]
   for el in L:
     print(f"Supported CAM method: {el}", flush=True)
@@ -365,7 +364,7 @@ def main():
     print("\nSkipping Step 4: Multi-Trial.", flush=True)
     stepsStatus[4] = True
   if (5 not in skipSteps):
-    stepsStatus[5] = RunStep5(str(projectDir), str(datasetDir / "test"), 5)
+    stepsStatus[5] = RunStep5(str(projectDir), str(datasetDir / "test"), 2)
   else:
     print("\nSkipping Step 5: Explainability.", flush=True)
     stepsStatus[5] = True

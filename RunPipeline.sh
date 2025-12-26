@@ -491,7 +491,7 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
     echo
 
     # If user selected "all", run explainability for every supported cam type in sequence.
-    CAM_METHODS=(gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad guidedbackprop integratedgradients occlusion gradxinput)
+    CAM_METHODS=(gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad integratedgradients occlusion gradxinput)
 
     runOneMethod() {
         local cam=$1
