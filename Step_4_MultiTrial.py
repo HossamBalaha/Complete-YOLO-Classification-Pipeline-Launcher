@@ -589,25 +589,43 @@ def Main():
   """Perform multiple trials using top-1 model from evaluation results."""
   parser = argparse.ArgumentParser(
     description="Perform multiple trials with different data splits using top-1 model from evaluation results.")
-  parser.add_argument("--evalCsv", type=str, default="Experiments/EvaluationResults.csv",
-                      help="Path to evaluation results CSV file.")
-  parser.add_argument("--dataset", type=str, default="IQ-OTHNCCD-YOLO",
-                      help="Path to dataset directory (containing test/ folder).")
-  parser.add_argument("--numTrials", type=int, default=10,
-                      help="Number of trials to perform with different splits (default: 10).")
-  parser.add_argument("--output", type=str, default=None,
-                      help="Output directory for trial results (default: auto-generated under model directory).")
+  parser.add_argument(
+    "--evalCsv", type=str, default="Experiments/EvaluationResults.csv",
+    help="Path to evaluation results CSV file."
+  )
+  parser.add_argument(
+    "--dataset", type=str, default="IQ-OTHNCCD-YOLO",
+    help="Path to dataset directory (containing test/ folder)."
+  )
+  parser.add_argument(
+    "--numTrials", type=int, default=10,
+    help="Number of trials to perform with different splits (default: 10)."
+  )
+  parser.add_argument(
+    "--output", type=str, default=None,
+    help="Output directory for trial results (default: auto-generated under model directory)."
+  )
   parser.add_argument("--seed", type=int, default=42, help="Random seed for reproducibility (default: 42).")
-  parser.add_argument("--trainSplit", type=float, default=0.8,
-                      help="Ratio of data to use for training (default: 0.8 = 80% train, 20% test).")
-  parser.add_argument("--epochs", type=int, default=50,
-                      help="Number of epochs to train each trial model (default: 50).")
-  parser.add_argument("--batchSize", type=int, default=None,
-                      help="Batch size for training (default: from best evaluation record).")
-  parser.add_argument("--hparams", type=str, default="hyperparameters.json",
-                      help="Path to hyperparameters.json file (default: hyperparameters.json).")
-  parser.add_argument("--reevalOnly", action="store_true",
-                      help="Skip retraining; only re-evaluate existing best weights (fast path).")
+  parser.add_argument(
+    "--trainSplit", type=float, default=0.8,
+    help="Ratio of data to use for training (default: 0.8 = 80% train, 20% test)."
+  )
+  parser.add_argument(
+    "--epochs", type=int, default=50,
+    help="Number of epochs to train each trial model (default: 50)."
+  )
+  parser.add_argument(
+    "--batchSize", type=int, default=None,
+    help="Batch size for training (default: from best evaluation record)."
+  )
+  parser.add_argument(
+    "--hparams", type=str, default="hyperparameters.json",
+    help="Path to hyperparameters.json file (default: hyperparameters.json)."
+  )
+  parser.add_argument(
+    "--reevalOnly", action="store_true",
+    help="Skip retraining; only re-evaluate existing best weights (fast path)."
+  )
   args = parser.parse_args()
   evalCsvPath = Path(args.evalCsv)
   datasetPath = Path(args.dataset)

@@ -50,6 +50,7 @@ if "%~1"=="--help" (
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
+    echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo.
     echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
@@ -68,11 +69,27 @@ if "%~1"=="-h" (
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
+    echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo.
     echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
 )
 
+REM If user requested to only list models, run the training script in list mode and exit.
+if "%~1"=="--listModels" (
+    echo.
+    echo "Listing models from ModelsToTest.json (via Step_1_Train.py)."
+    "%PYTHON_CMD%" Step_1_Train.py --modelsFile "%~dp0ModelsToTest.json" --listModels
+    exit /b %errorlevel%
+)
+
+REM If environment variable LIST_MODELS=1 was set, run the listing action and exit early.
+if "%LIST_MODELS%"=="1" (
+    echo.
+    echo "LIST_MODELS=1 detected - listing models from ModelsToTest.json (via Step_1_Train.py)."
+    "%PYTHON_CMD%" Step_1_Train.py --modelsFile "%~dp0ModelsToTest.json" --listModels
+    exit /b %errorlevel%
+)
 
 REM Beginner-friendly guidance (matches RunPipeline.sh).
 echo.
@@ -96,6 +113,9 @@ set "VERBOSE=0"
 
 REM Dry-run flag: set to 1 to only print commands without executing them.
 set "DRY_RUN=0"
+
+REM List models preflight flag: set to 1 to list parsed models and exit.
+set "LIST_MODELS=0"
 
 REM Pause-on-error behavior: when 1, the launcher will pause interactively before
 REM exiting on an error (useful when double-clicking the script).
@@ -301,6 +321,7 @@ echo "Dataset config:  %DATASET_CONFIG%"
 echo "Output dir:      %OUTPUT_DIR%"
 echo "Project dir:     %PROJECT_DIR%"
 echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5%"
+echo "List models:     %LIST_MODELS%"
 echo "-----------------------------------------------------------------------"
 
 REM NOTE FOR BEGINNERS: The values above are the options the script will use.
@@ -353,7 +374,7 @@ if errorlevel 1 (
 REM Build flag strings.
 set "maybeHeavy="
 if %EVAL_HEAVY%==1 set "maybeHeavy=%maybeHeavy% --heavy"
-if %EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --export_failures"
+if %EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --exportFailures"
 if %EVAL_ECE%==1 set "maybeHeavy=%maybeHeavy% --ece"
 set "maybeVizCalib="
 if %VIZ_CALIBRATION%==1 set "maybeVizCalib=--calibration"
@@ -366,7 +387,9 @@ REM If VERBOSE enabled, print short summaries of the exact commands that will be
 if "%VERBOSE%"=="1" (
     echo.
     echo "[VERBOSE] Commands summary (short):"
+    if "%LIST_MODELS%"=="1" echo "[VERBOSE] Preflight (list models): python Step_1_Train.py --modelsFile \"%~dp0ModelsToTest.json\" --listModels."
     if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1: python Step_1_Train.py --dataset ^"%DATASET_PATH%^" --model %MODEL% --epochs %EPOCHS% --project ^"%PROJECT_DIR%^" --outputDir ^"%OUTPUT_DIR%^" [plus tuning flags if enabled]."
+    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1 (list models): python Step_1_Train.py --modelsFile ^"%~dp0ModelsToTest.json^" --listModels."
     if "%RUN_STEP_2%"=="1" echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project ^"%PROJECT_DIR%^" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output ^"%EVAL_OUTPUT%^" --figuresDir ^"%EVAL_FIGURES_DIR%^" %maybeHeavy%."
     if "%RUN_STEP_3%"=="1" echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv ^"%PROJECT_DIR%/EvaluationResults.csv^" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI% %maybeVizCalib% %maybeVizFast%."
     if "%RUN_STEP_4%"=="1" echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv ^"%PROJECT_DIR%/EvaluationResults.csv^" --dataset ^"%MULTITRIAL_DATASET%^" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output ^"%PROJECT_DIR%/MultiTrialResults_WithTraining^" %maybeReevalOnly%."

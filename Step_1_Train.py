@@ -1,26 +1,112 @@
-import argparse, sys, shutil, time, json, torch, yaml, logging
+import argparse, sys, shutil, time, json, torch, yaml
 from utils.LoggerConfigurator import ConfigureLogger
 import numpy as np
 import pandas as pd
 from typing import List
 from pathlib import Path
 from ultralytics import YOLO
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix
+from sklearn.model_selection import train_test_split
 from HMB.Initializations import SeedEverything
 from HMB.PerformanceMetrics import CalculatePerformanceMetrics
-from GenericDatasetHandler import GenericDatasetHandler
+from HMB.DatasetsHelper import GenericImagesDatasetHandler
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
 
 
+def LoadModelsList(filePath: str):
+  """Load a list of model names from a JSON or YAML file.
+  Supports these shapes:
+    - ["yolo11n-cls.pt", "yolo11s-cls.pt"]
+    - {"models": [ ... ]}.
+    - [{"model": "yolo11n-cls.pt"}, {"name": "yolo11s-cls.pt"}].
+  Returns a list of strings or None if loading failed.
+  """
+  # Return None when no file path was provided.
+  if (filePath is None):
+    return None
+  filePath = Path(filePath)
+  # Warn and return when the file does not exist.
+  if (not filePath.exists()):
+    print(f"Warning: models file not found: {filePath}", flush=True)
+    return None
+  try:
+    with open(filePath, "r", encoding="utf-8") as f:
+      try:
+        data = json.load(f)
+      except Exception:
+        # Reset file pointer and try YAML parsing as a fallback.
+        f.seek(0)
+        data = yaml.safe_load(f)
+  except Exception as err:
+    # Warn on file read failures and return None.
+    print(f"Warning: Failed to read models file {filePath}: {err}", flush=True)
+    return None
+
+  # Normalize the parsed content into a simple list of string model paths.
+  models = None
+  if isinstance(data, list):
+    models = []
+    for entry in data:
+      if isinstance(entry, str):
+        models.append(entry)
+      elif isinstance(entry, dict):
+        # Try common keys to extract the model string.
+        for key in ("model", "name", "path"):
+          if (key in entry) and isinstance(entry[key], str):
+            models.append(entry[key])
+            break
+    # If we couldn't extract any valid strings, mark as unusable.
+    if (len(models) == 0):
+      models = None
+  elif isinstance(data, dict):
+    # If the file contains a mapping with a "models" key, accept that list.
+    if ("models" in data and isinstance(data["models"], list)):
+      # Return only the string entries from the models list.
+      return [m for m in data["models"] if isinstance(m, str)]
+    # If the dict maps model name -> details, take the keys as model names.
+    elif (all(isinstance(k, str) for k in data.keys())):
+      models = list(data.keys())
+  # If we still don't have a usable list, warn and return None.
+  if (models is None):
+    print(f"Warning: Models file parsed but did not contain a usable list of strings: {filePath}", flush=True)
+    return None
+  # Deduplicate while preserving order.
+  seen = set()
+  uniqueModels = []
+  for m in models:
+    if (m not in seen):
+      seen.add(m)
+      uniqueModels.append(m)
+  return uniqueModels
+
+
 def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
   """Test multiple models and hyperparameter combinations to find the best configuration."""
-  print(f"\n{'=' * 80}", flush=True)
+  # Print a visual separator and title for the tuning stage.
+  print("\n" + "=" * 80, flush=True)
   print("COMPREHENSIVE MODEL AND HYPERPARAMETER TUNING", flush=True)
-  print(f"{'=' * 80}\n", flush=True)
-  modelsToTest = ["yolo11n-cls.pt", "yolo11s-cls.pt", "yolo11m-cls.pt", "yolo11l-cls.pt", "yolo11x-cls.pt"]
+  print("=" * 80 + "\n", flush=True)
+  # Default model list kept for backward compatibility.
+  defaultModels = ["yolo11n-cls.pt", "yolo11s-cls.pt", "yolo11m-cls.pt", "yolo11l-cls.pt", "yolo11x-cls.pt"]
+  modelsToTest = defaultModels
+
+  # Attempt to load models list from file specified by CLI (--modelsFile).
+  # If loading fails or file is missing/invalid, fall back to the hard-coded defaults.
+  try:
+    modelsFilePath = getattr(args, "modelsFile", None)
+    if (modelsFilePath is not None):
+      loadedModels = LoadModelsList(modelsFilePath)
+      if (loadedModels and isinstance(loadedModels, list) and (len(loadedModels) > 0)):
+        modelsToTest = loadedModels
+        print(f"Using models from file: {modelsFilePath} (count={len(modelsToTest)})", flush=True)
+      else:
+        print(f"Using default model list (file not usable or empty): {modelsFilePath}", flush=True)
+  except Exception as e:
+    print(f"Warning: Could not load models file: {e}. Using defaults.", flush=True)
+
+  # Determine hyperparameter sets to use for tuning.
   if ((externalHparams is not None) and isinstance(externalHparams, list) and (len(externalHparams) > 0)):
     hyperparameterSets = externalHparams
     print(f"Using external hyperparameters from file. Count: {len(hyperparameterSets)}", flush=True)
@@ -45,11 +131,14 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
       "mosaic"       : 0.0,
       "mixup"        : 0.0,
     }]
+
   allResults = []
   totalPossibleExperiments = len(modelsToTest) * len(hyperparameterSets)
   allCombinations = [(modelName, hparams) for modelName in modelsToTest for hparams in hyperparameterSets]
-  progressPath = Path(args.project) / "Tuning_Progress.json"
+  progressPath = Path(args.project) / "TuningProgress.json"
   completedExperiments = set()
+
+  # If resuming, load progress file and populate completed experiments.
   if (args.resume and progressPath.exists()):
     try:
       with open(progressPath, "r", encoding="utf-8") as file:
@@ -66,6 +155,8 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
       print(f"Warning: Could not load progress file: {error}", flush=True)
       print("Starting fresh tuning run.\n", flush=True)
       completedExperiments = set()
+
+  # If a limit on experiments was provided, randomly select a subset.
   if ((args.maxExperiments is not None) and (args.maxExperiments > 0)):
     maxExperiments = min(args.maxExperiments, len(allCombinations))
     if (maxExperiments < len(allCombinations)):
@@ -75,6 +166,7 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     totalExperimentsToRun = maxExperiments
   else:
     totalExperimentsToRun = len(allCombinations)
+
   currentExperiment = 0
   skippedExperiments = 0
   print(f"Models to test: {len(modelsToTest)}", flush=True)
@@ -84,16 +176,23 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
   if (args.resume and (len(completedExperiments) > 0)):
     print(f"Previously completed experiments: {len(completedExperiments)}", flush=True)
   print(f"Epochs per experiment: {args.tuneEpochs}", flush=True)
-  print(f"\n{'=' * 80}\n", flush=True)
+
+  # Print overall separators before starting experiments.
+  print("\n" + "=" * 80 + "\n", flush=True)
+
   for modelName, hparams in allCombinations:
     currentExperiment += 1
     experimentId = f"{modelName}_{hparams['name']}"
     if (experimentId in completedExperiments):
       skippedExperiments += 1
-      print(f"Skipping experiment {currentExperiment}/{totalExperimentsToRun} (already completed): {experimentId}",
-            flush=True)
+      print(
+        f"Skipping experiment {currentExperiment}/{totalExperimentsToRun} (already completed): {experimentId}",
+        flush=True,
+      )
       continue
-    print(f"\n{'-' * 80}", flush=True)
+
+    # Print a per-experiment separator.
+    print("\n" + "-" * 80, flush=True)
     print(f"Experiment {currentExperiment}/{totalExperimentsToRun}", flush=True)
     print(f"Model: {modelName}", flush=True)
     print(f"Hyperparameters: {hparams['name']}", flush=True)
@@ -133,10 +232,12 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
         mosaic=hparams.get("mosaic", 0.0),
         mixup=hparams.get("mixup", 0.0),
       )
+
       duration = time.time() - startTime
       metrics = model.val(split="test", verbose=False)
       top1Accuracy = float(metrics.top1)
       top5Accuracy = float(metrics.top5)
+
       try:
         testSplitDir = Path(outputDir) / "test"
         if (not testSplitDir.exists()):
@@ -162,6 +263,7 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
       except Exception as predictionError:
         weightedMetrics = {}
         print(f"Warning: Could not collect predictions for confusion matrix: {predictionError}", flush=True)
+
       resultDict = {
         "experiment"      : currentExperiment,
         "model"           : modelName,
@@ -178,15 +280,139 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
         "status"          : "success",
         **weightedMetrics,
       }
-      print(f"\n{'=' * 80}", flush=True)
+
+      # Print a results separator.
+      print("\n" + "=" * 80, flush=True)
       print(f"RESULTS - Experiment {currentExperiment}", flush=True)
-      print(f"{'=' * 80}", flush=True)
+      print("=" * 80, flush=True)
       print(f"Model: {modelName}", flush=True)
       print(f"Hyperparameters: {hparams['name']}", flush=True)
       print(f"Top-1 Accuracy: {top1Accuracy:.4f} ({top1Accuracy * 100:.2f}%)", flush=True)
       print(f"Top-5 Accuracy: {top5Accuracy:.4f} ({top5Accuracy * 100:.2f}%)", flush=True)
       print(f"Duration: {duration:.1f} seconds ({duration / 60:.1f} minutes)", flush=True)
-      print(f"{'=' * 80}\n", flush=True)
+      print("=" * 80 + "\n", flush=True)
+
+      # Create another file to stores the predictions and probabilities for further analysis if needed.
+      if (args.savePredictions):
+        try:
+          # Collect predictions for the whole prepared dataset recursively.
+          predictionsRecords = []
+          predictionsDir = Path(args.project) / "Tuning" / experimentName
+          predictionsDir.mkdir(parents=True, exist_ok=True)
+          predictionsCsv = predictionsDir / "Predictions.csv"
+
+          # Define supported image suffixes.
+          imageSuffixes = {".jpg", ".jpeg", ".png"}
+
+          # Gather all image files under the output directory recursively.
+          allImagePaths = [p for p in outputDir.rglob("*") if (p.is_file() and (p.suffix.lower() in imageSuffixes))]
+
+          # Determine candidate class directories by checking parent folders that contain images.
+          candidateClassDirs = set([p.parent for p in allImagePaths])
+          classNameList = sorted({d.name for d in candidateClassDirs})
+          classNameToIndex = {name: idx for idx, name in enumerate(classNameList)}
+
+          # Iterate images and predict using the trained model.
+          for imagePath in allImagePaths:
+            try:
+              # Run prediction for the image using the model.
+              predictionResults = model.predict(str(imagePath), verbose=False)
+              # Resolve true class by searching ancestors for a matching class directory name.
+              trueClassName = None
+              trueClassIndex = None
+              for ancestor in imagePath.parents:
+                if (ancestor == outputDir.parent):
+                  break
+                if (ancestor.name in classNameToIndex):
+                  trueClassName = ancestor.name
+                  trueClassIndex = classNameToIndex[trueClassName]
+                  break
+
+              if ((len(predictionResults) > 0) and hasattr(predictionResults[0], "probs")):
+                res = predictionResults[0]
+                # Try primary access pattern for predicted class index.
+                try:
+                  predictedClassIndex = int(res.probs.top1)
+                except Exception:
+                  try:
+                    # Fallback to argmax using torch if available.
+                    predictedClassIndex = int(torch.argmax(res.probs).item())
+                  except Exception:
+                    predictedClassIndex = None
+
+                # Convert probability vector to a Python list if possible.
+                probsVec = None
+                try:
+                  if (hasattr(res.probs, "numpy")):
+                    probsVec = res.probs.numpy().tolist()
+                  elif (hasattr(res.probs, "tolist")):
+                    probsVec = res.probs.tolist()
+                  else:
+                    maybeTensor = getattr(res.probs, "detach", lambda: res.probs)()
+                    try:
+                      probsVec = maybeTensor.cpu().numpy().tolist()
+                    except Exception:
+                      try:
+                        probsVec = list(maybeTensor)
+                      except Exception:
+                        probsVec = None
+                except Exception:
+                  probsVec = None
+
+                # Compute predicted class name if mapping exists.
+                predictedClassName = None
+                if ((predictedClassIndex is not None) and (predictedClassIndex < len(classNameList))):
+                  predictedClassName = classNameList[predictedClassIndex]
+
+                # Compute confidence for the predicted class if available.
+                predictedConfidence = None
+                if ((probsVec is not None) and (predictedClassIndex is not None) and (
+                  predictedClassIndex < len(probsVec))):
+                  try:
+                    predictedConfidence = float(probsVec[predictedClassIndex])
+                  except Exception:
+                    predictedConfidence = None
+
+                # Append the record for this image.
+                predictionsRecords.append({
+                  "image"              : str(imagePath),
+                  "trueClassIndex"     : (int(trueClassIndex) if (trueClassIndex is not None) else None),
+                  "trueClassName"      : trueClassName,
+                  "predictedClassIndex": (int(predictedClassIndex) if (predictedClassIndex is not None) else None),
+                  "predictedClassName" : predictedClassName,
+                  "predictedConfidence": predictedConfidence,
+                  "probabilities"      : (json.dumps(probsVec) if (probsVec is not None) else None),
+                })
+              else:
+                # No probability information available in prediction result.
+                predictionsRecords.append({
+                  "image"              : str(imagePath),
+                  "trueClassIndex"     : (int(trueClassIndex) if (trueClassIndex is not None) else None),
+                  "trueClassName"      : trueClassName,
+                  "predictedClassIndex": None,
+                  "predictedClassName" : None,
+                  "predictedConfidence": None,
+                  "probabilities"      : None,
+                })
+            except Exception as perr:
+              # Record prediction error for traceability.
+              predictionsRecords.append({
+                "image": str(imagePath),
+                "error": str(perr),
+              })
+
+          # Save predictions CSV if any records were collected.
+          if (len(predictionsRecords) > 0):
+            try:
+              dfPreds = pd.DataFrame(predictionsRecords)
+              dfPreds.to_csv(predictionsCsv, index=False)
+              print(f"Predictions saved to: {predictionsCsv}", flush=True)
+            except Exception as saveErr:
+              print(f"Warning: Could not save predictions CSV: {saveErr}", flush=True)
+        except Exception as predsError:
+          print(f"Warning: Could not collect/save per-image predictions: {predsError}", flush=True)
+      else:
+        print(f"Skipping per-image predictions because --savePredictions was not enabled.", flush=True)
     except Exception as tuningError:
       duration = time.time() - startTime
       resultDict = {
@@ -236,16 +462,18 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     except Exception as saveError:
       print(f"Warning: Could not save progress: {saveError}", flush=True)
   resultsFrame = pd.DataFrame(allResults)
-  resultsPath = Path(args.project) / "Tuning_Results.csv"
+  resultsPath = Path(args.project) / "TuningResults.csv"
   resultsFrame.to_csv(resultsPath, index=False)
   print(f"\nResults saved to: {resultsPath}", flush=True)
   successfulResults = resultsFrame[resultsFrame["status"] == "success"]
+  # If we have successful runs, select the best configuration and save it.
   if (len(successfulResults) > 0):
     bestIndex = successfulResults["top1_accuracy"].idxmax()
     bestResult = successfulResults.loc[bestIndex]
-    print(f"\n{'=' * 80}", flush=True)
+    # Print the best configuration summary.
+    print("\n" + "=" * 80, flush=True)
     print("BEST CONFIGURATION FOUND", flush=True)
-    print(f"{'=' * 80}", flush=True)
+    print("=" * 80, flush=True)
     print(f"Model: {bestResult['model']}", flush=True)
     print(f"Hyperparameters: {bestResult['hyperparams_name']}", flush=True)
     print(f"Top-1 Accuracy: {bestResult['top1_accuracy']:.4f} ({bestResult['top1_accuracy'] * 100:.2f}%)", flush=True)
@@ -269,7 +497,9 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
     print(f"  - Flip Left-Right: {bestResult.get('fliplr', 0.0)}", flush=True)
     print(f"  - Mosaic: {bestResult.get('mosaic', 0.0)}", flush=True)
     print(f"  - Mixup: {bestResult.get('mixup', 0.0)}", flush=True)
-    print(f"{'=' * 80}\n", flush=True)
+    print("=" * 80 + "\n", flush=True)
+
+    # Persist the best configuration to a CamelCase filename.
     bestConfigPath = Path(args.project) / "BestConfiguration.json"
     bestConfig = {
       "model"           : bestResult["model"],
@@ -317,15 +547,25 @@ def PerformComprehensiveTuning(outputDir: Path, args, externalHparams=None):
 if (__name__ == "__main__"):
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
-  parser = argparse.ArgumentParser(description="Train YOLO11 classification model on any image classification dataset")
-  parser.add_argument("--dataset", type=str, default=None,
-                      help="Path to image classification dataset (auto-detects class structure). Supports nested folders, flat structure, and custom formats.")
-  parser.add_argument("--datasetConfig", type=str, default=None,
-                      help="Optional: Path to DatasetConfig.json for custom dataset configurations.")
-  parser.add_argument("--outputDir", type=str, default=None,
-                      help="Output directory for prepared dataset (auto-generated if not specified).")
-  parser.add_argument("--model", type=str, default="yolo11n-cls.pt",
-                      help="YOLO classification model (e.g. yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt).")
+  parser = argparse.ArgumentParser(
+    description="Train YOLO11 classification model on any image classification dataset"
+  )
+  parser.add_argument(
+    "--dataset", type=str, default=None,
+    help="Path to image classification dataset (auto-detects class structure). Supports nested folders, flat structure, and custom formats."
+  )
+  parser.add_argument(
+    "--datasetConfig", type=str, default=None,
+    help="Optional: Path to DatasetConfig.json for custom dataset configurations."
+  )
+  parser.add_argument(
+    "--outputDir", type=str, default=None,
+    help="Output directory for prepared dataset (auto-generated if not specified)."
+  )
+  parser.add_argument(
+    "--model", type=str, default="yolo11n-cls.pt",
+    help="YOLO classification model (e.g. yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt)."
+  )
   parser.add_argument("--epochs", type=int, default=50, help="Number of training epochs.")
   parser.add_argument("--imgsz", type=int, default=640, help="Input image size.")
   parser.add_argument("--batch", type=int, default=16, help="Batch size.")
@@ -333,19 +573,54 @@ if (__name__ == "__main__"):
   parser.add_argument("--name", type=str, default="Classification-Experiment", help="Experiment name.")
   parser.add_argument("--valSplit", type=float, default=0.2, help="Validation split ratio (default: 0.2).")
   parser.add_argument("--testSplit", type=float, default=0.1, help="Test split ratio (default: 0.1).")
-  parser.add_argument("--tune", action="store_true", help="Enable comprehensive model and hyperparameter tuning.")
-  parser.add_argument("--tuneEpochs", type=int, default=30,
-                      help="Number of epochs for each tuning experiment (default: 30).")
-  parser.add_argument("--resume", action="store_true",
-                      help="Resume tuning from previous progress (loads Tuning_Progress.json and skips completed experiments).")
-  parser.add_argument("--clean", action="store_true",
-                      help="Remove existing project directory before starting (clean start). Warning: deletes all previous experiments!")
-  parser.add_argument("--hparamsFile", type=str,
-                      default=str((Path(__file__).parent / "hyperparameters.json").resolve()),
-                      help="Path to JSON/YAML file containing hyperparameter sets for tuning.")
-  parser.add_argument("--maxExperiments", type=int, default=None,
-                      help="Maximum number of experiments to run. If less than total possible experiments, random subset will be selected.")
+  parser.add_argument(
+    "--tune", action="store_true", help="Enable comprehensive model and hyperparameter tuning."
+  )
+  parser.add_argument(
+    "--tuneEpochs", type=int, default=30,
+    help="Number of epochs for each tuning experiment (default: 30)."
+  )
+  parser.add_argument(
+    "--resume", action="store_true",
+    help="Resume tuning from previous progress (loads Tuning_Progress.json and skips completed experiments).")
+  parser.add_argument(
+    "--clean", action="store_true",
+    help="Remove existing project directory before starting (clean start). Warning: deletes all previous experiments!")
+  parser.add_argument(
+    "--hparamsFile", type=str,
+    default=str((Path(__file__).parent / "hyperparameters.json").resolve()),
+    help="Path to JSON/YAML file containing hyperparameter sets for tuning."
+  )
+  parser.add_argument(
+    "--maxExperiments", type=int, default=None,
+    help="Maximum number of experiments to run. If less than total possible experiments, random subset will be selected."
+  )
+  parser.add_argument(
+    "--savePredictions", action="store_true",
+    help="Save per-image predictions and probabilities to Predictions.csv for the entire dataset."
+  )
+  parser.add_argument(
+    "--modelsFile", type=str, default=str((Path(__file__).parent / "ModelsToTest.json").resolve()),
+    help="Optional: Path to JSON/YAML file containing list of models to test during tuning."
+  )
+  parser.add_argument(
+    "--listModels", action="store_true",
+    help="Print the parsed models from the models file and exit."
+  )
   args = parser.parse_args()
+
+  # If user only wants to list models, parse the models file and print them then exit.
+  if (args.listModels):
+    modelsList = LoadModelsList(args.modelsFile)
+    if (modelsList is None):
+      print(f"No usable models found in: {args.modelsFile}", flush=True)
+      sys.exit(1)
+    print("Parsed models:", flush=True)
+    for idx, modelName in enumerate(modelsList, start=1):
+      print(f"  {idx}. {modelName}", flush=True)
+    # Exit after listing models so launcher or user scripts can consume this output.
+    sys.exit(0)
+
   if (args.clean):
     projectPath = Path(args.project)
     if (projectPath.exists()):
@@ -407,14 +682,14 @@ if (__name__ == "__main__"):
 
     print(f"\nUsing generic dataset handler for: {sourceDir}", flush=True)
     try:
-      handler = GenericDatasetHandler(sourceDir, datasetConfig)
+      handler = GenericImagesDatasetHandler(sourceDir, datasetConfig)
       handler.PrintSummary()
       datasetYaml = handler.Prepare(outputDir, valSplit=args.valSplit, testSplit=args.testSplit)
       manifestPath = outputDir / "dataset_manifest.json"
-      print("Dataset prepared successfully using GenericDatasetHandler!", flush=True)
+      print("Dataset prepared successfully using GenericImagesDatasetHandler!", flush=True)
       print(f"Manifest: {manifestPath}", flush=True)
     except ImportError:
-      print("ERROR: GenericDatasetHandler.py not found. Please ensure it exists.", flush=True)
+      print("ERROR: `GenericImagesDatasetHandler` not found. Please ensure it exists.", flush=True)
       sys.exit(1)
     except Exception as datasetError:
       print(f"ERROR: Failed to prepare dataset: {datasetError}", flush=True)
@@ -473,5 +748,7 @@ if (__name__ == "__main__"):
     print(f"ERROR: {trainingError}", flush=True)
     import traceback
 
-    traceback.print_exc()
-    sys.exit(1)
+  # Perform the comprehensive tuning.
+  PerformComprehensiveTuning(Path(args.project) / "data", args)
+
+  print("\nAll done!", flush=True)

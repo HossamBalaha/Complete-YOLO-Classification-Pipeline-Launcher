@@ -431,7 +431,20 @@ def main():
       if (args.failFast):
         break
   resultsFrame = pd.DataFrame(allResults)
-  outPath = projectStep / args.output
+  # Normalize output path so files are written under the Step2 folder by default.
+  outputCandidate = Path(args.output)
+  if (outputCandidate.is_absolute()):
+    outPath = outputCandidate
+  else:
+    # If the passed path contains the project directory name (e.g. "Test-Experiments/EvaluationResults.csv"),
+    # avoid creating projectStep/ProjectName/... by using only the final filename under projectStep.
+    if (projectDir.name in outputCandidate.parts):
+      outPath = projectStep / outputCandidate.name
+    else:
+      outPath = projectStep / outputCandidate
+
+  # Ensure parent directory exists before attempting to write.
+  outPath.parent.mkdir(parents=True, exist_ok=True)
   resultsFrame.to_csv(outPath, index=False)
   print(f"\nAggregated evaluation results saved to: {outPath}", flush=True)
   summary = {

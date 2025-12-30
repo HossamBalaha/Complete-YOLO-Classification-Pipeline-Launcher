@@ -1,7 +1,7 @@
 import argparse
 from pathlib import Path
-from GenericDatasetHandler import GenericDatasetHandler
 from utils.LoggerConfigurator import ConfigureLogger
+from HMB.DatasetsHelper import GenericImagesDatasetHandler
 
 
 def ParseSplits(s: str):
@@ -40,7 +40,7 @@ def main():
     raise SystemExit(f"Dataset path does not exist: {datasetPath}")
 
   # Instantiate handler which auto-detects structure and class mappings.
-  handler = GenericDatasetHandler(datasetPath)
+  handler = GenericImagesDatasetHandler(datasetPath)
 
   splits = ParseSplits(args.splits) if (args.splits) else None
 

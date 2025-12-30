@@ -399,9 +399,42 @@ python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --outpu
 # Enable hyperparameter tuning (5 random samples of the search space):
 python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --tune --maxExperiments 5
 
-# Run multi-trial validation (3 trials, independent data splits):
-python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --multiTrial --trials 3
+# List parsed models from repository ModelsToTest.json and exit.
+python Step_1_Train.py --modelsFile "ModelsToTest.json" --listModels
 ```
+
+### Launcher usage: LIST_MODELS env-var (new)
+
+You can also list models directly from the pipeline launchers using a launcher-style option that matches
+other flags like `VERBOSE` and `RUN_STEP_*`.
+
+- POSIX (RunPipeline.sh):
+
+```bash
+# Export the env var for a one-off run and invoke the launcher.
+LIST_MODELS=1 ./RunPipeline.sh
+
+# Or in the same shell session:
+export LIST_MODELS=1
+./RunPipeline.sh
+```
+
+- Windows (RunPipeline.bat):
+
+```cmd
+:: Set for the current cmd.exe session and run the launcher.
+set LIST_MODELS=1
+RunPipeline.bat
+
+:: One-liner:
+set LIST_MODELS=1 && RunPipeline.bat
+```
+
+Notes:
+
+- Using `LIST_MODELS=1` on the launcher is equivalent to invoking the launcher with the `--listModels` argument.
+- The launcher will call `Step_1_Train.py --modelsFile ModelsToTest.json --listModels` and then exit with the same
+  status code returned by the training script. This is convenient for CI checks and preflight validation.
 
 ### Flags
 
@@ -766,17 +799,18 @@ The following is the recommended project structure for using the pipeline. Adjus
 
 ## 📝 License
 
-This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See
+the [LICENSE](LICENSE) file for details.
 
 ---
 
 ## 🤝 Contributing
 
 Contributions are welcome! To contribute:
+
 1. Fork the repository and create your branch.
 2. Submit a pull request with a clear description of your changes.
 3. For bug reports or feature requests, open an issue.
-
 
 ---
 
@@ -799,4 +833,5 @@ A: Open an issue on GitHub or contact the author via the links above.
 
 ---
 
-Thank you for using the YOLO11 Universal Image Classification Pipeline! If you have questions or feedback, please reach out or open an issue on GitHub.
+Thank you for using the YOLO11 Universal Image Classification Pipeline! If you have questions or feedback, please reach
+out or open an issue on GitHub.
