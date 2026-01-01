@@ -407,8 +407,8 @@ if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
     if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
     if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1 (list models): $PYTHON_CMD Step_1_Train.py --modelsFile \"$REPO_ROOT/ModelsToTest.json\" --listModels"; fi
     if [[ "$RUN_STEP_2" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"$PROJECT_DIR\" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output \"$EVAL_OUTPUT\" --figuresDir \"$EVAL_FIGURES_DIR\" $maybeHeavy."; fi
-    if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast."; fi
-    if [[ "$RUN_STEP_4" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"$PROJECT_DIR/EvaluationResults.csv\" --dataset \"$MULTITRIAL_DATASET\" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output \"$PROJECT_DIR/MultiTrialResults_WithTraining\" $maybeReevalOnly."; fi
+    if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/Step2/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast."; fi
+    if [[ "$RUN_STEP_4" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"$PROJECT_DIR/Step2/EvaluationResults.csv\" --dataset \"$MULTITRIAL_DATASET\" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output \"$PROJECT_DIR\" $maybeReevalOnly."; fi
     if [[ "$RUN_STEP_5" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 5: $PYTHON_CMD Step_5_Explainability.py --project \"$PROJECT_DIR\" --run $EXPL_RUN --device $EXPL_DEVICE --maxImages $EXPL_MAX_IMAGES --camType $EXPL_CAM_TYPE."; fi
 fi
 
@@ -500,13 +500,13 @@ fi
 if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
-    $PYTHON_CMD Step_3_Visualize.py --csv "$PROJECT_DIR/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
+    $PYTHON_CMD Step_3_Visualize.py --csv "$PROJECT_DIR/Step2/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
 fi
 
 if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo
     echo "[STEP 4] Multi-trial validation..."
-    $PYTHON_CMD Step_4_MultiTrial.py --evalCsv "$PROJECT_DIR/EvaluationResults.csv" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "$PROJECT_DIR/MultiTrialResults_WithTraining" $maybeReevalOnly
+    $PYTHON_CMD Step_4_MultiTrial.py --evalCsv "$PROJECT_DIR/Step2/EvaluationResults.csv" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "$PROJECT_DIR" $maybeReevalOnly
 fi
 
 # ========================================================================
@@ -593,13 +593,13 @@ echo
 echo "Generated files:"
 echo "  - EvaluationResults.csv - Metrics for all experiments."
 echo "  - BubblePlot.png - Visualization of model vs config performance."
-echo "  - MultiTrialResults_WithTraining/ - Robust validation results."
+echo "  - Step4/ - Robust validation results."
 echo "  - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
 echo
 echo "Next steps:"
 echo "  1. Review EvaluationResults.csv for best model."
 echo "  2. View BubblePlot.png for visual performance comparison."
-echo "  3. Analyze MultiTrialResults_WithTraining for robustness."
+echo "  3. Analyze Step4 for robustness."
 echo "  4. Inspect Experiments/Explainability/ for interpretation overlays and CSVs."
 echo
 

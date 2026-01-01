@@ -97,7 +97,8 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   axis.set_ylabel("Model Size", fontsize=14, fontweight="bold")
   axis.set_title(
     "Model Performance Analysis\n(Bubble Size = Top-1 Accuracy | Color = Config | Zones = Performance Tiers)",
-    fontsize=16, fontweight="bold")
+    fontsize=16, fontweight="bold"
+  )
   axis.grid(True, alpha=0.3, linestyle="--", axis="x")
   legendElements = [Patch(facecolor=colorMap[config], edgecolor="black", label=config) for config in uniqueConfigs]
   legendElements.append(Patch(facecolor="red", alpha=0.2, edgecolor="none", label="Low Performance Zone"))

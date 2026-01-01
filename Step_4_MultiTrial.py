@@ -204,8 +204,10 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     print(f"Dataset YAML created: {trialYamlPath}", flush=True)
     print(f"\nTraining model for trial {trialIdx + 1}...", flush=True)
     trialModel = YOLO(modelArch, task="classify", verbose=False)
-    trialModelDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "weights"
-    trialModelDir.mkdir(parents=True, exist_ok=True)
+    # Ensure the weights output folder exists where Ultralytics will save training weights.
+    # Ultralytics saves to: <project>/<name>/weights, and we call training with project=outputDir/Trial_XXX and name="training".
+    trialModelWeightsDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "training" / "weights"
+    trialModelWeightsDir.mkdir(parents=True, exist_ok=True)
     hparams = {}
     if (configName and hparamsJsonPath):
       try:
@@ -266,7 +268,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
       }
     results = trialModel.train(**trainKwargs)
     print(f"Training completed for trial {trialIdx + 1}", flush=True)
-    trialBestModelPath = outputDir / f"Trial_{trialIdx + 1:03d}" / "training" / "weights" / "best.pt"
+    trialBestModelPath = trialModelWeightsDir / "best.pt"
     if (not trialBestModelPath.exists()):
       raise FileNotFoundError(f"Best model not found for trial {trialIdx + 1}: {trialBestModelPath}")
     trialModelPaths.append(str(trialBestModelPath))
