@@ -93,7 +93,13 @@ def PerformComprehensiveTuning(datasetDir: Path, datasetYaml: Path, args, extern
   print("COMPREHENSIVE MODEL AND HYPERPARAMETER TUNING", flush=True)
   print("=" * 80 + "\n", flush=True)
   # Default model list kept for backward compatibility.
-  defaultModels = ["yolo11n-cls.pt", "yolo11s-cls.pt", "yolo11m-cls.pt", "yolo11l-cls.pt", "yolo11x-cls.pt"]
+  defaultModels = [
+    "yolo11n-cls.pt",
+    "yolo11s-cls.pt",
+    "yolo11m-cls.pt",
+    "yolo11l-cls.pt",
+    "yolo11x-cls.pt",
+  ]
   modelsToTest = defaultModels
 
   # Attempt to load models list from file specified by CLI (--modelsFile).
@@ -223,7 +229,7 @@ def PerformComprehensiveTuning(datasetDir: Path, datasetYaml: Path, args, extern
     try:
       model = YOLO(modelName, task="classify", verbose=False)
       experimentName = f"{modelName.replace('.pt', '')}_{hparams['name']}"
-      # IMPORTANT: for classification Ultralytics expects the dataset directory (containing train/val/test), not the YAML file
+      # IMPORTANT: for classification Ultralytics expects the dataset directory (containing train/val/test), not the YAML file.
       model.train(
         data=str(datasetDir),
         epochs=args.tuneEpochs,
@@ -269,8 +275,14 @@ def PerformComprehensiveTuning(datasetDir: Path, datasetYaml: Path, args, extern
         allGts: List[int] = []
         classDirs = sorted([directory for directory in testSplitDir.iterdir() if directory.is_dir()])
         for classIndex, classDir in enumerate(classDirs):
-          imageFiles = list(classDir.glob("*.jpg")) + list(classDir.glob("*.jpeg")) + list(classDir.glob("*.png")) + \
-                       list(classDir.glob("*.JPG")) + list(classDir.glob("*.JPEG")) + list(classDir.glob("*.PNG"))
+          imageFiles = (
+            list(classDir.glob("*.jpg")) +
+            list(classDir.glob("*.jpeg")) +
+            list(classDir.glob("*.png")) +
+            list(classDir.glob("*.JPG")) +
+            list(classDir.glob("*.JPEG")) +
+            list(classDir.glob("*.PNG"))
+          )
           for imagePath in imageFiles:
             predictionResults = model.predict(str(imagePath), verbose=False)
             if ((len(predictionResults) > 0) and hasattr(predictionResults[0], "probs")):

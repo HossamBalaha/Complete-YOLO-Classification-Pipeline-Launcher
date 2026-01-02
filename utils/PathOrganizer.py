@@ -1,4 +1,4 @@
-import os, shutil
+import shutil
 from pathlib import Path
 
 
@@ -17,7 +17,7 @@ def EnsureStepOutput(baseDir, stepNumber: int, runName: str = None):
       ValueError: if stepNumber is not positive.
   """
   basePath = Path(baseDir)
-  if (not isinstance(stepNumber, int)) or (stepNumber <= 0):
+  if ((not isinstance(stepNumber, int)) or (stepNumber <= 0)):
     raise ValueError("`stepNumber` must be a positive integer.")
   stepFolderName = f"Step{stepNumber}"
   if (runName):
@@ -42,7 +42,10 @@ def PromoteBestCheckpoint(runDir: Path, destName: str = "best.pt"):
   weightsDir = runPath / "weights"
   if (not weightsDir.exists()):
     return None
-  candidates = [weightsDir / "best.pt", weightsDir / "last.pt"]
+  candidates = [
+    weightsDir / "best.pt",
+    weightsDir / "last.pt",
+  ]
   for c in candidates:
     if (c.exists()):
       dest = runPath / destName

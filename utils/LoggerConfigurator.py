@@ -3,7 +3,6 @@
 Provides configure_logger(level) which sets sensible defaults for third-party noisy libraries
 (ultralytics, matplotlib, PIL, tqdm, etc.) and returns the root logger.
 """
-from pathlib import Path
 import logging
 import os
 
@@ -31,6 +30,7 @@ def ConfigureLogger(level: str = "ERROR"):
     try:
       logging.getLogger(noisy).setLevel(logging.ERROR)
     except Exception:
+      # Suppress any errors while adjusting third-party loggers.
       pass
 
   # Ensure simple console handler is present.

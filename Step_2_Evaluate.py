@@ -246,8 +246,14 @@ def EvaluateRun(
       failureCases: List[Tuple[Path, int, int]] = []
       classDirs = sorted([directory for directory in splitDir.iterdir() if directory.is_dir()])
       for classIndex, classDir in enumerate(classDirs):
-        imageFiles = list(classDir.glob("*.jpg")) + list(classDir.glob("*.jpeg")) + list(classDir.glob("*.png")) + \
-                     list(classDir.glob("*.JPG")) + list(classDir.glob("*.JPEG")) + list(classDir.glob("*.PNG"))
+        imageFiles = (
+          list(classDir.glob("*.jpg")) +
+          list(classDir.glob("*.jpeg")) +
+          list(classDir.glob("*.png")) +
+          list(classDir.glob("*.JPG")) +
+          list(classDir.glob("*.JPEG")) +
+          list(classDir.glob("*.PNG"))
+        )
         for imagePath in imageFiles:
           results = model.predict(str(imagePath), verbose=False)
           if (len(results) > 0 and hasattr(results[0], "probs")):

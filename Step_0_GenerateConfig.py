@@ -5,7 +5,7 @@ from HMB.DatasetsHelper import GenericImagesDatasetHandler
 
 
 def ParseSplits(s: str):
-  """Parse split string like 'train=0.8,val=0.1,test=0.1' into a dict."""
+  """Parse split string like "train=0.8,val=0.1,test=0.1" into a dict."""
   if (not s):
     return None
   result = {}
@@ -25,11 +25,11 @@ def main():
   parser.add_argument("--dataset", required=True, help="Path to the raw dataset root.")
   parser.add_argument(
     "--output", required=False,
-    help="Output config file path. Defaults to <dataset>/DatasetConfig.json."
+    help="Output config file path. Defaults to <dataset>/DatasetConfig.json.",
   )
   parser.add_argument(
     "--splits", required=False,
-    help="Comma-separated splits, e.g. train=0.8,val=0.1,test=0.1."
+    help="Comma-separated splits, e.g. train=0.8,val=0.1,test=0.1.",
   )
   parser.add_argument("--minSamples", type=int, required=False, help="Minimum samples per class override.")
   parser.add_argument("--description", required=False, help="Optional description/name for the dataset.")
@@ -52,8 +52,10 @@ def main():
     outPath = datasetPath / "DatasetConfig.json"
 
   configPath = handler.CreateConfigFile(
-    outputPath=outPath, splits=splits,
-    minSamplesPerClass=args.minSamples, description=args.description
+    outputPath=outPath,
+    splits=splits,
+    minSamplesPerClass=args.minSamples,
+    description=args.description,
   )
 
   print(f"Generated dataset config: {configPath}")
