@@ -1,6 +1,7 @@
 [
   {
     "name": "Default",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -21,6 +22,7 @@
   },
   {
     "name": "HighLR",
+    "active": false,
     "lr0": 0.02,
     "lrf": 0.1,
     "momentum": 0.95,
@@ -41,6 +43,7 @@
   },
   {
     "name": "LowLR",
+    "active": false,
     "lr0": 0.005,
     "lrf": 0.3,
     "momentum": 0.9,
@@ -61,6 +64,7 @@
   },
   {
     "name": "HighMomentum",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.98,
@@ -81,6 +85,7 @@
   },
   {
     "name": "LowWeightDecay",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -101,6 +106,7 @@
   },
   {
     "name": "LargeBatch",
+    "active": false,
     "lr0": 0.015,
     "lrf": 0.15,
     "momentum": 0.937,
@@ -121,6 +127,7 @@
   },
   {
     "name": "SmallBatch",
+    "active": false,
     "lr0": 0.008,
     "lrf": 0.25,
     "momentum": 0.937,
@@ -141,6 +148,7 @@
   },
   {
     "name": "ExtendedWarmup",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -161,6 +169,7 @@
   },
   {
     "name": "AggressiveAug",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.18,
     "momentum": 0.94,
@@ -181,6 +190,7 @@
   },
   {
     "name": "LightAug",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -201,6 +211,7 @@
   },
   {
     "name": "RegStrong",
+    "active": false,
     "lr0": 0.009,
     "lrf": 0.25,
     "momentum": 0.95,
@@ -221,6 +232,7 @@
   },
   {
     "name": "RegLight",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.935,
@@ -241,6 +253,7 @@
   },
   {
     "name": "ColorHeavy",
+    "active": false,
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -261,6 +274,7 @@
   },
   {
     "name": "GeometryHeavy",
+    "active": false,
     "lr0": 0.013,
     "lrf": 0.18,
     "momentum": 0.945,
@@ -281,6 +295,7 @@
   },
   {
     "name": "CosineSlow",
+    "active": false,
     "lr0": 0.008,
     "lrf": 0.05,
     "momentum": 0.937,
@@ -301,6 +316,7 @@
   },
   {
     "name": "Batch24",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -321,6 +337,7 @@
   },
   {
     "name": "NoMixup",
+    "active": false,
     "lr0": 0.011,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -341,6 +358,7 @@
   },
   {
     "name": "FlipLess",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.938,
@@ -361,6 +379,7 @@
   },
   {
     "name": "WarmupZero",
+    "active": false,
     "lr0": 0.013,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -381,6 +400,7 @@
   },
   {
     "name": "VeryLowLR",
+    "active": false,
     "lr0": 0.002,
     "lrf": 0.4,
     "momentum": 0.93,
@@ -401,6 +421,7 @@
   },
   {
     "name": "VeryHighLR",
+    "active": false,
     "lr0": 0.03,
     "lrf": 0.08,
     "momentum": 0.96,
@@ -421,6 +442,7 @@
   },
   {
     "name": "HeavyRegAdamW",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.18,
     "momentum": 0.95,
@@ -441,6 +463,7 @@
   },
   {
     "name": "AugColorOnly",
+    "active": false,
     "lr0": 0.011,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -461,6 +484,7 @@
   },
   {
     "name": "AugGeometryOnly",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -481,6 +505,7 @@
   },
   {
     "name": "NoAugBaseline",
+    "active": false,
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -501,6 +526,7 @@
   },
   {
     "name": "FlipStrong",
+    "active": false,
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -521,6 +547,7 @@
   },
   {
     "name": "Batch20",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -541,6 +568,7 @@
   },
   {
     "name": "Batch12",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -561,6 +589,7 @@
   },
   {
     "name": "WarmupLong",
+    "active": false,
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -581,6 +610,7 @@
   },
   {
     "name": "MixupHeavy",
+    "active": false,
     "lr0": 0.012,
     "lrf": 0.18,
     "momentum": 0.94,

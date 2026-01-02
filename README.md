@@ -77,6 +77,24 @@ pip install ultralytics scikit-learn numpy torch torchvision pandas matplotlib p
 RunPipeline.bat           # Windows
 ```
 
+Quick preflight helpers available in the launchers:
+
+- LIST_MODELS / --listModels: list parsed model names from `ModelsToTest.json` and exit.
+- LIST_HPARAMS / --listHparams: list hyperparameter set names and their `active` flag from `hyperparameters.json` and
+  exit.
+- INCLUDE_INACTIVE / --includeInactive: when set, include hyperparameter sets marked as `active: false` during tuning (
+  useful for CI or debug runs).
+
+Examples:
+
+```bash
+# List hyperparameter sets and their active flag (no training).
+./RunPipeline.sh --listHparams
+
+# Run tuning but include inactive hyperparameter sets (force-run all sets in the file).
+INCLUDE_INACTIVE=1 ./RunPipeline.sh
+```
+
 Important notes about hardware:
 
 - Step 0: Generate Config can run on CPU and will create a `DatasetConfig.json` file for your dataset automatically.
@@ -317,7 +335,7 @@ PreparedDataset-YOLO/
 
 ---
 
-## 🛠 Step 0: Generate Config
+## Step 0: Generate Config
 
 Step 0 prepares a small JSON dataset mapping file when your dataset uses non-standard folder names or you want
 explicit control over train/val/test splits and other small dataset options. This step is fast and can run on CPU —
@@ -398,60 +416,23 @@ python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --outpu
 
 # Enable hyperparameter tuning (5 random samples of the search space):
 python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --tune --maxExperiments 5
-
-# List parsed models from repository ModelsToTest.json and exit.
-python Step_1_Train.py --modelsFile "ModelsToTest.json" --listModels
 ```
 
-### Launcher usage: LIST_MODELS env-var (new)
-
-You can also list models directly from the pipeline launchers using a launcher-style option that matches
-other flags like `VERBOSE` and `RUN_STEP_*`.
-
-- POSIX (RunPipeline.sh):
+New useful flags for tuning and inspection:
 
 ```bash
-# Export the env var for a one-off run and invoke the launcher.
-LIST_MODELS=1 ./RunPipeline.sh
+# List hyperparameter sets and their active flag (reads hyperparameters.json).
+python Step_1_Train.py --listHparams --hparamsFile hyperparameters.json
 
-# Or in the same shell session:
-export LIST_MODELS=1
-./RunPipeline.sh
-```
-
-- Windows (RunPipeline.bat):
-
-```cmd
-:: Set for the current cmd.exe session and run the launcher.
-set LIST_MODELS=1
-RunPipeline.bat
-
-:: One-liner:
-set LIST_MODELS=1 && RunPipeline.bat
+# Include inactive hyperparameter sets during tuning (overrides 'active' flags in the JSON).
+python Step_1_Train.py --datasetConfig "..." --tune --includeInactive
 ```
 
 Notes:
 
-- Using `LIST_MODELS=1` on the launcher is equivalent to invoking the launcher with the `--listModels` argument.
-- The launcher will call `Step_1_Train.py --modelsFile ModelsToTest.json --listModels` and then exit with the same
-  status code returned by the training script. This is convenient for CI checks and preflight validation.
-
-### Flags
-
-- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
-- `--output` (optional): Output folder for model and logs.
-- `--modelSize` (optional): YOLO model size (Nano, Small, Medium, Large, XLarge).
-- `--tune` (optional): Enable hyperparameter tuning.
-- `--maxExperiments` (optional): Maximum number of experiments for tuning.
-- `--multiTrial` (optional): Enable multi-trial validation.
-- `--trials` (optional): Number of trials for multi-trial validation.
-
-Notes about behavior
-
-- The script automatically detects and uses available GPUs for training.
-- Hyperparameter tuning and multi-trial validation significantly increase training time.
-- Intermediate results and models are saved periodically; see `Step1/Tuning_Progress.json` and `Step1/Weights` folder.
-- To resume an interrupted tuning session, use the `--resume` flag (progress is saved automatically).
+- Hyperparameter sets in `hyperparameters.json` now include an "active" boolean (default: false). Only sets with
+  `"active": true` are used in tuning unless `--includeInactive` is provided.
+- Use `--listHparams` to inspect which sets are enabled before launching a long tuning job.
 
 ---
 
@@ -641,14 +622,17 @@ This section describes the configuration files used by the pipeline and their ke
     - `classMappings`: Mapping of folder names to class names (for custom structures).
     - `splits`: Train/val/test split ratios.
 
-### 2. **Hyperparameters Config (`hparams.yaml`)**
+### 2. **Hyperparameters Config (`hyperparameters.json`)**
 
-- **Purpose:** Defines the hyperparameters for training, including learning rate, batch size, and model size.
-- **Location:** Project root (where the pipeline scripts are located).
+- **Purpose:** Defines the named hyperparameter sets used for tuning (learning rates, augmentation, batch sizes, etc.).
+  Each entry supports an `"active"` boolean to control inclusion in tuning runs.
+- **Location:** Project root (the default file shipped is `hyperparameters.json`).
 - **Key Parameters:**
-    - `model`: Model architecture and size (e.g., YOLOv11-Nano).
-    - `train`: Training parameters (batch size, learning rate, etc.).
-    - `data`: Data parameters (input size, augmentations, etc.).
+    - `name`: Friendly name for the hyperparameter set.
+    - `batch`, `lr0`, `lrf`, `momentum`, `weight_decay`, `warmup_epochs`: Core training hyperparameters.
+    - Augmentation controls: `degrees`, `translate`, `scale`, `shear`, `hsv_h`, `hsv_s`, `hsv_v`, `flipud`, `fliplr`,
+      `mosaic`, `mixup`.
+    - `active`: Boolean. When true the set is included in tuning (unless `--includeInactive` is provided).
 
 ### 3. **Pipeline Config (`pipeline_config.yaml`)**
 
@@ -737,7 +721,8 @@ This section provides solutions to common issues and errors encountered while us
 ### 2. **CUDA Issues**
 
 - **Problem:** `RuntimeError: CUDA error: out of memory`.
-- **Solution:** Reduce the batch size in the hyperparameters config (`hparams.yaml`). Ensure no other processes are
+- **Solution:** Reduce the batch size in the hyperparameters config (`hyperparameters.json`). Ensure no other processes
+  are
   using the GPU.
 
 ### 3. **Data Issues**
@@ -749,7 +734,8 @@ This section provides solutions to common issues and errors encountered while us
 ### 4. **Training Issues**
 
 - **Problem:** Training stops with an error related to model architecture.
-- **Solution:** Ensure the correct model size is specified in the hyperparameters config (`hparams.yaml`). Check for
+- **Solution:** Ensure the correct model size is specified in the hyperparameters config (`hyperparameters.json`). Check
+  for
   compatibility with your dataset.
 
 ### 5. **Evaluation Issues**
@@ -782,7 +768,7 @@ The following is the recommended project structure for using the pipeline. Adjus
 │   └── Step5/
 ├── scripts/                     # Pipeline scripts (Step_*.py)
 ├── requirements.txt             # Python package requirements
-├── hparams.yaml                 # Hyperparameters config
+├── hyperparameters.json         # Hyperparameters config
 └── pipeline_config.yaml         # Pipeline config
 ```
 
@@ -800,7 +786,7 @@ The following is the recommended project structure for using the pipeline. Adjus
 ## 📝 License
 
 This project is licensed under the Creative Commons Attribution-NonCommercial 4.0 International License. See
-the [LICENSE](LICENSE) file for details.
+the [LICENCE](LICENCE) file for details.
 
 ---
 

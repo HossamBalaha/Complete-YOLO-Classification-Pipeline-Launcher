@@ -51,6 +51,8 @@ if "%~1"=="--help" (
     echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
     echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
@@ -70,6 +72,8 @@ if "%~1"=="-h" (
     echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
     echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
@@ -83,11 +87,25 @@ if "%~1"=="--listModels" (
     exit /b %errorlevel%
 )
 
+if "%~1"=="--listHparams" (
+    echo.
+    echo "Listing hyperparameter sets from hyperparameters.json (via Step_1_Train.py)."
+    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters.json" --listHparams
+    exit /b %errorlevel%
+)
 REM If environment variable LIST_MODELS=1 was set, run the listing action and exit early.
 if "%LIST_MODELS%"=="1" (
     echo.
     echo "LIST_MODELS=1 detected - listing models from ModelsToTest.json (via Step_1_Train.py)."
     "%PYTHON_CMD%" Step_1_Train.py --modelsFile "%~dp0ModelsToTest.json" --listModels
+    exit /b %errorlevel%
+)
+
+REM If environment variable LIST_HPARAMS=1 was set, run listing action and exit early.
+if "%LIST_HPARAMS%"=="1" (
+    echo.
+    echo "LIST_HPARAMS=1 detected - listing hyperparameter sets (via Step_1_Train.py)."
+    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters.json" --listHparams
     exit /b %errorlevel%
 )
 
@@ -151,6 +169,15 @@ set "PROJECT_DIR=Experiments"
 REM Random seed for reproducibility.
 set "RANDOM_SEED=42"
 
+REM Determine ACTUAL_PROJECT_DIR: append timestamp when TIMESTAMP_POSTFIX=1 so downstream steps reference the real folder
+if "%TIMESTAMP_POSTFIX%"=="1" (
+    for /f %%t in ('powershell -NoProfile -Command "(Get-Date).ToString('yyyyMMdd_HHmmss')"') do set "timestamp=%%t"
+    REM Use delayed expansion for timestamp since setlocal enabledelayedexpansion is active
+    set "ACTUAL_PROJECT_DIR=%PROJECT_DIR%_!timestamp!"
+) else (
+    set "ACTUAL_PROJECT_DIR=%PROJECT_DIR%"
+)
+
 REM ========================================================================
 REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
 REM ========================================================================
@@ -184,6 +211,8 @@ set "TUNE_EPOCHS=5"
 
 REM Hyperparameters file path (used for tuning).
 set "HYPERPARAMS_FILE=hyperparameters.json"
+REM Include inactive hyperparameter sets during tuning? 1 = yes (adds --includeInactive), 0 = no.
+set "INCLUDE_INACTIVE=0"
 
 REM Maximum number of experiments to run during tuning.
 REM If less than total possible, random subset will be selected.
@@ -388,12 +417,13 @@ if "%VERBOSE%"=="1" (
     echo.
     echo "[VERBOSE] Commands summary (short):"
     if "%LIST_MODELS%"=="1" echo "[VERBOSE] Preflight (list models): python Step_1_Train.py --modelsFile \"%~dp0ModelsToTest.json\" --listModels."
-    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1: python Step_1_Train.py --dataset ^"%DATASET_PATH%^" --model %MODEL% --epochs %EPOCHS% --project ^"%PROJECT_DIR%^" --outputDir ^"%OUTPUT_DIR%^" [plus tuning flags if enabled]."
-    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1 (list models): python Step_1_Train.py --modelsFile ^"%~dp0ModelsToTest.json^" --listModels."
-    if "%RUN_STEP_2%"=="1" echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project ^"%PROJECT_DIR%^" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output ^"%EVAL_OUTPUT%^" --figuresDir ^"%EVAL_FIGURES_DIR%^" %maybeHeavy%."
-    if "%RUN_STEP_3%"=="1" echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv ^"%PROJECT_DIR%/Step2/EvaluationResults.csv^" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI% %maybeVizCalib% %maybeVizFast%."
-    if "%RUN_STEP_4%"=="1" echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv ^"%PROJECT_DIR%/Step2/EvaluationResults.csv^" --dataset ^"%MULTITRIAL_DATASET%^" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output ^"%PROJECT_DIR%^" %maybeReevalOnly%."
-    if "%RUN_STEP_5%"=="1" echo "[VERBOSE] Step 5: python Step_5_Explainability.py --project ^"%PROJECT_DIR%^" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%."
+    if "%LIST_HPARAMS%"=="1" echo "[VERBOSE] Preflight (list hparams): python Step_1_Train.py --hparamsFile \"%~dp0hyperparameters.json\" --listHparams."
+    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1: python Step_1_Train.py --dataset \"%DATASET_PATH%\" --model %MODEL% --epochs %EPOCHS% --project \"%ACTUAL_PROJECT_DIR%\" --outputDir \"%OUTPUT_DIR%\" [plus tuning flags if enabled]."
+    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1 (list models): python Step_1_Train.py --modelsFile \"%~dp0ModelsToTest.json\" --listModels."
+    if "%RUN_STEP_2%"=="1" echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"%ACTUAL_PROJECT_DIR%\" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output \"%EVAL_OUTPUT%\" --figuresDir \"%EVAL_FIGURES_DIR%\" %maybeHeavy%."
+    if "%RUN_STEP_3%"=="1" echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"%ACTUAL_PROJECT_DIR%/Step2/EvaluationResults.csv\" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI% %maybeVizCalib% %maybeVizFast%."
+    if "%RUN_STEP_4%"=="1" echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"%ACTUAL_PROJECT_DIR%/Step2/EvaluationResults.csv\" --dataset \"%MULTITRIAL_DATASET%\" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output \"%ACTUAL_PROJECT_DIR%\" %maybeReevalOnly%."
+    if "%RUN_STEP_5%"=="1" echo "[VERBOSE] Step 5: python Step_5_Explainability.py --project \"%ACTUAL_PROJECT_DIR%\" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%."
     )
 
 REM If DRY_RUN set, do not execute the following commands; exit after printing summaries.
@@ -432,14 +462,18 @@ if !RUN_STEP_1! equ 1 (
 
     REM Build the python command in a variable to avoid complex inline conditionals.
     if "!DATASET_CONFIG!" neq "" (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --datasetConfig \"!DATASET_CONFIG!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
+        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --datasetConfig \"!DATASET_CONFIG!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
     ) else (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
+        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
     )
 
     REM Append optional flags based on configuration.
     if "!ENABLE_TUNING!"=="1" (
         set "CMD=!CMD! --tune --tuneEpochs !TUNE_EPOCHS! --hparamsFile \"!HYPERPARAMS_FILE!\""
+        REM If INCLUDE_INACTIVE or env var set, pass the include flag to the training script.
+        if "%INCLUDE_INACTIVE%"=="1" (
+            set "CMD=!CMD! --includeInactive"
+        )
     )
     if not "!MAX_EXPERIMENTS!"=="" (
         set "CMD=!CMD! --maxExperiments !MAX_EXPERIMENTS!"
@@ -467,14 +501,14 @@ if !RUN_STEP_2! equ 1 (
     echo "Step 2: Evaluate All Experiments."
     echo "========================================================================"
     echo "NOTE: Step 2 expects previous training/tuning results to exist under the project directory."
-    echo "Project:  !PROJECT_DIR!"
+    echo "Project:  !ACTUAL_PROJECT_DIR!"
     echo "Subset:   !EVAL_SUBSET!"
     echo "Split:    !EVAL_SPLIT!"
     echo "Output:   !EVAL_OUTPUT!"
     echo.
 
     python Step_2_Evaluate.py ^
-      --project "!PROJECT_DIR!" ^
+      --project "!ACTUAL_PROJECT_DIR!" ^
       --subset !EVAL_SUBSET! ^
       --split !EVAL_SPLIT! ^
       --output "!EVAL_OUTPUT!" --figuresDir "!EVAL_FIGURES_DIR!" %maybeHeavy%
@@ -492,13 +526,13 @@ if !RUN_STEP_3! equ 1 (
     echo "Step 3: Visualize Results."
     echo "========================================================================"
     echo "NOTE: Visualization reads the CSV file generated by Step 2."
-    echo "CSV File:  !PROJECT_DIR!/Step2/EvaluationResults.csv"
+    echo "CSV File:  !ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
     echo "Figure:    !VIZ_FIGSIZE!"
     echo "DPI:       !VIZ_DPI!"
     echo.
 
     python Step_3_Visualize.py ^
-      --csv "!PROJECT_DIR!/Step2/EvaluationResults.csv" ^
+      --csv "!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv" ^
       --figsize !VIZ_FIGSIZE! ^
       --dpi !VIZ_DPI! %maybeVizCalib% %maybeVizFast%
 
@@ -515,7 +549,7 @@ if !RUN_STEP_4! equ 1 (
     echo "Step 4: Multi-Trial Robust Validation."
     echo "========================================================================"
     echo "NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests."
-    echo "Eval CSV:     !PROJECT_DIR!/Step2/EvaluationResults.csv"
+    echo "Eval CSV:     !ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
     echo "Dataset:      !MULTITRIAL_DATASET!"
     echo "Trials:       !NUM_TRIALS!"
     echo "Train Split:  !TRIAL_TRAIN_SPLIT!"
@@ -524,14 +558,14 @@ if !RUN_STEP_4! equ 1 (
     echo.
 
     python Step_4_MultiTrial.py ^
-      --evalCsv "!PROJECT_DIR!/Step2/EvaluationResults.csv" ^
+      --evalCsv "!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv" ^
       --dataset "!MULTITRIAL_DATASET!" ^
       --numTrials !NUM_TRIALS! ^
       --trainSplit !TRIAL_TRAIN_SPLIT! ^
       --epochs !TRIAL_EPOCHS! ^
       --batchSize !TRIAL_BATCH_SIZE! ^
       --seed !RANDOM_SEED! ^
-      --output "!PROJECT_DIR!" %maybeReevalOnly%
+      --output "!ACTUAL_PROJECT_DIR!" %maybeReevalOnly%
 
     if errorlevel 1 (
         echo "ERROR: Step 4 failed!"
@@ -550,7 +584,7 @@ if !RUN_STEP_5! equ 1 (
     echo "Step 5: Explainability (Grad-CAM variants)."
     echo "========================================================================"
     echo "NOTE: Explainability reads a run or weights file and generates overlays in the Experiments folder."
-    echo "Project:     !PROJECT_DIR!"
+    echo "Project:     !ACTUAL_PROJECT_DIR!"
     echo "Device:      !EXPL_DEVICE!"
     echo "Max Images:  !EXPL_MAX_IMAGES!"
     echo "Debug:       !EXPL_DEBUG!"
@@ -570,7 +604,7 @@ if !RUN_STEP_5! equ 1 (
                 set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else if not "!EXPL_RUN!"=="" (
-                set "CMD=python Step_5_Explainability.py --project "!PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+                set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" (
                     set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
                 ) else (
@@ -598,7 +632,7 @@ if !RUN_STEP_5! equ 1 (
             set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
         ) else if not "!EXPL_RUN!"=="" (
-            set "CMD=python Step_5_Explainability.py --project "!PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+            set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" (
                 set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else (
@@ -628,7 +662,7 @@ echo "========================================================================"
 echo "All steps completed successfully!"
 echo "========================================================================"
 echo.
-echo "Results saved to: !PROJECT_DIR!"
+echo "Results saved to: !ACTUAL_PROJECT_DIR!"
 echo.
 echo "Generated files:"
 echo "  - EvaluationResults.csv - Metrics for all experiments."

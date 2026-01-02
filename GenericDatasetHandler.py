@@ -311,7 +311,10 @@
 #     classNames = sorted(set(self.classMapping.values()))
 #     classNameDict = {index: name for index, name in enumerate(classNames)}
 #
-#     yamlContent = f"""path: {outputDir}
+#     # Ensure the path is absolute and uses POSIX separators; wrap in quotes so YAML treats it as a single string
+#     resolved_path = Path(outputDir).resolve()
+#     path_str = resolved_path.as_posix()
+#     yamlContent = f"""path: '{path_str}'
 # train: train
 # val: val
 # test: test

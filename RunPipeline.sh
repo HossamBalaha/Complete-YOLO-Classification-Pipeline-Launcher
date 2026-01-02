@@ -57,6 +57,8 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo
     echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     exit 0
@@ -70,11 +72,27 @@ if [[ "$1" = "--listModels" ]]; then
     exit $?
 fi
 
+# If user requested to only list hyperparameters, run the training script in list mode and exit.
+if [[ "$1" = "--listHparams" ]]; then
+    echo
+    echo "Listing hyperparameter sets from hyperparameters.json (via Step_1_Train.py)."
+    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters.json" --listHparams
+    exit $?
+fi
+
 # Support LIST_MODELS env var as an alternative to passing --listModels explicitly.
 if [[ "${LIST_MODELS:-0}" = "1" ]]; then
     echo
     echo "LIST_MODELS=1 detected - listing models from ModelsToTest.json (via Step_1_Train.py)."
     "$PYTHON_CMD" Step_1_Train.py --modelsFile "$REPO_ROOT/ModelsToTest.json" --listModels
+    exit $?
+fi
+
+# Support LIST_HPARAMS env var as an alternative to passing --listHparams explicitly.
+if [[ "${LIST_HPARAMS:-0}" = "1" ]]; then
+    echo
+    echo "LIST_HPARAMS=1 detected - listing hyperparameter sets (via Step_1_Train.py)."
+    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters.json" --listHparams
     exit $?
 fi
 
@@ -190,6 +208,9 @@ TUNE_EPOCHS=5
 
 # Hyperparameters file path (used for tuning).
 HYPERPARAMS_FILE="hyperparameters.json"
+
+# Include inactive hyperparameter sets during tuning? 1 = yes (adds --includeInactive), 0 = no.
+INCLUDE_INACTIVE=0
 
 # Maximum number of experiments to run during tuning.
 # If less than total possible, random subset will be selected.
@@ -399,17 +420,12 @@ maybeReevalOnly=""
 [[ $MULTITRIAL_REEVAL_ONLY -eq 1 ]] && maybeReevalOnly="--reevalOnly"
 
 # If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step.
-if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
+if [[ "$VERBOSE" -eq 1 ]]; then
     echo
     echo "[VERBOSE] Commands summary (short):"
-    if [[ "$LIST_MODELS" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Preflight (list models): $PYTHON_CMD Step_1_Train.py --modelsFile \"$REPO_ROOT/ModelsToTest.json\" --listModels"; fi
-    if [[ "$RUN_STEP_0" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 0: $PYTHON_CMD Step0_GenerateConfig.py --dataset \"$DATASET_PATH\" --output \"$DATASET_PATH/DatasetConfig.json\""; fi
-    if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
-    if [[ "$RUN_STEP_1" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 1 (list models): $PYTHON_CMD Step_1_Train.py --modelsFile \"$REPO_ROOT/ModelsToTest.json\" --listModels"; fi
-    if [[ "$RUN_STEP_2" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"$PROJECT_DIR\" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output \"$EVAL_OUTPUT\" --figuresDir \"$EVAL_FIGURES_DIR\" $maybeHeavy."; fi
-    if [[ "$RUN_STEP_3" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"$PROJECT_DIR/Step2/EvaluationResults.csv\" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast."; fi
-    if [[ "$RUN_STEP_4" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"$PROJECT_DIR/Step2/EvaluationResults.csv\" --dataset \"$MULTITRIAL_DATASET\" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output \"$PROJECT_DIR\" $maybeReevalOnly."; fi
-    if [[ "$RUN_STEP_5" -eq 1 ]] 2>/dev/null; then echo "[VERBOSE] Step 5: $PYTHON_CMD Step_5_Explainability.py --project \"$PROJECT_DIR\" --run $EXPL_RUN --device $EXPL_DEVICE --maxImages $EXPL_MAX_IMAGES --camType $EXPL_CAM_TYPE."; fi
+    if [[ "$LIST_MODELS" -eq 1 ]]; then echo "[VERBOSE] Preflight (list models): $PYTHON_CMD Step_1_Train.py --modelsFile \"$REPO_ROOT/ModelsToTest.json\" --listModels."; fi
+    if [[ "$LIST_HPARAMS" -eq 1 ]]; then echo "[VERBOSE] Preflight (list hparams): $PYTHON_CMD Step_1_Train.py --hparamsFile \"$REPO_ROOT/hyperparameters.json\" --listHparams."; fi
+    if [[ "$RUN_STEP_1" -eq 1 ]]; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
 fi
 
 # If DRY_RUN set, do not execute the following commands; exit after printing summaries.
@@ -468,6 +484,10 @@ if [[ $RUN_STEP_1 -eq 1 ]]; then
         STEP1_ARGS+=("--tune")
         STEP1_ARGS+=("--tuneEpochs" "$TUNE_EPOCHS")
         STEP1_ARGS+=("--hparamsFile" "$HYPERPARAMS_FILE")
+        # If INCLUDE_INACTIVE or env var set, pass the include flag to the training script.
+        if [[ "${INCLUDE_INACTIVE:-0}" = "1" ]] || [[ "${INCLUDE_INACTIVE}" = "1" ]]; then
+            STEP1_ARGS+=("--includeInactive")
+        fi
     fi
 
     if [[ "$MAX_EXPERIMENTS" != "" ]]; then
@@ -494,19 +514,20 @@ fi
 if [[ $RUN_STEP_2 -eq 1 ]]; then
     echo
     echo "[STEP 2] Evaluating experiments..."
-    $PYTHON_CMD Step_2_Evaluate.py --project "$PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
+    # Use ACTUAL_PROJECT_DIR (may contain timestamp) to evaluate the actual outputs produced by Step 1
+    $PYTHON_CMD Step_2_Evaluate.py --project "$ACTUAL_PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
 fi
 
 if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
-    $PYTHON_CMD Step_3_Visualize.py --csv "$PROJECT_DIR/Step2/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
+    $PYTHON_CMD Step_3_Visualize.py --csv "$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
 fi
 
 if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo
     echo "[STEP 4] Multi-trial validation..."
-    $PYTHON_CMD Step_4_MultiTrial.py --evalCsv "$PROJECT_DIR/Step2/EvaluationResults.csv" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "$PROJECT_DIR" $maybeReevalOnly
+    $PYTHON_CMD Step_4_MultiTrial.py --evalCsv "$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "$ACTUAL_PROJECT_DIR" $maybeReevalOnly
 fi
 
 # ========================================================================
@@ -588,7 +609,7 @@ echo "======================================================================="
 echo "All steps completed successfully!"
 echo "======================================================================="
 echo
-echo "Results saved to: $PROJECT_DIR"
+echo "Results saved to: $ACTUAL_PROJECT_DIR"
 echo
 echo "Generated files:"
 echo "  - EvaluationResults.csv - Metrics for all experiments."
@@ -597,10 +618,10 @@ echo "  - Step4/ - Robust validation results."
 echo "  - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
 echo
 echo "Next steps:"
-echo "  1. Review EvaluationResults.csv for best model."
-echo "  2. View BubblePlot.png for visual performance comparison."
-echo "  3. Analyze Step4 for robustness."
-echo "  4. Inspect Experiments/Explainability/ for interpretation overlays and CSVs."
+echo "  1. Review $ACTUAL_PROJECT_DIR/Step2/$EVAL_OUTPUT for best model."
+echo "  2. View $ACTUAL_PROJECT_DIR/BubblePlot.png for visual performance comparison (if generated)."
+echo "  3. Analyze $ACTUAL_PROJECT_DIR/Step4/ for robustness (if Step 4 was run)."
+echo "  4. Inspect $ACTUAL_PROJECT_DIR/Explainability/ for interpretation overlays and CSVs (if run)."
 echo
 
 echo "Helpful tips:"
