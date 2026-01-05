@@ -48,13 +48,11 @@ if "%~1"=="--help" (
     echo "  RUN_STEP_0..5    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
-    echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
-    echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
 )
 if "%~1"=="-h" (
@@ -69,13 +67,11 @@ if "%~1"=="-h" (
     echo "  RUN_STEP_0..5   Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
-    echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
-    echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     goto :eof
 )
 
@@ -125,9 +121,6 @@ set "RUN_STEP_2=0"
 set "RUN_STEP_3=0"
 set "RUN_STEP_4=0"
 set "RUN_STEP_5=0"
-
-REM Verbose flag: set to 1 to print summary commands before running each step (useful for debugging).
-set "VERBOSE=0"
 
 REM Dry-run flag: set to 1 to only print commands without executing them.
 set "DRY_RUN=0"
@@ -306,7 +299,10 @@ set "EXPL_DEVICE=cpu"
 REM Maximum images to process.
 set "EXPL_MAX_IMAGES=5"
 
-REM Optional output directory for explainability outputs (defaults under Experiments\Explainability).
+REM Balance classes when selecting images? 1 = yes, 0 = no.
+set "EXPL_BALANCED=1"
+
+REM Optional output directory for explainability outputs (defaults under Experiments\Step5).
 set "EXPL_OUTPUT="
 
 REM Debug mode for explainability. 1 = verbose logging, 0 = normal.
@@ -412,20 +408,6 @@ if %VIZ_FAST%==1 set "maybeVizFast=--fast"
 set "maybeReevalOnly="
 if %MULTITRIAL_REEVAL_ONLY%==1 set "maybeReevalOnly=--reevalOnly"
 
-REM If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step.
-if "%VERBOSE%"=="1" (
-    echo.
-    echo "[VERBOSE] Commands summary (short):"
-    if "%LIST_MODELS%"=="1" echo "[VERBOSE] Preflight (list models): python Step_1_Train.py --modelsFile \"%~dp0ModelsToTest.json\" --listModels."
-    if "%LIST_HPARAMS%"=="1" echo "[VERBOSE] Preflight (list hparams): python Step_1_Train.py --hparamsFile \"%~dp0hyperparameters.json\" --listHparams."
-    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1: python Step_1_Train.py --dataset \"%DATASET_PATH%\" --model %MODEL% --epochs %EPOCHS% --project \"%ACTUAL_PROJECT_DIR%\" --outputDir \"%OUTPUT_DIR%\" [plus tuning flags if enabled]."
-    if "%RUN_STEP_1%"=="1" echo "[VERBOSE] Step 1 (list models): python Step_1_Train.py --modelsFile \"%~dp0ModelsToTest.json\" --listModels."
-    if "%RUN_STEP_2%"=="1" echo "[VERBOSE] Step 2: python Step_2_Evaluate.py --project \"%ACTUAL_PROJECT_DIR%\" --subset %EVAL_SUBSET% --split %EVAL_SPLIT% --output \"%EVAL_OUTPUT%\" --figuresDir \"%EVAL_FIGURES_DIR%\" %maybeHeavy%."
-    if "%RUN_STEP_3%"=="1" echo "[VERBOSE] Step 3: python Step_3_Visualize.py --csv \"%ACTUAL_PROJECT_DIR%/Step2/EvaluationResults.csv\" --figsize %VIZ_FIGSIZE% --dpi %VIZ_DPI% %maybeVizCalib% %maybeVizFast%."
-    if "%RUN_STEP_4%"=="1" echo "[VERBOSE] Step 4: python Step_4_MultiTrial.py --evalCsv \"%ACTUAL_PROJECT_DIR%/Step2/EvaluationResults.csv\" --dataset \"%MULTITRIAL_DATASET%\" --numTrials %NUM_TRIALS% --epochs %TRIAL_EPOCHS% --output \"%ACTUAL_PROJECT_DIR%\" %maybeReevalOnly%."
-    if "%RUN_STEP_5%"=="1" echo "[VERBOSE] Step 5: python Step_5_Explainability.py --project \"%ACTUAL_PROJECT_DIR%\" --run %EXPL_RUN% --device %EXPL_DEVICE% --maxImages %EXPL_MAX_IMAGES% --camType %EXPL_CAM_TYPE%."
-    )
-
 REM If DRY_RUN set, do not execute the following commands; exit after printing summaries.
 if "%DRY_RUN%"=="1" (
     echo "DRY_RUN=1 set - exiting after printing command summaries."
@@ -439,9 +421,6 @@ if !RUN_STEP_0! equ 1 (
     echo "========================================================================"
     echo "Dataset:    %DATASET_PATH%"
     echo "Output:     %DATASET_PATH%\DatasetConfig.json"
-    if "%VERBOSE%"=="1" (
-        echo "Command: python Step_0_GenerateConfig.py --dataset ^"%DATASET_PATH%^" --output ^"%DATASET_PATH%\DatasetConfig.json^""
-    )
     if "%DRY_RUN%"=="0" (
         python Step_0_GenerateConfig.py --dataset "%DATASET_PATH%" --output "%DATASET_PATH%\DatasetConfig.json"
     )
@@ -587,6 +566,8 @@ if !RUN_STEP_5! equ 1 (
     echo "Project:     !ACTUAL_PROJECT_DIR!"
     echo "Device:      !EXPL_DEVICE!"
     echo "Max Images:  !EXPL_MAX_IMAGES!"
+    echo "CAM Type:    !EXPL_CAM_TYPE!"
+    echo "Balanced:    !EXPL_BALANCED!"
     echo "Debug:       !EXPL_DEBUG!"
     if "!EXPL_WEIGHTS!" neq "" (
         echo "Weights:     !EXPL_WEIGHTS!"
@@ -645,6 +626,7 @@ if !RUN_STEP_5! equ 1 (
         )
         if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
         if not "!EXPL_OUTPUT!"=="" set "CMD=!CMD! --outputDir !EXPL_OUTPUT!"
+        if !EXPL_BALANCED! equ 1 set "CMD=!CMD! --balanced"
 
         REM Use delayed expansion to run the command constructed above reliably inside parentheses.
         echo "Running: !CMD!"
@@ -668,13 +650,13 @@ echo "Generated files:"
 echo "  - EvaluationResults.csv - Metrics for all experiments."
 echo "  - BubblePlot.png - Visualization of model vs config performance."
 echo "  - Step4/ - Robust validation results."
-echo "  - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
+echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
 echo.
 echo "Next steps:"
 echo "  1. Review EvaluationResults.csv for best model."
 echo "  2. View BubblePlot.png for visual performance comparison."
 echo "  3. Analyze Step4 for robustness."
-echo "  4. Inspect Experiments\Explainability\ for interpretation overlays and CSVs."
+echo "  4. Inspect Experiments\Step5\ for interpretation overlays and CSVs."
 echo.
 
 echo "Helpful tips:"

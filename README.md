@@ -371,11 +371,13 @@ python Step_0_GenerateConfig.py \
 
 ### Flags
 
-- `--dataset` (required): Path to the raw dataset root.
-- `--output` (optional): Output config file path. Defaults to `<dataset>/DatasetConfig.json`.
-- `--splits` (optional): Comma-separated splits, e.g. `train=0.8,val=0.1,test=0.1`.
-- `--minSamples` (optional): Minimum samples per class override (integer).
-- `--description` (optional): Optional description/name for the dataset.
+| Flag            | Type   | Default                        | Description                                                                           |
+|-----------------|--------|--------------------------------|---------------------------------------------------------------------------------------|
+| `--dataset`     | string | (required)                     | Path to the raw dataset root (required).                                              |
+| `--output`      | string | `<dataset>/DatasetConfig.json` | Output config file path. Defaults to `<dataset>/DatasetConfig.json`.                  |
+| `--splits`      | string | None                           | Comma-separated splits, e.g. `train=0.8,val=0.1,test=0.1`. Invalid parts are ignored. |
+| `--minSamples`  | int    | None                           | Minimum samples per class override.                                                   |
+| `--description` | string | None                           | Optional description/name for the dataset.                                            |
 
 Notes about behavior
 
@@ -418,21 +420,40 @@ python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --outpu
 python Step_1_Train.py --datasetConfig "path/to/your/DatasetConfig.json" --tune --maxExperiments 5
 ```
 
-New useful flags for tuning and inspection:
+### Flags
 
-```bash
-# List hyperparameter sets and their active flag (reads hyperparameters.json).
-python Step_1_Train.py --listHparams --hparamsFile hyperparameters.json
+The following table lists all command-line flags supported by `Step_1_Train.py` (name, type, default, description):
 
-# Include inactive hyperparameter sets during tuning (overrides 'active' flags in the JSON).
-python Step_1_Train.py --datasetConfig "..." --tune --includeInactive
-```
+| Flag                | Type   | Default                               | Description                                                                                                  |
+|---------------------|--------|---------------------------------------|--------------------------------------------------------------------------------------------------------------|
+| `--dataset`         | string | None                                  | Path to image classification dataset (auto-detects class structure). Required unless using prepared dataset. |
+| `--datasetConfig`   | string | None                                  | Optional path to `DatasetConfig.json` for custom dataset configurations.                                     |
+| `--outputDir`       | string | None                                  | Output directory for prepared dataset (auto-generated if not specified).                                     |
+| `--model`           | string | `yolo11n-cls.pt`                      | YOLO classification model to use for non-tuning single-run training.                                         |
+| `--epochs`          | int    | `50`                                  | Number of training epochs for single-run training.                                                           |
+| `--imgsz`           | int    | `640`                                 | Input image size.                                                                                            |
+| `--batch`           | int    | `16`                                  | Batch size (used for single-run training unless overridden by tuning hparams).                               |
+| `--project`         | string | `Experiments`                         | Project folder name (script writes outputs under this path).                                                 |
+| `--name`            | string | `Classification-Experiment`           | Experiment name used by Ultralytics output.                                                                  |
+| `--valSplit`        | float  | `0.2`                                 | Validation split ratio when preparing the dataset.                                                           |
+| `--testSplit`       | float  | `0.1`                                 | Test split ratio when preparing the dataset.                                                                 |
+| `--tune`            | flag   | `False`                               | Enable comprehensive model and hyperparameter tuning mode.                                                   |
+| `--tuneEpochs`      | int    | `30`                                  | Number of epochs per tuning experiment.                                                                      |
+| `--resume`          | flag   | `False`                               | Resume tuning from previous progress (loads TuningProgress.json and skips completed experiments).            |
+| `--clean`           | flag   | `False`                               | Remove existing project directory before starting (clean start). WARNING: deletes previous experiments.      |
+| `--hparamsFile`     | string | `hyperparameters.json` (project root) | Path to JSON/YAML file containing hyperparameter sets for tuning.                                            |
+| `--includeInactive` | flag   | `False`                               | Include hyperparameter sets marked `active: false` when tuning.                                              |
+| `--listHparams`     | flag   | `False`                               | List hyperparameter set names and their `active` state from the HParams file and exit.                       |
+| `--maxExperiments`  | int    | None                                  | Maximum number of experiments to run (random subset if smaller than total combinations).                     |
+| `--savePredictions` | flag   | `False`                               | Save per-image predictions and probabilities to `Predictions.csv` for the entire dataset (can be large).     |
+| `--modelsFile`      | string | `ModelsToTest.json`                   | Optional path to a JSON/YAML file containing a list of models to test during tuning.                         |
+| `--listModels`      | flag   | `False`                               | Print parsed models from `--modelsFile` and exit.                                                            |
 
 Notes:
 
-- Hyperparameter sets in `hyperparameters.json` now include an "active" boolean (default: false). Only sets with
-  `"active": true` are used in tuning unless `--includeInactive` is provided.
-- Use `--listHparams` to inspect which sets are enabled before launching a long tuning job.
+- When using `--tune`, `--hparamsFile` must point to a JSON/YAML list of hyperparameter mappings. Each mapping must
+  include required keys: `name`, `lr0`, `lrf`, `momentum`, `weight_decay`, `warmup_epochs`, `batch`.
+- Training requires a CUDA-enabled GPU; the script will exit if `torch.cuda.is_available()` is False.
 
 ---
 
@@ -467,16 +488,23 @@ python Step_2_Evaluate.py --datasetConfig "path/to/your/DatasetConfig.json" --we
 
 ### Flags
 
-- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
-- `--weights` (required): Path to the trained model weights file (`best.pt`).
-- `--output` (optional): Output folder for evaluation reports.
-- `--heavy` (optional): Enable detailed per-class metrics and confusion matrix export.
+| Flag               | Type   | Default                 | Description                                                                        |
+|--------------------|--------|-------------------------|------------------------------------------------------------------------------------|
+| `--project`        | string | `Experiments`           | Project directory containing runs (searches Step*/Tuning folders).                 |
+| `--subset`         | string | `tuning`                | Which runs to evaluate: `tuning`, `runs`, or `all`.                                |
+| `--split`          | string | `test`                  | Dataset split to evaluate on: `test` or `val`.                                     |
+| `--output`         | string | `EvaluationResults.csv` | Output CSV filename (written under project Step2 folder by default).               |
+| `--failFast`       | flag   | `False`                 | Stop on first failure during evaluation.                                           |
+| `--figuresDir`     | string | `EvaluationFigures`     | Directory under each run to save CM/AUC/PRC figures.                               |
+| `--heavy`          | flag   | `False`                 | Enable heavy evaluation: per-class metrics, calibration curves, and figure saving. |
+| `--exportFailures` | flag   | `False`                 | Export misclassified samples to per-run CSV files.                                 |
+| `--ece`            | flag   | `False`                 | Compute Expected Calibration Error (ECE) when probabilities are available.         |
 
 Notes about behavior
 
-- The script automatically detects and uses available GPUs for evaluation.
+- The script automatically detects and uses available GPUs for evaluation when present.
 - Detailed metrics and confusion matrices provide insights into model performance and error analysis.
-- Evaluation results are saved in the specified output folder; see `EvaluationResults.csv` and `EvaluationResults.json`.
+- Evaluation results are saved in the specified output folder; see `EvaluationResults.csv` and `EvaluationSummary.json`.
 
 ---
 
@@ -510,16 +538,19 @@ python Step_3_Visualize.py --datasetConfig "path/to/your/DatasetConfig.json" --p
 
 ### Flags
 
-- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
-- `--output` (optional): Output folder for plots.
-- `--publication` (optional): Enable publication-ready plots.
-- `--dpi` (optional): DPI for high-resolution plots.
+| Flag            | Type   | Default    | Description                                                                              |
+|-----------------|--------|------------|------------------------------------------------------------------------------------------|
+| `--csv`         | string | (required) | Path to evaluation results CSV file (required).                                          |
+| `--output`      | string | None       | Output path for the generated figure (default: `Step3/BubblePlot.png` under CSV parent). |
+| `--figsize`     | string | `12x6`     | Figure size as WIDTHxHEIGHT (e.g., `12x6`).                                              |
+| `--dpi`         | int    | `300`      | DPI (dots per inch) for output figure.                                                   |
+| `--calibration` | flag   | `False`    | Plot calibration curve if ECE/probabilities are available in CSV (publication mode).     |
+| `--fast`        | flag   | `False`    | Skip heavy plots (e.g., calibration) for speed.                                          |
 
 Notes about behavior
 
-- The script uses the evaluation results (metrics, confusion matrices) to generate insightful visualizations.
-- Calibration plots require the `--heavy` flag in Step 2 for per-class metrics.
-- Visualization results are saved in the specified output folder; see `BubblePlot.png`, `CalibrationPlot.png`, etc.
+- The script reads the evaluation CSV and requires a `Weighted Average` column to generate the bubble plot.
+- For calibration plots re-run evaluation with `--heavy` to include probability outputs and ECE per run.
 
 ---
 
@@ -553,16 +584,25 @@ python Step_4_MultiTrial.py --datasetConfig "path/to/your/DatasetConfig.json" --
 
 ### Flags
 
-- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
-- `--weights` (required): Path to the trained model weights file (`best.pt`).
-- `--output` (optional): Output folder for reports.
-- `--reevalOnly` (optional): Enable fast re-evaluation mode (skip retraining).
+| Flag           | Type   | Default                             | Description                                                                         |
+|----------------|--------|-------------------------------------|-------------------------------------------------------------------------------------|
+| `--evalCsv`    | string | `Experiments/EvaluationResults.csv` | Path to evaluation results CSV file used to pick top model.                         |
+| `--dataset`    | string | `IQ-OTHNCCD-YOLO`                   | Path to dataset directory (containing train/val/test folders).                      |
+| `--numTrials`  | int    | `10`                                | Number of trials to perform with different splits.                                  |
+| `--output`     | string | None                                | Output directory for trial results (default: auto-generated under model directory). |
+| `--seed`       | int    | `42`                                | Random seed for reproducibility.                                                    |
+| `--trainSplit` | float  | `0.8`                               | Ratio of data to use for training (e.g., `0.8` => 80% train).                       |
+| `--epochs`     | int    | `50`                                | Number of epochs to train each trial model.                                         |
+| `--batchSize`  | int    | None                                | Batch size for training (default: from best evaluation record or pipeline default). |
+| `--hparams`    | string | `hyperparameters.json`              | Path to hyperparameters.json file.                                                  |
+| `--reevalOnly` | flag   | `False`                             | Skip retraining; only re-evaluate existing best weights (fast path).                |
 
 Notes about behavior
 
-- The script automatically detects and uses available GPUs for training and evaluation.
-- Multi-trial validation provides insights into model stability and generalization.
-- Results are saved in the specified output folder; see `MultiTrialResults.csv`, `ROC_AUC_Curve.png`, etc.
+- The script will attempt to locate the top-1 model from the provided evaluation CSV and can optionally promote
+  the best checkpoint to the evaluation folder for convenience.
+- When not using `--reevalOnly`, this script retrains a fresh model for each trial using the selected model architecture
+  and hyperparameters.
 
 ---
 
@@ -596,15 +636,32 @@ python Step_5_Explainability.py --datasetConfig "path/to/your/DatasetConfig.json
 
 ### Flags
 
-- `--datasetConfig` (required): Path to your dataset config file (`DatasetConfig.json`).
-- `--weights` (required): Path to the trained model weights file (`best.pt`).
-- `--output` (optional): Output folder for explainability results.
-- `--classContrast` (optional): Enable class-contrast mode.
+| Flag          | Type   | Default       | Description                                                                                                                                                                                                                     |
+|---------------|--------|---------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--project`   | string | `Experiments` | Project folder containing runs.                                                                                                                                                                                                 |
+| `--run`       | string | None          | Specific run folder name under project (accepts `Step*/RunName` or `RunName`).                                                                                                                                                  |
+| `--weights`   | string | None          | Specific weights file (`.pt`) to load.                                                                                                                                                                                          |
+| `--inputDir`  | string | None          | Directory of images to process (overrides run dataset path).                                                                                                                                                                    |
+| `--split`     | string | `test`        | Dataset split to use: `train`, `val`, or `test`.                                                                                                                                                                                |
+| `--device`    | string | `cpu`         | Device to run on: `cpu` or `cuda`.                                                                                                                                                                                              |
+| `--maxImages` | int    | `200`         | Maximum number of images to process.                                                                                                                                                                                            |
+| `--imgSize`   | int    | `640`         | Input image size for explainability preprocessing.                                                                                                                                                                              |
+| `--outputDir` | string | None          | Output directory (default: `Project/Step5/<run>`).                                                                                                                                                                              |
+| `--alpha`     | float  | `0.45`        | Overlay transparency for CAM overlays.                                                                                                                                                                                          |
+| `--debug`     | flag   | `False`       | Enable debug output.                                                                                                                                                                                                            |
+| `--balanced`  | flag   | `False`       | Enable class-balanced sampling for image selection.                                                                                                                                                                             |
+| `--camType`   | string | `gradcam`     | CAM/attribution variant to use (choices: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, `saliency`, `smoothgrad`, `integratedgradients`, `occlusion`, `gradxinput`, `smoothgradcampp`). |
+| `--figsize`   | string | `14x12`       | Figure size as WIDTHxHEIGHT in inches.                                                                                                                                                                                          |
+| `--dpi`       | int    | `300`         | DPI for saved annotated figures.                                                                                                                                                                                                |
+| `--fontSize`  | int    | `14`          | Base font size for figure text.                                                                                                                                                                                                 |
+| `--topN`      | int    | `20`          | Top-N images for uncertainty/confidence reports.                                                                                                                                                                                |
+| `--contrast`  | flag   | `False`       | Enable class-contrast CAM (targets highest non-predicted class).                                                                                                                                                                |
 
 Notes about behavior
 
-- The script uses the test set for explainability analysis; ensure your test set is representative.
-- Explainability results are saved in the specified output folder; see `CAM_GradCAM.png`, `AttributionMap.png`, etc.
+- The script attempts to locate dataset and run metadata (e.g., `args.yaml`) inside the provided `--run` or `--project`
+  paths; pass `--inputDir` to override detection and point directly to images.
+- Outputs include `ExplainabilityResults.csv`, `TopNSummary.json`, per-image overlays/heatmaps, and `Params.json`.
 
 ---
 

@@ -54,13 +54,11 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  RUN_STEP_1..5    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
-    echo "  VERBOSE=1        Print exact commands that will be run."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo
-    echo "Example: set VERBOSE=1 and run to see exact commands before execution."
     exit 0
 fi
 
@@ -132,9 +130,6 @@ RUN_STEP_2=0
 RUN_STEP_3=0
 RUN_STEP_4=0
 RUN_STEP_5=0
-
-# Verbose flag: set to 1 to print summary commands before running each step (useful for debugging).
-VERBOSE=0
 
 # Dry-run flag: set to 1 to only print commands without executing them.
 DRY_RUN=0
@@ -297,15 +292,18 @@ EXPL_DEVICE="cpu"
 # Maximum images to process.
 EXPL_MAX_IMAGES=5
 
+# Balance classes when selecting images? 1 = yes, 0 = no.
+EXPL_BALANCED=1
+
 # Input directory for explainability (contains class subdirectories).
 # Leave empty to use dataset path from run args.yaml.
 # Example: "Lung Cancer Dataset YOLO/test" or full path.
 EXPL_INPUT_DIR="Lung Cancer Dataset YOLO/test"
 
-# Optional output directory for explainability outputs (defaults under Experiments/Explainability).
+# Optional output directory for explainability outputs (defaults under Experiments/Step5).
 EXPL_OUTPUT=""
 
-# Enable debug mode for explainability (1 = yes, 0 = no).
+# Debug mode for explainability. 1 = verbose logging, 0 = normal.
 EXPL_DEBUG=0
 
 # CAM variant to use for explainability.
@@ -419,15 +417,6 @@ maybeVizFast=""
 maybeReevalOnly=""
 [[ $MULTITRIAL_REEVAL_ONLY -eq 1 ]] && maybeReevalOnly="--reevalOnly"
 
-# If VERBOSE enabled, print short summaries of the exact commands that will be executed per-step.
-if [[ "$VERBOSE" -eq 1 ]]; then
-    echo
-    echo "[VERBOSE] Commands summary (short):"
-    if [[ "$LIST_MODELS" -eq 1 ]]; then echo "[VERBOSE] Preflight (list models): $PYTHON_CMD Step_1_Train.py --modelsFile \"$REPO_ROOT/ModelsToTest.json\" --listModels."; fi
-    if [[ "$LIST_HPARAMS" -eq 1 ]]; then echo "[VERBOSE] Preflight (list hparams): $PYTHON_CMD Step_1_Train.py --hparamsFile \"$REPO_ROOT/hyperparameters.json\" --listHparams."; fi
-    if [[ "$RUN_STEP_1" -eq 1 ]]; then echo "[VERBOSE] Step 1: $PYTHON_CMD Step_1_Train.py --dataset \"$DATASET_PATH\" --model $MODEL --epochs $EPOCHS --project \"$PROJECT_DIR\" --outputDir \"$OUTPUT_DIR\" [plus tuning flags if enabled]."; fi
-fi
-
 # If DRY_RUN set, do not execute the following commands; exit after printing summaries.
 if [[ "$DRY_RUN" -eq 1 ]] 2>/dev/null; then
     echo "DRY_RUN=1 set - exiting after printing command summaries."
@@ -442,9 +431,6 @@ if [[ $RUN_STEP_0 -eq 1 ]]; then
     echo "Dataset path:    $DATASET_PATH"
     echo "Output config:   $DATASET_PATH/DatasetConfig.json"
     echo
-    if [[ "$VERBOSE" -eq 1 ]] 2>/dev/null; then
-        echo "Command: $PYTHON_CMD Step0_GenerateConfig.py --dataset \"$DATASET_PATH\" --output \"$DATASET_PATH/DatasetConfig.json\""
-    fi
     if [[ "$DRY_RUN" -eq 0 ]] 2>/dev/null; then
         $PYTHON_CMD Step_0_GenerateConfig.py --dataset "$DATASET_PATH" --output "$DATASET_PATH/DatasetConfig.json"
     fi
@@ -543,6 +529,8 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
     echo "Project:     $ACTUAL_PROJECT_DIR"
     echo "Device:      $EXPL_DEVICE"
     echo "Max Images:  $EXPL_MAX_IMAGES"
+    echo "CAM Type:    $EXPL_CAM_TYPE"
+    echo "Balanced:    $EXPL_BALANCED"
     echo "Debug:       $EXPL_DEBUG"
     if [[ -n "$EXPL_WEIGHTS" ]]; then
         echo "Weights:     $EXPL_WEIGHTS"
@@ -581,6 +569,9 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
         if [[ -n "$EXPL_OUTPUT" ]]; then
             CMD+=(--outputDir "$EXPL_OUTPUT")
         fi
+        if [[ $EXPL_BALANCED -eq 1 ]] 2>/dev/null; then
+            CMD+=(--balanced)
+        fi
 
         echo "Running: ${CMD[*]}"
         "${CMD[@]}"
@@ -615,13 +606,13 @@ echo "Generated files:"
 echo "  - EvaluationResults.csv - Metrics for all experiments."
 echo "  - BubblePlot.png - Visualization of model vs config performance."
 echo "  - Step4/ - Robust validation results."
-echo "  - Explainability/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
+echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
 echo
 echo "Next steps:"
 echo "  1. Review $ACTUAL_PROJECT_DIR/Step2/$EVAL_OUTPUT for best model."
 echo "  2. View $ACTUAL_PROJECT_DIR/BubblePlot.png for visual performance comparison (if generated)."
 echo "  3. Analyze $ACTUAL_PROJECT_DIR/Step4/ for robustness (if Step 4 was run)."
-echo "  4. Inspect $ACTUAL_PROJECT_DIR/Explainability/ for interpretation overlays and CSVs (if run)."
+echo "  4. Inspect $ACTUAL_PROJECT_DIR/Step5/ for interpretation overlays and CSVs (if run)."
 echo
 
 echo "Helpful tips:"
