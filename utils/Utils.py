@@ -12,6 +12,7 @@ from sklearn.calibration import calibration_curve
 from sklearn.model_selection import train_test_split
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
+from HMB.PyTorchHelper import ApplyDynamicQuantizationTorch
 
 MAPPING_KEYS = [
   "name", "active", "lr0", "lrf", "momentum", "weight_decay", "warmup_epochs", "batch",
@@ -22,6 +23,11 @@ IMAGE_SUFFIXES = {
   ".jpg", ".jpeg", ".png", ".bmp", ".tiff", ".tif", ".gif",
   ".JPG", ".JPEG", ".PNG", ".BMP", ".TIFF", ".TIF", ".GIF",
 }
+SUPPORTED_CAM_TYPES = [
+  "gradcam", "gradcampp", "xgradcam", "eigencam", "layercam", "scorecam", "ablationcam",
+  "saliency", "smoothgrad", "integratedgradients", "occlusion", "gradxinput",
+  "smoothgradcampp",
+]
 
 matplotlib.use("Agg")  # Use non-interactive backend for matplotlib.
 
@@ -191,143 +197,6 @@ def CopyOrLinkFile(src: Path, dst: Path):
         return
 
 
-def CreateBalancedCopy(
-  srcDatasetDir: str | Path,
-  destDatasetDir: str | Path,
-  minSamples: Optional[int] = None,
-):
-  """Create a balanced copy of a dataset by oversampling minority classes.
-
-  srcDatasetDir is expected to contain train/val/test subfolders (or flat class folders).
-  destDatasetDir will be created and populated with the same split structure.
-
-  minSamples: if provided, ensure at least this many samples per class.
-  Otherwise, oversample up to the maximum class count.
-
-  Returns the dest path (Path).
-  """
-
-  src = Path(srcDatasetDir)
-  dest = Path(destDatasetDir)
-  if (not src.exists()):
-    raise FileNotFoundError(f"Source dataset not found: {src}")
-  EnsureDir(dest)
-
-  # Resolve dest path once to allow excluding it from scans when it lies under src.
-  try:
-    destResolved = dest.resolve(strict=False)
-  except Exception:
-    destResolved = None
-
-  # Identify splits (train/val/test) if present, otherwise treat entire folder as 'train'.
-  possibleSplits = [p for p in src.iterdir() if p.is_dir()]
-  splitNames = [p.name for p in possibleSplits]
-  if (set(splitNames) & {"train", "val", "test"}):
-    splits = ["train", "val", "test"]
-  else:
-    # Treat src as a train root with class subfolders.
-    splits = [None]
-
-  if (splits == [None]):
-    # Copy class folders directly and balance.
-    classDirs = [d for d in src.iterdir() if d.is_dir()]
-    classNames = sorted([d.name for d in classDirs])
-    classToFiles = {}
-    for cname in classNames:
-      p = src / cname
-      # Exclude any files that are inside the destination folder to avoid copying back into itself.
-      files = []
-      for f in p.iterdir():
-        if (not f.is_file()):
-          continue
-        try:
-          if (destResolved is not None) and (str(destResolved) in str(f.resolve(strict=False))):
-            # Skip files that already live under the destination tree.
-            continue
-        except Exception:
-          pass
-        files.append(f)
-      classToFiles[cname] = files
-    maxCount = max(len(v) for v in classToFiles.values()) if classToFiles else 0
-    target = max(maxCount, minSamples or 0)
-    for cname, files in classToFiles.items():
-      outDir = dest / cname
-      EnsureDir(outDir)
-      filesList = list(files)
-      if (not filesList):
-        continue
-      # Copy originals.
-      for f in filesList:
-        CopyOrLinkFile(f, outDir / f.name)
-      # Oversample as needed.
-      current = len(filesList)
-      toAdd = target - current
-      if (toAdd > 0):
-        for i in range(toAdd):
-          choice = random.choice(filesList)
-          dstName = f"{choice.stem}_dup_{i}{choice.suffix}"
-          CopyOrLinkFile(choice, outDir / dstName)
-  else:
-    # For split-based dataset.
-    for split in splits:
-      srcSplitDir = src / split
-      if (not srcSplitDir.exists()):
-        continue
-      for classDir in sorted([d for d in srcSplitDir.iterdir() if d.is_dir()]):
-        cname = classDir.name
-        outDir = dest / split / cname
-        EnsureDir(outDir)
-        # Exclude files that are inside dest when scanning.
-        for f in classDir.iterdir():
-          if (not f.is_file()):
-            continue
-          try:
-            if (destResolved is not None) and (str(destResolved) in str(f.resolve(strict=False))):
-              continue
-          except Exception:
-            pass
-          CopyOrLinkFile(f, outDir / f.name)
-    # Balance only train split to avoid leaking into val/test.
-    trainDir = dest / "train"
-    if (trainDir.exists()):
-      classDirs = sorted([d for d in trainDir.iterdir() if d.is_dir()])
-      classToFiles = {d.name: list(d.iterdir()) for d in classDirs}
-      maxCount = max((len(v) for v in classToFiles.values()), default=0)
-      target = max(maxCount, minSamples or 0)
-      for cname, files in classToFiles.items():
-        current = len(files)
-        toAdd = target - current
-        if (toAdd > 0 and files):
-          for i in range(toAdd):
-            choice = random.choice(files)
-            dstName = f"{choice.stem}_dup_{i}{choice.suffix}"
-            CopyOrLinkFile(choice, trainDir / cname / dstName)
-  return dest
-
-
-def PrepareBalancedDatasetForTraining(
-  datasetDir: str | Path,
-  outputBase: str | Path,
-  balance: bool = False,
-  minSamples: Optional[int] = None,
-):
-  """Prepare a temporary dataset directory for training.
-
-  If balance=False, returns the original datasetDir unchanged. If balance=True,
-  creates a balanced copy under outputBase/Preprocessed_{timestamp}/ and returns it.
-  """
-  datasetPath = Path(datasetDir)
-  outputBasePath = Path(outputBase)
-  if (not datasetPath.exists()):
-    raise FileNotFoundError(f"Dataset not found: {datasetPath}")
-  if (not balance):
-    return datasetPath
-  dest = outputBasePath / f"Balanced"
-  EnsureDir(dest)
-  CreateBalancedCopy(datasetPath, dest, minSamples=minSamples)
-  return dest
-
-
 def LoadModelsList(filePath: str):
   """Load a list of model names from a JSON or YAML file.
   Supports these shapes:
@@ -405,7 +274,6 @@ def PerformComprehensiveTuning(
   maxExperiments=None,  # Maximum number of experiments to run (random subset).
   tuneEpochs=30,  # Number of epochs to use for each tuning experiment.
   imgsz=640,  # Image size to use for tuning.
-  balanceDataset=False,  # Whether to prepare and use a balanced dataset copy.
   savePredictions=False,  # Whether to save predictions on validation set for each experiment.
   defaultModels=[],  # Default model list kept for backward compatibility.
 ):
@@ -1432,33 +1300,6 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   return True
 
 
-def PlotCalibrationCurve(probabilities: np.ndarray, labels: np.ndarray, outputPath: Path, dpiValue: int = 300):
-  """Plot reliability diagram (calibration curve)."""
-  # Validate input probabilities and labels for calibration curve.
-  if ((probabilities.size == 0) or (labels.size == 0)):
-    print("No probabilities available for calibration curve.", flush=True)
-    return False
-  confidences = probabilities.max(axis=1)
-  predictions = probabilities.argmax(axis=1)
-  correctness = (predictions == labels).astype(int)
-  fractionPositive, meanPredicted = calibration_curve(correctness, confidences, n_bins=15, strategy="uniform")
-  plt.figure(figsize=(5, 5))
-  plt.plot([0, 1], [0, 1], "--", color="gray", label="Perfectly calibrated")
-  plt.plot(meanPredicted, fractionPositive, marker="o", label="Model")
-  plt.xlabel("Confidence")
-  plt.ylabel("Observed accuracy")
-  plt.title("Reliability Diagram")
-  plt.grid(True, alpha=0.3)
-  plt.legend()
-  outputPath = Path(outputPath)
-  outputPath.parent.mkdir(parents=True, exist_ok=True)
-  plt.tight_layout()
-  plt.savefig(outputPath, dpi=dpiValue)
-  plt.close()
-  print(f"Calibration curve saved: {outputPath}", flush=True)
-  return True
-
-
 def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
   """Load hyperparameters from hyperparameters.json based on config name."""
   with open(hparamsJsonPath, "r") as file:
@@ -2096,7 +1937,7 @@ def InterpretPrediction(bp, pth: Path, classNames: List[str]):
     if (hasattr(entry, "probs")):
       p = entry.probs
       probs = None
-      if hasattr(p, "data"):
+      if (hasattr(p, "data")):
         try:
           probs = p.data.cpu().numpy().tolist()
         except Exception:
@@ -2104,12 +1945,12 @@ def InterpretPrediction(bp, pth: Path, classNames: List[str]):
             probs = p.numpy().tolist()
           except Exception:
             probs = None
-      elif hasattr(p, "numpy"):
+      elif (hasattr(p, "numpy")):
         try:
           probs = p.numpy().tolist()
         except Exception:
           probs = None
-      elif hasattr(p, "tolist"):
+      elif (hasattr(p, "tolist")):
         try:
           probs = p.tolist()
         except Exception:
@@ -2278,35 +2119,6 @@ def MeasureLatencyWithUltralytics(modelPath: str, runs: int = 20, warmup: int = 
     return None
 
 
-def ApplyDynamicQuantizationTorch(modelPath: str, outputPath: str):
-  try:
-    import importlib, torch
-    # Load model checkpoint. This assumes modelPath contains a torch-saveable model object.
-    ckpt = torch.load(modelPath, map_location="cpu")
-    # Try to extract the module from common wrappers.
-    modelObj = None
-    if isinstance(ckpt, dict) and ("model" in ckpt):
-      maybe = ckpt["model"]
-      if hasattr(maybe, "state_dict"):
-        modelObj = maybe
-    elif hasattr(ckpt, "state_dict"):
-      modelObj = ckpt
-    else:
-      # Cannot quantize unknown object.
-      return None
-    try:
-      # Apply dynamic quantization for linear/embedding layers (useful for classification heads).
-      qModel = torch.quantization.quantize_dynamic(modelObj, {torch.nn.Linear}, dtype=torch.qint8)
-      # Save the quantized model as torchscript for portability.
-      ts = torch.jit.script(qModel)
-      ts.save(outputPath)
-      return True
-    except Exception:
-      return None
-  except Exception:
-    return None
-
-
 def SimulateCompressionReport(modelPath: str, method: str, level: float, outputDir: Path):
   # Deterministic estimate based on input model size.
   sizeMb = None
@@ -2346,8 +2158,12 @@ def HashScore(path: str) -> float:
   return (int(h[:8], 16) % 1000000) / 1000000.0
 
 
-def SelectUncertainSamples(modelPath: str, unlabeledPool: List[str], k: int = 10, device: str = "cpu",
-                           batchSize: int = 8):
+def SelectUncertainSamples(
+  modelPath: str,
+  unlabeledPool: List[str],
+  k: int = 10,
+  batchSize: int = 8
+):
   """Select k most uncertain samples deterministically when model missing.
 
   Returns list of selected paths.
@@ -2509,18 +2325,6 @@ def DeterministicGroupMetrics(predictionsPath: str | None, groups: list[str] | N
   return report
 
 
-def LoadImage(imagePath, imageSize=640):
-  """Load and preprocess an image for the classifier."""
-  # Read image, convert to RGB and prepare tensor for model inference.
-  image = Image.open(str(imagePath)).convert("RGB")
-  imageArray = np.array(image)
-  originalImage = imageArray.copy()
-  imageResized = cv2.resize(imageArray, (imageSize, imageSize), interpolation=cv2.INTER_LINEAR)
-  imageNormalized = imageResized.astype(np.float32) / 255.0
-  imageTensor = torch.from_numpy(imageNormalized).permute(2, 0, 1).unsqueeze(0)
-  return imageTensor, originalImage
-
-
 def GroupImagesByClass(inputDir):
   """Collect image paths grouped by class directory.
 
@@ -2536,14 +2340,11 @@ def GroupImagesByClass(inputDir):
   if (not inputPath.exists()):
     return imageGroups
 
-  # Accept common image extensions (lowercase comparison)
-  allowedExt = {".jpg", ".jpeg", ".png", ".bmp", ".tif", ".tiff", ".webp"}
-
   # Walk once and filter by extension (case-insensitive)
   for path in inputPath.rglob("*"):
     if (not path.is_file()):
       continue
-    if (path.suffix.lower() not in allowedExt):
+    if (path.suffix.lower() not in IMAGE_SUFFIXES):
       continue
 
     # Determine class name as the top-level folder under inputDir, if any.
@@ -2625,74 +2426,6 @@ def LoadClassNames(runDir, yoloModel):
     elif (isinstance(names, list)):
       classNames = {index: value for index, value in enumerate(names)}
   return classNames
-
-
-def FindWeightsForRun(projectPath: Path, runName: str) -> Optional[Path]:
-  """Locate a weights .pt file for a run using common project conventions.
-
-  The function searches common locations such as project/Tuning/<runName>,
-  project/<runName>, and Step*/<runName>/weights, and returns the first
-  matching .pt file (best.pt > last.pt > any .pt).
-  """
-  projectPath = Path(projectPath)
-  candidates = [projectPath / "Tuning" / runName, projectPath / runName]
-  try:
-    for stepFolder in sorted([d for d in projectPath.iterdir() if d.is_dir() and d.name.startswith("Step")]):
-      candidates.append(stepFolder / runName)
-      candidates.append(stepFolder / "Tuning" / runName)
-  except Exception:
-    pass
-
-  for cand in candidates:
-    try:
-      if (cand.exists()):
-        weightsDir = cand / "weights"
-        if (weightsDir.exists()):
-          best = weightsDir / "best.pt"
-          if (best.exists()):
-            return best
-          last = weightsDir / "last.pt"
-          if (last.exists()):
-            return last
-          for p in weightsDir.glob("*.pt"):
-            return p
-    except Exception:
-      continue
-
-  # Broad rglob search as last resort.
-  try:
-    for p in projectPath.rglob(f"*/{runName}/weights/best.pt"):
-      return p
-    for p in projectPath.rglob(f"*/{runName}/weights/*.pt"):
-      return p
-  except Exception:
-    pass
-  return None
-
-
-def ResolveInputDir(args, runDir: Optional[Path], projectPath: Path) -> Optional[Path]:
-  """Resolve an input dataset directory from args, runDir, or run args.yaml.
-
-  Returns a Path to the split directory (e.g., <data>/test) or None if not found.
-  """
-  # Respect explicit inputDir if provided in args.
-  if (hasattr(args, "inputDir") and args.inputDir):
-    return Path(args.inputDir)
-
-  # If a run directory is present, attempt to read args.yaml to find the dataset path.
-  if (runDir and runDir.exists()):
-    argsYamlPath = runDir / "args.yaml"
-    if (argsYamlPath.exists()):
-      try:
-        with open(argsYamlPath, "r", encoding="utf-8") as file:
-          data = yaml.safe_load(file) or {}
-        dataPath = data.get("data")
-        if (dataPath):
-          split = getattr(args, "split", "test")
-          return Path(dataPath) / split
-      except Exception:
-        return None
-  return None
 
 
 def SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN: int) -> Path:

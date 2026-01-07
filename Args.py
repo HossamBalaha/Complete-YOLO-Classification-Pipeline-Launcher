@@ -366,10 +366,10 @@ def Step5Args():
     help="Project folder containing runs"
   )
   parser.add_argument(
-    "--run",
+    "--model",
     type=str,
     default=None,
-    help="Specific run folder name under project"
+    help="Path to trained model weights."
   )
   parser.add_argument(
     "--weights",
@@ -422,11 +422,6 @@ def Step5Args():
     help="Overlay transparency"
   )
   parser.add_argument(
-    "--debug",
-    action="store_true",
-    help="Enable debug output"
-  )
-  parser.add_argument(
     "--balanced",
     action="store_true",
     help="Enable class-balanced sampling"
@@ -438,9 +433,9 @@ def Step5Args():
     choices=[
       "gradcam", "gradcampp", "xgradcam", "eigencam", "layercam", "scorecam", "ablationcam",
       "saliency", "smoothgrad", "integratedgradients", "occlusion", "gradxinput",
-      "smoothgradcampp"
+      "smoothgradcampp", "all",
     ],
-    help="CAM or attribution variant to use"
+    help="CAM or attribution variant to use. If all, generates all supported types."
   )
   parser.add_argument(
     "--figsize",
@@ -612,7 +607,8 @@ def Step9Args():
   parser.add_argument(
     "--sourceModel",
     type=str,
-    required=True
+    default=None,
+    help="Path to source model weights. If omitted or not found, the script will discover runs under <project>/Step1 and operate on each run's weights."
   )
   parser.add_argument(
     "--sourceData",
@@ -653,8 +649,8 @@ def Step10Args():
   parser.add_argument(
     "--predictions",
     type=str,
-    default=None,
-    help="Path to per-image predictions CSV (optional)"
+    required=True,
+    help="Path to per-image predictions CSV (required). The script will read this CSV to compute subgroup/fairness metrics and write reports under <project>/Step10."
   )
   parser.add_argument(
     "--project",

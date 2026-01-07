@@ -52,14 +52,18 @@ def main():
       try:
         qOut = outputDir / (Path(weights).stem + "_Quantized.pt")
         applied = ApplyDynamicQuantizationTorch(str(weights), str(qOut))
-        if applied:
+        if (applied):
           quantizedPath = str(qOut)
       except Exception:
         quantizedPath = None
+      print(f"  Quantized model path: {quantizedPath}")
 
     reportEntries = []
     for lvl in levels:
       print(f"Generating compression report for level: {lvl}...")
+      if ((lvl < 0.0) or (lvl > 1.0)):
+        print(f"  Skipping invalid compression level: {lvl} (must be in [0.0, 1.0])")
+        continue
       target = quantizedPath or str(weights)
       latency = MeasureLatencyWithUltralytics(target, runs=args.runs)
       print(f"  Measured latency (ms): {latency}")
@@ -77,12 +81,12 @@ def main():
         except Exception:
           compMb = None
         rep = {
-          "model"             : str(weights),
-          "method"            : args.method,
-          "level"             : lvl,
-          "original_size_mb"  : origMb,
-          "compressed_size_mb": compMb,
-          "latency_ms_avg"    : latency,
+          "model"           : str(weights),
+          "method"          : args.method,
+          "level"           : lvl,
+          "originalSizeMB"  : origMb,
+          "compressedSizeMB": compMb,
+          "latencyAvgMS"    : latency,
         }
         out = outputDir / f"Compression_{int(lvl * 100)}.json"
         with open(out, "w", encoding="utf-8") as f:
@@ -98,13 +102,15 @@ def main():
     sizePairs = []
     latencyVals = []
     for r in reportEntries:
-      orig = r.get("original_size_mb") or 0.0
-      comp = r.get("compressed_size_mb") or 0.0
-      lat = r.get("latency_ms_avg") or r.get("latency_ms_estimate") or 0.0
+      orig = r.get("originalSizeMB") or 0.0
+      comp = r.get("compressedSizeMB") or 0.0
+      lat = r.get("latencyAvgMS") or r.get("latencyEstimateMS") or 0.0
       sizePairs.append((orig, comp))
       latencyVals.append(float(lat))
       lines.append(
-        f"Method {r.get('method')} level {r.get('level')}: original (MB)={orig} compressed (MB)={comp} latency (ms)={lat}")
+        f"Method {r.get('method')} level {r.get('level')}: "
+        f"original (MB)={orig} compressed (MB)={comp} latency (ms)={lat}"
+      )
     avgReduction = 0.0
     if sizePairs:
       ratios = []
@@ -143,8 +149,8 @@ def main():
 
     try:
       labels = [str(int(r.get("level") * 100)) for r in reportEntries]
-      origs = [r.get("original_size_mb") or 0 for r in reportEntries]
-      comps = [r.get("compressed_size_mb") or 0 for r in reportEntries]
+      origs = [r.get("originalSizeMB") or 0 for r in reportEntries]
+      comps = [r.get("compressedSizeMB") or 0 for r in reportEntries]
       figPath = outputDir / "Interpretation.png"
       plt.figure(figsize=(8, 4))
       x = range(len(labels))

@@ -71,6 +71,7 @@ def test_load_models_list_variants(tmp_path):
   # missing file returns None
   assert LoadModelsList(str(tmp_path / "nope.json")) is None
 
+
 def test_deterministic_score_for_path(tmp_path):
   d = tmp_path / "classA"
   d.mkdir()
@@ -115,8 +116,6 @@ def test_parse_splits():
   assert pytest.approx(d["val"]) == 0.1
   assert pytest.approx(d["test"]) == 0.1
   assert ParseSplits("") is None
-
-
 
 
 def test_extract_model_size_and_config_name():
@@ -180,18 +179,6 @@ def test_create_balanced_copy_with_splits(tmp_path):
   # val/test should preserve their counts (1 each)
   assert len(list((out / "val" / "class0").iterdir())) == 1
   assert len(list((out / "test" / "class1").iterdir())) == 1
-
-
-def test_prepare_balanced_dataset_for_training(tmp_path):
-  src = tmp_path / "dataset"
-  (src / "class0").mkdir(parents=True)
-  (src / "class1").mkdir(parents=True)
-  # non-balance returns original Path
-  res = PrepareBalancedDatasetForTraining(src, tmp_path, balance=False)
-  assert Path(res) == src
-  # balance True creates Balanced folder
-  res2 = PrepareBalancedDatasetForTraining(src, tmp_path, balance=True)
-  assert (tmp_path / "Balanced").exists()
 
 
 def test_load_models_list_various_formats(tmp_path):

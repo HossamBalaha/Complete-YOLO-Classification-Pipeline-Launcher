@@ -8,14 +8,24 @@ from Args import Step10Args
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
 
-if __name__ == "__main__":
+
+def main():
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
   args = Step10Args()
 
   stepDir = Path(args.project) / "Step10"
   stepDir.mkdir(parents=True, exist_ok=True)
-  report = DeterministicGroupMetrics(args.predictions)
+
+  if (args.predictions is None):
+    print("ERROR: --predictions path is required for fairness analysis.")
+    return
+  predPath = Path(args.predictions)
+  if (not predPath.exists()):
+    print(f"ERROR: Specified predictions CSV does not exist: {predPath}")
+    return
+
+  report = DeterministicGroupMetrics(str(predPath))
   out = stepDir / "FairnessReport.json"
   with open(out, "w", encoding="utf-8") as f:
     json.dump(report, f, indent=2)
@@ -47,7 +57,7 @@ if __name__ == "__main__":
     else:
       rec.append(
         "Disparity is low. Continue monitoring on larger test sets and additional subgroups."
-                 )
+      )
     recOut = stepDir / "Recommendations.txt"
     with open(recOut, "w", encoding="utf-8") as f:
       f.write("\n".join(rec))
@@ -68,3 +78,9 @@ if __name__ == "__main__":
     print(f"Interpretation figure written to: {figPath}")
   except Exception:
     pass
+
+  print("All done.")
+
+
+if __name__ == "__main__":
+  main()

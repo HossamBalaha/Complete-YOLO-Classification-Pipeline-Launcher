@@ -105,7 +105,6 @@ def main():
         maxExperiments=getattr(args, "maxExperiments", None),
         tuneEpochs=getattr(args, "tuneEpochs", 30),
         imgsz=getattr(args, "imgsz", 224),
-        balanceDataset=getattr(args, "balanceDataset", False),
         savePredictions=getattr(args, "savePredictions", False),
         defaultModels=[
           "yolo11n-cls.pt",

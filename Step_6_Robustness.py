@@ -16,8 +16,8 @@ def main():
 
   datasetDir = Path(args.dataset)
   projectDir = Path(args.project)
-  perturbations = [p.strip() for p in args.perturbations.split(",") if p.strip()]
-  levels = [float(x) for x in args.levels.split(",") if x.strip()]
+  perturbations = [p.strip() for p in args.perturbations.split(",") if (p.strip())]
+  levels = [float(x) for x in args.levels.split(",") if (x.strip())]
 
   if (not datasetDir.exists()):
     print(f"ERROR: Specified dataset directory does not exist: {datasetDir}")

@@ -34,6 +34,10 @@ def main():
     print(f"ERROR: Specified project directory does not exist: {projectDir}")
     return
 
+  if (not allImages):
+    print(f"No unlabeled images found under: {unlabeledPath}")
+    return
+
   # Determine runs to operate on. If a specific model file was provided and exists, use it.
   modelPath = Path(args.model) if args.model else None
   if (modelPath is None or not modelPath.exists()):
@@ -44,9 +48,6 @@ def main():
   else:
     print(f"Using specified model weights file: {modelPath}")
     runs = [modelPath]
-
-  if not allImages:
-    print(f"No unlabeled images found under: {unlabeledPath}")
 
   for run in runs:
     print("\n" + "=" * 60)
