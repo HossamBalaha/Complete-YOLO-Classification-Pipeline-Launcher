@@ -55,6 +55,144 @@ def GenerateSyntheticDataset(outputDir: Path, numClasses: int = 3, imagesPerClas
   return datasetDir
 
 
+def GenerateMNISTDataset(outputDir: Path, imagesPerClass: int = 200, imgSize: int = 28):
+  """Download MNIST via torchvision (if available) and export into a pre-split folder structure.
+  Falls back to synthetic generator when torchvision or downloads fail.
+  """
+  try:
+    import torchvision
+    from torchvision.datasets import MNIST
+  except Exception as e:
+    print(f"WARNING: torchvision not available ({e}). Falling back to synthetic dataset.", flush=True)
+    return GenerateSyntheticDataset(outputDir, numClasses=3, imagesPerClass=min(imagesPerClass, 200), imgSize=imgSize)
+
+  print("\n" + "=" * 80, flush=True)
+  print("CREATING MNIST DATASET (via torchvision)", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  datasetDir = outputDir / "MNIST"
+  trainDir = datasetDir / "train"
+  valDir = datasetDir / "val"
+  testDir = datasetDir / "test"
+  for p in (trainDir, valDir, testDir):
+    p.mkdir(parents=True, exist_ok=True)
+
+  try:
+    train_ds = MNIST(root=str(outputDir), download=True, train=True)
+    test_ds = MNIST(root=str(outputDir), download=True, train=False)
+  except Exception as e:
+    print(f"WARNING: Failed to download MNIST ({e}). Falling back to synthetic dataset.", flush=True)
+    return GenerateSyntheticDataset(outputDir, numClasses=3, imagesPerClass=min(imagesPerClass, 200), imgSize=imgSize)
+
+  # Prepare folders for digit classes
+  classNames = [str(i) for i in range(10)]
+  for cname in classNames:
+    (trainDir / cname).mkdir(parents=True, exist_ok=True)
+    (valDir / cname).mkdir(parents=True, exist_ok=True)
+    (testDir / cname).mkdir(parents=True, exist_ok=True)
+
+  counters = {c: 0 for c in range(10)}
+  max_per_class = max(1, imagesPerClass)
+  # Split train_ds into train/val
+  for idx in range(len(train_ds)):
+    img, label = train_ds[idx]
+    if counters[label] >= max_per_class:
+      continue
+    if (counters[label] % 10 == 0):
+      outPath = valDir / str(label) / f"{label}_val_{counters[label]:04d}.png"
+    else:
+      outPath = trainDir / str(label) / f"{label}_train_{counters[label]:04d}.png"
+    try:
+      img = img.convert("RGB")
+      img.save(outPath)
+      counters[label] += 1
+    except Exception:
+      continue
+
+  counters_test = {c: 0 for c in range(10)}
+  for idx in range(len(test_ds)):
+    img, label = test_ds[idx]
+    if counters_test[label] >= max_per_class // 5:
+      continue
+    outPath = testDir / str(label) / f"{label}_test_{counters_test[label]:04d}.png"
+    try:
+      img = img.convert("RGB")
+      img.save(outPath)
+      counters_test[label] += 1
+    except Exception:
+      continue
+
+  print(f"\n✓ MNIST dataset written to: {datasetDir}", flush=True)
+  return datasetDir
+
+
+def GenerateCIFAR10Dataset(outputDir: Path, imagesPerClass: int = 200, imgSize: int = 32):
+  """Download CIFAR-10 via torchvision (if available) and export into a pre-split folder structure.
+  Falls back to the synthetic generator when torchvision or downloads fail.
+  """
+  try:
+    import torchvision
+    from torchvision.datasets import CIFAR10
+  except Exception as e:
+    print(f"WARNING: torchvision not available ({e}). Falling back to synthetic dataset.", flush=True)
+    return GenerateSyntheticDataset(outputDir, numClasses=3, imagesPerClass=min(imagesPerClass, 200), imgSize=imgSize)
+
+  print("\n" + "=" * 80, flush=True)
+  print("CREATING CIFAR10 DATASET (via torchvision)", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  datasetDir = outputDir / "CIFAR10"
+  trainDir = datasetDir / "train"
+  valDir = datasetDir / "val"
+  testDir = datasetDir / "test"
+  for p in (trainDir, valDir, testDir):
+    p.mkdir(parents=True, exist_ok=True)
+
+  try:
+    train_ds = CIFAR10(root=str(outputDir), download=True, train=True)
+    test_ds = CIFAR10(root=str(outputDir), download=True, train=False)
+  except Exception as e:
+    print(f"WARNING: Failed to download CIFAR10 ({e}). Falling back to synthetic dataset.", flush=True)
+    return GenerateSyntheticDataset(outputDir, numClasses=3, imagesPerClass=min(imagesPerClass, 200), imgSize=imgSize)
+
+  classNames = train_ds.classes if hasattr(train_ds, 'classes') else [str(i) for i in range(10)]
+  for cname in classNames:
+    (trainDir / cname).mkdir(parents=True, exist_ok=True)
+    (valDir / cname).mkdir(parents=True, exist_ok=True)
+    (testDir / cname).mkdir(parents=True, exist_ok=True)
+
+  counters = {c: 0 for c in range(len(classNames))}
+  max_per_class = max(1, imagesPerClass)
+  for idx in range(len(train_ds)):
+    img, label = train_ds[idx]
+    if counters[label] >= max_per_class:
+      continue
+    if (counters[label] % 10 == 0):
+      outPath = valDir / classNames[label] / f"{classNames[label]}_val_{counters[label]:04d}.png"
+    else:
+      outPath = trainDir / classNames[label] / f"{classNames[label]}_train_{counters[label]:04d}.png"
+    try:
+      img = img.convert("RGB")
+      img.save(outPath)
+      counters[label] += 1
+    except Exception:
+      continue
+
+  counters_test = {c: 0 for c in range(len(classNames))}
+  for idx in range(len(test_ds)):
+    img, label = test_ds[idx]
+    if counters_test[label] >= max_per_class // 5:
+      continue
+    outPath = testDir / classNames[label] / f"{classNames[label]}_test_{counters_test[label]:04d}.png"
+    try:
+      img = img.convert("RGB")
+      img.save(outPath)
+      counters_test[label] += 1
+    except Exception:
+      continue
+
+  print(f"\n✓ CIFAR10 dataset written to: {datasetDir}", flush=True)
+  return datasetDir
+
+
 def CreateDatasetConfigFile(datasetDir: Path, description: str = "Synthetic test dataset.") -> Path:
   """Write a minimal CamelCase `DatasetConfig.json` in the dataset root for Step 1 to consume.
   The file contains format and simple class list inferred from folders.
@@ -119,7 +257,8 @@ def RunStep0GenerateConfig(datasetPath: str):
   return os.system(actualCmd) == 0
 
 
-def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2):
+def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
+             minSamples: int = None, preprocessOutput: str = None):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.
   """
@@ -127,7 +266,7 @@ def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int 
   print("RUNNING STEP 1: TRAINING", flush=True)
   print("=" * 80 + "\n", flush=True)
   # Place the prepared dataset under the project Step1/data path so tuning and subsequent steps find it.
-  step1DataDir = Path(projectDir) / "Step1" / "data"
+  step1DataDir = Path(projectDir) / "Step1" / "Data"
   step1DataDir.mkdir(parents=True, exist_ok=True)
   outputDirStr = str(step1DataDir)
   cmd = (
@@ -145,6 +284,13 @@ def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int 
     f"--testSplit 0.1 "
     f"--clean"
   )
+  # Append preprocessing/balancing flags if requested
+  if balanceDataset:
+    cmd += f" --balanceDataset"
+    if (minSamples is not None):
+      cmd += f" --minSamplesPerClass {minSamples}"
+    if (preprocessOutput is not None):
+      cmd += f" --preprocessOutput \"{preprocessOutput}\""
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -189,7 +335,7 @@ def RunStep3(projectDir: str):
   return os.system(cmd) == 0
 
 
-def RunStep4(projectDir: str, preparedDataset: str):
+def RunStep4(projectDir: str, preparedDataset: str, balanceDataset: bool = False, minSamples: int = None):
   """Run Step 4: Multi-trial validation using the prepared dataset and evaluation CSV.
   The script expects an evaluation CSV and the prepared dataset path.
   """
@@ -210,6 +356,10 @@ def RunStep4(projectDir: str, preparedDataset: str):
     f"--epochs 1 "
     f"--output \"{projectDir}\""
   )
+  if balanceDataset:
+    cmd += " --balanceDataset"
+    if (minSamples is not None):
+      cmd += f" --minSamplesPerClass {minSamples}"
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -239,6 +389,113 @@ def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5):
       print("WARNING: Step 5 failed (non-critical for testing).", flush=True)
       return True
   return True
+
+
+def FindPreparedDataset(projectDir: Path) -> Path:
+  """Try to locate the prepared dataset root used for training under the project Step1 folder.
+
+  Prefer a Preprocessed_* folder if present, otherwise fall back to Step1/Data.
+  """
+  step1 = Path(projectDir) / "Step1"
+  # Look for Preprocessed_* first.
+  candidates = sorted([p for p in step1.iterdir() if p.is_dir() and p.name.startswith("Preprocessed_")],
+                      key=lambda p: p.name)
+  if (candidates):
+    return candidates[-1]
+  dataDir = step1 / "Data"
+  if (dataDir.exists() and dataDir.is_dir()):
+    return dataDir
+  # fallback to project root Data folder.
+  fallback = Path(projectDir) / "Data"
+  return fallback
+
+
+def FindBestModel(projectDir: Path) -> str:
+  """Try common locations for a best.pt checkpoint under the project Step1 outputs.
+
+  Returns path string or empty string when not found.
+  """
+  candidates = [
+    Path(projectDir) / "Step1" / "Test-Training" / "weights" / "best.pt",
+    Path(projectDir) / "Step1" / "training" / "weights" / "best.pt",
+    Path(projectDir) / "Step2" / "best.pt",
+    Path(projectDir) / "best.pt",
+  ]
+  for c in candidates:
+    if (c.exists() and c.is_file()):
+      return str(c)
+  # Try a broader search for any best.pt under project.
+  for p in Path(projectDir).rglob("best.pt"):
+    return str(p)
+  return ""
+
+
+def RunStep6(datasetPath: str, modelPath: str, projectDir: str):
+  """Run Step 6: Robustness testing.
+
+  datasetPath: path to prepared dataset root (contains train/val/test).
+  modelPath: path to trained model weights (optional).
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 6: ROBUSTNESS TESTING", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_6_Robustness.py --dataset \"{datasetPath}\" --project \"{projectDir}\""
+  )
+  if (modelPath):
+    cmd += f" --model \"{modelPath}\""
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep7(modelPath: str, projectDir: str, method: str = "prune"):
+  """Run Step 7: Compression & latency benchmarking.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 7: COMPRESSION & LATENCY", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = f"python Step_7_Compression.py --model \"{modelPath}\" --project \"{projectDir}\" --method {method}"
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep8(unlabeledPath: str, modelPath: str, projectDir: str, iterations: int = 3, batch: int = 10):
+  """Run Step 8: Active learning loop simulation or real selection when model available.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 8: ACTIVE LEARNING", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_8_ActiveLearning.py --unlabeled \"{unlabeledPath}\" --project \"{projectDir}\" --iterations {iterations} --batch {batch}"
+  )
+  if (modelPath):
+    cmd += f" --model \"{modelPath}\""
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep9(sourceModel: str, sourceData: str, targetData: str, projectDir: str, epochs: int = 3):
+  """Run Step 9: Domain adaptation experiments.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 9: DOMAIN ADAPTATION", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_9_DomainAdaptation.py --sourceModel \"{sourceModel}\" --sourceData \"{sourceData}\" --targetData \"{targetData}\" --epochs {epochs} --project \"{projectDir}\""
+  )
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep10(predictionsPath: str, projectDir: str):
+  """Run Step 10: Fairness and subgroup analysis.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 10: FAIRNESS ANALYSIS", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = f"python Step_10_Fairness.py --predictions \"{predictionsPath}\" --project \"{projectDir}\""
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
 
 
 def PrintTestSummary(config: dict):
@@ -282,9 +539,23 @@ def main():
     "--skipSteps", type=str, default="",
     help="Comma-separated list of steps to skip (e.g., \"4,5\")."
   )
+  parser.add_argument(
+    "--balanceDataset", action="store_true",
+    help="When set, enable on-the-fly balancing for Step 1 and Step 4 during the test run."
+  )
+  parser.add_argument(
+    "--minSamplesPerClass", type=int, default=None,
+    help="When used with --balanceDataset, ensure at least this many samples per class in the resampled train split."
+  )
   parser.add_argument("--cleanStart", action="store_true", help="Remove existing test results before starting.")
+  parser.add_argument(
+    "--runSteps", type=str, default="",
+    help="Comma-separated list of steps to run (e.g., \"6,7\")."
+  )
   args = parser.parse_args()
   skipSteps = set(map(int, args.skipSteps.split(","))) if (args.skipSteps) else set()
+  runSteps = set(map(int, args.runSteps.split(","))) if (args.runSteps) else set()
+
   projectDir = Path(args.projectDir)
   if (args.cleanStart and projectDir.exists()):
     print(f"Removing existing project directory: {projectDir}", flush=True)
@@ -302,11 +573,19 @@ def main():
   tempDir = Path("TempDownloads")
   tempDir.mkdir(parents=True, exist_ok=True)
 
-  # Create or obtain a dataset. For reproducibility the test runner uses a small synthetic dataset.
-  if (args.dataset.lower() in ("mnist", "cifar10", "synthetic")):
+  # Create or obtain a dataset according to the selected option.
+  dsChoice = args.dataset.lower()
+  imagesPerClass = min(max(20, args.maxImages), 500)
+  if (dsChoice == "mnist"):
+    datasetDir = GenerateMNISTDataset(tempDir, imagesPerClass=imagesPerClass, imgSize=28)
+  elif (dsChoice == "cifar10"):
+    datasetDir = GenerateCIFAR10Dataset(tempDir, imagesPerClass=imagesPerClass, imgSize=32)
+  elif (dsChoice == "synthetic"):
     datasetDir = GenerateSyntheticDataset(
-      tempDir, numClasses=3,
-      imagesPerClass=min(max(20, args.maxImages), 500), imgSize=128
+      tempDir,
+      numClasses=3,
+      imagesPerClass=imagesPerClass,
+      imgSize=128
     )
   else:
     print(f"ERROR: Unknown dataset: {args.dataset}", flush=True)
@@ -329,7 +608,8 @@ def main():
 
   # Step 1: Training.
   if (1 not in skipSteps):
-    stepsStatus[1] = RunStep1(str(datasetDir), str(datasetConfigPath), str(projectDir), args.epochs)
+    stepsStatus[1] = RunStep1(str(datasetDir), str(datasetConfigPath), str(projectDir), args.epochs,
+                              balanceDataset=args.balanceDataset, minSamples=args.minSamplesPerClass)
   else:
     print("\nSkipping Step 1: Training.", flush=True)
     stepsStatus[1] = True
@@ -350,8 +630,9 @@ def main():
 
   # Step 4: Multi-Trial validation.
   if (4 not in skipSteps):
-    preparedDataset = "PreparedDataset-YOLO-Test"
-    stepsStatus[4] = RunStep4(str(projectDir), preparedDataset)
+    preparedDataset = str(Path(projectDir) / "Step1" / "Data")
+    stepsStatus[4] = RunStep4(str(projectDir), preparedDataset, balanceDataset=args.balanceDataset,
+                              minSamples=args.minSamplesPerClass)
   else:
     print("\nSkipping Step 4: Multi-Trial.", flush=True)
     stepsStatus[4] = True
@@ -362,6 +643,45 @@ def main():
   else:
     print("\nSkipping Step 5: Explainability.", flush=True)
     stepsStatus[5] = True
+
+  # Research Steps 6-10: Run optionally if not skipped.
+  datasetPath = FindPreparedDataset(projectDir)
+  modelPath = FindBestModel(projectDir)
+  if (6 not in skipSteps) and (6 in runSteps):
+    stepsStatus[6] = RunStep6(str(datasetPath), modelPath, str(projectDir))
+  else:
+    print("\nSkipping Step 6: Robustness.", flush=True)
+    stepsStatus[6] = True
+
+  if (7 not in skipSteps) and (7 in runSteps):
+    stepsStatus[7] = RunStep7(modelPath, str(projectDir))
+  else:
+    print("\nSkipping Step 7: Compression & Latency.", flush=True)
+    stepsStatus[7] = True
+
+  if (8 not in skipSteps) and (8 in runSteps):
+    # For Step 8 we use the original dataset location (not the temp one)
+    # to simulate real active learning scenario.
+    originalDatasetPath = Path("TempDownloads") / "SyntheticDataset"
+    stepsStatus[8] = RunStep8(str(originalDatasetPath / "unlabeled"), modelPath, str(projectDir))
+  else:
+    print("\nSkipping Step 8: Active Learning.", flush=True)
+    stepsStatus[8] = True
+
+  if (9 not in skipSteps) and (9 in runSteps):
+    # For Step 9 source and target data are the same in this test, using the prepared dataset.
+    stepsStatus[9] = RunStep9(modelPath, str(datasetPath), str(datasetPath), str(projectDir))
+  else:
+    print("\nSkipping Step 9: Domain Adaptation.", flush=True)
+    stepsStatus[9] = True
+
+  if (10 not in skipSteps) and (10 in runSteps):
+    # For Step 10 we need the predictions from the test split, use the latest available CSV.
+    latestPredictions = sorted(Path(projectDir).rglob("*.csv"))[-1]
+    stepsStatus[10] = RunStep10(str(latestPredictions), str(projectDir))
+  else:
+    print("\nSkipping Step 10: Fairness Analysis.", flush=True)
+    stepsStatus[10] = True
 
   print("\n" + "=" * 80, flush=True)
   print("TEST PIPELINE FINAL REPORT", flush=True)
@@ -379,6 +699,6 @@ def main():
   return allPassed
 
 
-if (__name__ == "__main__"):
+if __name__ == "__main__":
   success = main()
   sys.exit(0 if success else 1)

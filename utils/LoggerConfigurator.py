@@ -1,10 +1,4 @@
-"""LoggerConfigurator: centralize logging setup for the pipeline.
-
-Provides configure_logger(level) which sets sensible defaults for third-party noisy libraries
-(ultralytics, matplotlib, PIL, tqdm, etc.) and returns the root logger.
-"""
-import logging
-import os
+import logging, os
 
 
 def ConfigureLogger(level: str = "ERROR"):

@@ -17,6 +17,11 @@
 #   Step 3: Visualize results.
 #   Step 4: Multi-trial robust validation.
 #   Step 5: Explainability (Grad-CAM).
+#   Step 6: Robustness testing (perturbations & corruption sweeps).
+#   Step 7: Compression & latency benchmarking (quantization/pruning).
+#   Step 8: Active Learning simulation / selection workflows.
+#   Step 9: Domain Adaptation (fine-tune on target dataset).
+#  Step 10: Fairness & subgroup analysis (group metrics, disparity).
 # Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
 # Edit the CONFIGURATION section below to customize all parameters.
 # ========================================================================
@@ -51,7 +56,7 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  RunPipeline.sh --help     Show this help message and exit."
     echo
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_1..5    Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..10    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
@@ -130,6 +135,11 @@ RUN_STEP_2=0
 RUN_STEP_3=0
 RUN_STEP_4=0
 RUN_STEP_5=0
+RUN_STEP_6=0
+RUN_STEP_7=0
+RUN_STEP_8=0
+RUN_STEP_9=0
+RUN_STEP_10=0
 
 # Dry-run flag: set to 1 to only print commands without executing them.
 DRY_RUN=0
@@ -352,7 +362,7 @@ echo "Dataset path:    $DATASET_PATH"
 echo "Dataset config:  $DATASET_CONFIG"
 echo "Output dir:      $OUTPUT_DIR"
 echo "Project dir:     $PROJECT_DIR"
-echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5"
+echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10"
 echo "List models:     $LIST_MODELS"
 echo "----------------------------------------------------------------------"
 
@@ -593,6 +603,36 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
         # Single selected method.
         runOneMethod "$EXPL_CAM_TYPE"
     fi
+fi
+
+if [[ $RUN_STEP_6 -eq 1 ]]; then
+    echo
+    echo "[STEP 6] Robustness testing..."
+    $PYTHON_CMD Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --device "$ROBUST_DEVICE" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES
+fi
+
+if [[ $RUN_STEP_7 -eq 1 ]]; then
+    echo
+    echo "[STEP 7] Compression and latency benchmarking..."
+    $PYTHON_CMD Step_7_Compression.py --model "$COMP_MODEL" --project "$ACTUAL_PROJECT_DIR" --method "$COMP_METHOD" --levels "$COMP_LEVELS" --device "$COMP_DEVICE" --runs $COMP_RUNS
+fi
+
+if [[ $RUN_STEP_8 -eq 1 ]]; then
+    echo
+    echo "[STEP 8] Active Learning simulation..."
+    $PYTHON_CMD Step_8_ActiveLearning.py --unlabeled "$AL_UNLABELED" --model "$AL_MODEL" --project "$ACTUAL_PROJECT_DIR" --iterations $AL_ITERATIONS --batch $AL_BATCH --selectBatchSize $AL_SELECTBATCH --numClasses $AL_NUMCLASSES
+fi
+
+if [[ $RUN_STEP_9 -eq 1 ]]; then
+    echo
+    echo "[STEP 9] Domain Adaptation..."
+    $PYTHON_CMD Step_9_DomainAdaptation.py --sourceModel "$DA_SOURCE_MODEL" --sourceData "$DA_SOURCE_DATA" --targetData "$DA_TARGET_DATA" --epochs $DA_EPOCHS --project "$ACTUAL_PROJECT_DIR" --batch $DA_BATCH --imgsz $DA_IMGSZ
+fi
+
+if [[ $RUN_STEP_10 -eq 1 ]]; then
+    echo
+    echo "[STEP 10] Fairness and subgroup analysis..."
+    $PYTHON_CMD Step_10_Fairness.py --predictions "$FAIR_PREDICTIONS" --project "$ACTUAL_PROJECT_DIR"
 fi
 
 echo
