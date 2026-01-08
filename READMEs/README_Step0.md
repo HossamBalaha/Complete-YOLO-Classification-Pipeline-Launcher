@@ -46,12 +46,12 @@ development?”*
 
 ```mermaid
 graph TD
-A[Raw Dataset<br>(e.g., PH2 Dataset/)] --> B{Analyze Folder Structure}
-B -->|Nested Folders| C1[Class = folder name<br>e.g., PH2/Melanoma/img1.jpg]
-B -->|Flat Files| C2[Require DatasetConfig.json<br>(manual class mapping)]
-B -->|Mixed| C3[Hybrid detection<br>+ warnings]
-C1 & C2 & C3 --> D[Class Mapping:<br>Melanoma→0, Nevus→1, SK→2]
-D --> E[Sample Counts per Class]
+A["Raw Dataset<br>(e.g., PH2 Dataset/)"] --> B{"Analyze Folder Structure"}
+B -->|"Nested Folders"| C1["Class = folder name<br>e.g., PH2/Melanoma/img1.jpg"]
+B -->|"Flat Files"| C2["Require DatasetConfig.json<br>(manual class mapping)"]
+B -->|"Mixed"| C3["Hybrid detection<br>+ warnings"]
+C1 & C2 & C3 --> D["Class Mapping:<br>Melanoma→0, Nevus→1, SK→2"]
+D --> E["Sample Counts per Class"]
 ```
 
 ### 2. **Configuration Generation Phase**

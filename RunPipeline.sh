@@ -169,6 +169,12 @@ DATASET_CONFIG="dataset_config_template.json"
 # Output directory for prepared YOLO format dataset.
 OUTPUT_DIR="PreparedDataset-YOLO"
 
+# Optional Step 0 (Generate dataset config) settings (Args: --dataset, --output, --splits, --minSamples, --description)
+STEP0_OUTPUT=""          # e.g. "$DATASET_PATH/DatasetConfig.json" (if empty Step0 uses default)
+STEP0_SPLITS=""          # e.g. "train=0.8,val=0.1,test=0.1"
+STEP0_MIN_SAMPLES=""     # integer or empty
+STEP0_DESCRIPTION=""     # optional description for dataset
+
 # Append timestamp to project directory name?
 # 1 = yes (e.g., Experiments_20231216_143052).
 # 0 = no (use project name as-is).
@@ -176,9 +182,6 @@ TIMESTAMP_POSTFIX=0
 
 # Project directory where all results will be saved.
 PROJECT_DIR="Experiments"
-
-# Random seed for reproducibility.
-RANDOM_SEED=42
 
 # ========================================================================
 # STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
@@ -203,6 +206,12 @@ EXPERIMENT_NAME="Classification-Experiment"
 # Data split ratios (train/val/test must sum to <= 1.0).
 VAL_SPLIT=0.1
 TEST_SPLIT=0.1
+
+# Dataset balancing options (Step_1 Args: --balanceDataset, --balanceMethod, --minSamplesPerClass, --balanceTarget)
+BALANCE_DATASET=0
+BALANCE_METHOD="duplication"
+MIN_SAMPLES_PER_CLASS=""
+BALANCE_TARGET="max"
 
 # Comprehensive tuning configuration.
 # Enable tuning? 1 = yes (test multiple models), 0 = no (train single model).
@@ -232,6 +241,11 @@ RESUME_TUNING=0
 # 0 = no (keep existing experiments).
 CLEAN_START=0
 
+# CUDA and prediction-saving flags
+CUDA=0
+SAVE_PREDICTIONS=0
+MODELS_FILE="ModelsToTest.json"
+
 # ========================================================================
 # STEP 2 CONFIGURATION - Evaluation and Metrics Aggregation.
 # ========================================================================
@@ -247,6 +261,10 @@ EVAL_SPLIT="test"
 # Output filename for evaluation results.
 EVAL_OUTPUT="EvaluationResults.csv"
 
+# Fail fast and figures directory
+EVAL_FAIL_FAST=0
+EVAL_FIGURES_DIR="EvaluationFigures"
+
 # Additional evaluation/visualization flags (mirrored from .bat for parity).
 EVAL_HEAVY=0
 EVAL_EXPORT_FAILURES=0
@@ -258,6 +276,10 @@ MULTITRIAL_REEVAL_ONLY=0
 # ========================================================================
 # STEP 3 CONFIGURATION - Result Visualization.
 # ========================================================================
+
+# CSV input override for visualization (if empty uses project Step2 default)
+VIZ_CSV=""
+VIZ_OUTPUT=""  # optional output path for bubble plot
 
 # Figure size (WxH).
 VIZ_FIGSIZE="14x10"
@@ -272,6 +294,9 @@ VIZ_DPI=720
 # Path to prepared dataset for multi-trial.
 MULTITRIAL_DATASET="$OUTPUT_DIR"
 
+# Eval CSV override
+MULTITRIAL_EVALCSV=""
+
 # Number of independent trials to run.
 NUM_TRIALS=3
 
@@ -283,6 +308,12 @@ TRIAL_EPOCHS=4
 
 # Batch size for trial training.
 TRIAL_BATCH_SIZE=16
+
+# Optional per-trial hparams file
+MULTITRIAL_HPARAMS="hyperparameters.json"
+
+# Output directory for multi-trial results (defaults to ACTUAL_PROJECT_DIR if empty)
+MULTITRIAL_OUTPUT=""
 
 # ========================================================================
 # STEP 5 CONFIGURATION - Explainability (Gradient-Based Saliency).
@@ -302,19 +333,22 @@ EXPL_DEVICE="cpu"
 # Maximum images to process.
 EXPL_MAX_IMAGES=5
 
+# Image size for explainability (maps to --imgSize)
+EXPL_IMG_SIZE=640
+
 # Balance classes when selecting images? 1 = yes, 0 = no.
 EXPL_BALANCED=1
-
-# Input directory for explainability (contains class subdirectories).
-# Leave empty to use dataset path from run args.yaml.
-# Example: "Lung Cancer Dataset YOLO/test" or full path.
-EXPL_INPUT_DIR="Lung Cancer Dataset YOLO/test"
 
 # Optional output directory for explainability outputs (defaults under Experiments/Step5).
 EXPL_OUTPUT=""
 
 # Debug mode for explainability. 1 = verbose logging, 0 = normal.
 EXPL_DEBUG=0
+
+# Input directory for explainability (contains class subdirectories).
+# Leave empty to use dataset path from run args.yaml.
+# Example: "Lung Cancer Dataset YOLO/test" or full path.
+EXPL_INPUT_DIR="Lung Cancer Dataset YOLO/test"
 
 # CAM variant to use for explainability.
 # Choices: gradcam, gradcampp, xgradcam, eigencam, layercam, scorecam, ablationcam.
@@ -327,15 +361,74 @@ EXPL_FIGSIZE="14x12"
 EXPL_DPI=300
 EXPL_FONTSIZE=16
 
+# Additional explainability options mapped to Args.py
+EXPL_ALPHA=0.45
+EXPL_TOPN=20
+EXPL_CONTRAST=0
+
 # ========================================================================
-# OPTIONAL: Conda Environment Activation.
+# STEP 6 CONFIGURATION - Robustness (perturbation testing).
 # ========================================================================
 
-eval "$(conda shell.bash hook)"
-conda activate tf
-if [[ $? -ne 0 ]]; then
-    echo "WARNING: Failed to activate conda environment. Using system Python..."
-fi
+# Description: Runs the model across a set of perturbations and multiple levels.
+ROBUST_DATASET="$OUTPUT_DIR"
+ROBUST_MODEL=""
+ROBUST_PERTURBATIONS="gaussian,brightness,blur"
+ROBUST_LEVELS="5,10,20"
+ROBUST_BATCH=8
+ROBUST_MAXSAMPLES=200
+ROBUST_DPI=300
+
+# ========================================================================
+# STEP 7 CONFIGURATION - Compression and latency benchmarking.
+# ========================================================================
+
+COMP_MODEL=""
+COMP_METHOD="quantize"
+COMP_LEVELS="0.25,0.5,0.75"
+COMP_RUNS=20
+COMP_DPI=300
+
+# ========================================================================
+# STEP 8 CONFIGURATION - Active Learning (simulation).
+# ========================================================================
+
+AL_UNLABELED=""
+AL_MODEL=""
+AL_ITERATIONS=3
+AL_BATCH=10
+AL_SELECTBATCH=8
+AL_NUMCLASSES=3
+AL_DPI=300
+AL_CANDIDATE_MULTIPLIER=5
+AL_DIVERSITY_SAMPLING=0
+AL_CLUSTER_COUNT=10
+AL_AUTO_INGEST=0
+AL_INGEST_SIGNAL_PATH="$(pwd)/ingest.signal"
+AL_INGEST_LABELED_FOLDER="$(pwd)/IngestedLabels"
+AL_INGEST_TIMEOUT=86400
+AL_CONTINUE_ON_PARTIAL=0
+AL_BENEFIT_THRESHOLD=0.4
+AL_BENEFIT_WEIGHT_CLUSTER=0.4
+
+# ========================================================================
+# STEP 9 CONFIGURATION - Domain Adaptation.
+# ========================================================================
+
+DA_SOURCE_MODEL=""
+DA_SOURCE_DATA=""
+DA_TARGET_DATA=""
+DA_EPOCHS=5
+DA_BATCH=8
+DA_IMGSZ=224
+DA_DPI=300
+
+# ========================================================================
+# STEP 10 CONFIGURATION - Fairness and subgroup analysis.
+# ========================================================================
+
+FAIR_PREDICTIONS=""
+FAIR_DPI=300
 
 # ========================================================================
 # EXECUTION.
@@ -439,10 +532,24 @@ if [[ $RUN_STEP_0 -eq 1 ]]; then
     echo "Step 0: Generate dataset config (DatasetConfig.json)."
     echo "========================================================================"
     echo "Dataset path:    $DATASET_PATH"
-    echo "Output config:   $DATASET_PATH/DatasetConfig.json"
+    echo "Output config:   ${STEP0_OUTPUT:-$DATASET_PATH/DatasetConfig.json}"
     echo
     if [[ "$DRY_RUN" -eq 0 ]] 2>/dev/null; then
-        $PYTHON_CMD Step_0_GenerateConfig.py --dataset "$DATASET_PATH" --output "$DATASET_PATH/DatasetConfig.json"
+        CMD=("$PYTHON_CMD" Step_0_GenerateConfig.py --dataset "$DATASET_PATH")
+        if [[ -n "$STEP0_OUTPUT" ]]; then
+            CMD+=(--output "$STEP0_OUTPUT")
+        fi
+        if [[ -n "$STEP0_SPLITS" ]]; then
+            CMD+=(--splits "$STEP0_SPLITS")
+        fi
+        if [[ -n "$STEP0_MIN_SAMPLES" ]]; then
+            CMD+=(--minSamples "$STEP0_MIN_SAMPLES")
+        fi
+        if [[ -n "$STEP0_DESCRIPTION" ]]; then
+            CMD+=(--description "$STEP0_DESCRIPTION")
+        fi
+        echo "Running: ${CMD[*]}"
+        "${CMD[@]}"
     fi
 fi
 
@@ -476,6 +583,17 @@ if [[ $RUN_STEP_1 -eq 1 ]]; then
         STEP1_ARGS+=("--datasetConfig" "$DATASET_CONFIG")
     fi
 
+    if [[ $BALANCE_DATASET -eq 1 ]] 2>/dev/null; then
+        STEP1_ARGS+=("--balanceDataset")
+        STEP1_ARGS+=("--balanceMethod" "$BALANCE_METHOD")
+        if [[ -n "$MIN_SAMPLES_PER_CLASS" ]]; then
+            STEP1_ARGS+=("--minSamplesPerClass" "$MIN_SAMPLES_PER_CLASS")
+        fi
+        if [[ -n "$BALANCE_TARGET" ]]; then
+            STEP1_ARGS+=("--balanceTarget" "$BALANCE_TARGET")
+        fi
+    fi
+
     if [[ $ENABLE_TUNING -eq 1 ]]; then
         STEP1_ARGS+=("--tune")
         STEP1_ARGS+=("--tuneEpochs" "$TUNE_EPOCHS")
@@ -498,6 +616,18 @@ if [[ $RUN_STEP_1 -eq 1 ]]; then
         STEP1_ARGS+=("--clean")
     fi
 
+    if [[ $CUDA -eq 1 ]] 2>/dev/null; then
+        STEP1_ARGS+=("--cuda")
+    fi
+
+    if [[ $SAVE_PREDICTIONS -eq 1 ]] 2>/dev/null; then
+        STEP1_ARGS+=("--savePredictions")
+    fi
+
+    if [[ -n "$MODELS_FILE" ]]; then
+        STEP1_ARGS+=("--modelsFile" "$MODELS_FILE")
+    fi
+
     $PYTHON_CMD Step_1_Train.py "${STEP1_ARGS[@]}"
 
     if [[ $? -ne 0 ]]; then
@@ -511,19 +641,62 @@ if [[ $RUN_STEP_2 -eq 1 ]]; then
     echo
     echo "[STEP 2] Evaluating experiments..."
     # Use ACTUAL_PROJECT_DIR (may contain timestamp) to evaluate the actual outputs produced by Step 1
-    $PYTHON_CMD Step_2_Evaluate.py --project "$ACTUAL_PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --outputFileName "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
+    CMD=("$PYTHON_CMD" Step_2_Evaluate.py --project "$ACTUAL_PROJECT_DIR" --subset "$EVAL_SUBSET" --split "$EVAL_SPLIT" --outputFileName "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR")
+    if [[ $EVAL_FAIL_FAST -eq 1 ]] 2>/dev/null; then
+        CMD+=(--failFast)
+    fi
+    # heavy/exportFailures/ece flags appended via maybeHeavy earlier
+    if [[ -n "$maybeHeavy" ]]; then
+        # Expand maybeHeavy into the command array
+        for flag in $maybeHeavy; do
+            CMD+=("$flag")
+        done
+    fi
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
 fi
 
 if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
-    $PYTHON_CMD Step_3_Visualize.py --csv "$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI $maybeVizCalib $maybeVizFast
+    CSV_PATH="${VIZ_CSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
+    CMD=("$PYTHON_CMD" Step_3_Visualize.py --csv "$CSV_PATH" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI)
+    if [[ -n "$VIZ_OUTPUT" ]]; then
+        CMD+=(--output "$VIZ_OUTPUT")
+    fi
+    if [[ -n "$maybeVizCalib" ]]; then
+        for flag in $maybeVizCalib; do
+            CMD+=("$flag")
+        done
+    fi
+    if [[ -n "$maybeVizFast" ]]; then
+        for flag in $maybeVizFast; do
+            CMD+=("$flag")
+        done
+    fi
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
 fi
 
 if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo
     echo "[STEP 4] Multi-trial validation..."
-    $PYTHON_CMD Step_4_MultiTrial.py --evalCsv "$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "$ACTUAL_PROJECT_DIR" $maybeReevalOnly
+    EVAL_CSV_ARG="${MULTITRIAL_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
+    CMD=("$PYTHON_CMD" Step_4_MultiTrial.py --evalCsv "$EVAL_CSV_ARG" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "${MULTITRIAL_OUTPUT:-$ACTUAL_PROJECT_DIR}")
+    CMD+=(--trainSplit $TRIAL_TRAIN_SPLIT)
+    if [[ -n "$TRIAL_BATCH_SIZE" ]]; then
+        CMD+=(--batchSize $TRIAL_BATCH_SIZE)
+    fi
+    if [[ -n "$MULTITRIAL_HPARAMS" ]]; then
+        CMD+=(--hparams "$MULTITRIAL_HPARAMS")
+    fi
+    if [[ -n "$maybeReevalOnly" ]]; then
+        for flag in $maybeReevalOnly; do
+            CMD+=("$flag")
+        done
+    fi
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
 fi
 
 # ========================================================================
@@ -550,90 +723,108 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
     echo "Output dir:  $EXPL_OUTPUT"
     echo
 
-    # If user selected "all", run explainability for every supported cam type in sequence.
-    CAM_METHODS=(gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad integratedgradients occlusion gradxinput)
-
-    runOneMethod() {
-        local cam=$1
-        if [[ -n "$EXPL_WEIGHTS" ]]; then
-            CMD=("$PYTHON_CMD" Step_5_Explainability.py --weights "$EXPL_WEIGHTS" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$cam" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+    # Single invocation: pass the cam type to the explainability script (script handles 'all' internally)
+    if [[ -n "$EXPL_WEIGHTS" ]]; then
+        CMD=("$PYTHON_CMD" Step_5_Explainability.py --weights "$EXPL_WEIGHTS" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+        if [[ -n "$EXPL_INPUT_DIR" ]]; then
+            CMD+=(--inputDir "$EXPL_INPUT_DIR")
+        fi
+    else
+        if [[ -n "$EXPL_RUN" ]]; then
+            CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
             if [[ -n "$EXPL_INPUT_DIR" ]]; then
                 CMD+=(--inputDir "$EXPL_INPUT_DIR")
+            else
+                CMD+=(--split test)
             fi
         else
-            if [[ -n "$EXPL_RUN" ]]; then
-                # Pass the run directory to --model so the explainability script can discover weights under the run folder.
-                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$cam" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
-                if [[ -n "$EXPL_INPUT_DIR" ]]; then
-                    CMD+=(--inputDir "$EXPL_INPUT_DIR")
-                else
-                    CMD+=(--split test)
-                fi
-            else
-                echo "Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability."
-                return 0
-            fi
+            echo "Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability."
+            return 0
         fi
-        if [[ $EXPL_DEBUG -eq 1 ]] 2>/dev/null; then
-            CMD+=(--debug)
-        fi
-        if [[ -n "$EXPL_OUTPUT" ]]; then
-            CMD+=(--outputDir "$EXPL_OUTPUT")
-        fi
-        if [[ $EXPL_BALANCED -eq 1 ]] 2>/dev/null; then
-            CMD+=(--balanced)
-        fi
+    fi
+    if [[ $EXPL_DEBUG -eq 1 ]] 2>/dev/null; then
+        CMD+=(--debug)
+    fi
+    if [[ -n "$EXPL_OUTPUT" ]]; then
+        CMD+=(--outputDir "$EXPL_OUTPUT")
+    fi
+    if [[ $EXPL_BALANCED -eq 1 ]] 2>/dev/null; then
+        CMD+=(--balanced)
+    fi
+    # Additional explainability args
+    CMD+=(--imgSize $EXPL_IMG_SIZE)
+    CMD+=(--alpha $EXPL_ALPHA)
+    CMD+=(--topN $EXPL_TOPN)
+    if [[ $EXPL_CONTRAST -eq 1 ]] 2>/dev/null; then
+        CMD+=(--contrast)
+    fi
 
-        echo "Running: ${CMD[*]}"
-        "${CMD[@]}"
-        if [[ $? -ne 0 ]]; then
-            echo "ERROR: explainability failed for camType=$cam. Exiting." >&2
-            # Pause for interactive users if enabled (mirrors batch behavior).
-            if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
-                pauseIfInteractive
-            fi
-            exit 1
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 5 failed!" >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
         fi
-    }
-
-    if [[ "$EXPL_CAM_TYPE" = "all" ]]; then
-        for method in "${CAM_METHODS[@]}"; do
-            runOneMethod "$method"
-        done
-    else
-        # Single selected method.
-        runOneMethod "$EXPL_CAM_TYPE"
+        exit 1
     fi
 fi
 
 if [[ $RUN_STEP_6 -eq 1 ]]; then
     echo
     echo "[STEP 6] Robustness testing..."
-    $PYTHON_CMD Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --device "$ROBUST_DEVICE" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES
+    # Step6Args: --dataset --model --project --perturbations --levels --batch --maxSamples --dpi
+    $PYTHON_CMD Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES --dpi $ROBUST_DPI
 fi
 
 if [[ $RUN_STEP_7 -eq 1 ]]; then
     echo
     echo "[STEP 7] Compression and latency benchmarking..."
-    $PYTHON_CMD Step_7_Compression.py --model "$COMP_MODEL" --project "$ACTUAL_PROJECT_DIR" --method "$COMP_METHOD" --levels "$COMP_LEVELS" --device "$COMP_DEVICE" --runs $COMP_RUNS
+    # Step7Args: --model --project --method --levels --runs --dpi
+    $PYTHON_CMD Step_7_Compression.py --model "$COMP_MODEL" --project "$ACTUAL_PROJECT_DIR" --method "$COMP_METHOD" --levels "$COMP_LEVELS" --runs $COMP_RUNS --dpi $COMP_DPI
 fi
 
 if [[ $RUN_STEP_8 -eq 1 ]]; then
     echo
     echo "[STEP 8] Active Learning simulation..."
-    $PYTHON_CMD Step_8_ActiveLearning.py --unlabeled "$AL_UNLABELED" --model "$AL_MODEL" --project "$ACTUAL_PROJECT_DIR" --iterations $AL_ITERATIONS --batch $AL_BATCH --selectBatchSize $AL_SELECTBATCH --numClasses $AL_NUMCLASSES
+    CMD=("$PYTHON_CMD" Step_8_ActiveLearning.py --unlabeled "$AL_UNLABELED" --model "$AL_MODEL" --project "$ACTUAL_PROJECT_DIR" --iterations $AL_ITERATIONS --batch $AL_BATCH --selectBatchSize $AL_SELECTBATCH --numClasses $AL_NUMCLASSES --dpi $AL_DPI)
+    if [[ -n "$AL_CANDIDATE_MULTIPLIER" ]]; then
+        CMD+=(--candidateMultiplier $AL_CANDIDATE_MULTIPLIER)
+    fi
+    if [[ $AL_DIVERSITY_SAMPLING -eq 1 ]] 2>/dev/null; then
+        CMD+=(--diversitySampling)
+        CMD+=(--clusterCount $AL_CLUSTER_COUNT)
+    fi
+    if [[ $AL_AUTO_INGEST -eq 1 ]] 2>/dev/null; then
+        CMD+=(--autoIngest)
+        CMD+=(--ingestSignalPath "$AL_INGEST_SIGNAL_PATH")
+        CMD+=(--ingestLabeledFolder "$AL_INGEST_LABELED_FOLDER")
+        CMD+=(--ingestTimeout $AL_INGEST_TIMEOUT)
+        if [[ $AL_CONTINUE_ON_PARTIAL -eq 1 ]] 2>/dev/null; then
+            CMD+=(--continueOnPartial)
+        fi
+    fi
+    if [[ -n "$AL_BENEFIT_THRESHOLD" ]]; then
+        CMD+=(--benefitThreshold $AL_BENEFIT_THRESHOLD)
+    fi
+    if [[ -n "$AL_BENEFIT_WEIGHT_CLUSTER" ]]; then
+        CMD+=(--benefitWeightCluster $AL_BENEFIT_WEIGHT_CLUSTER)
+    fi
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
 fi
 
 if [[ $RUN_STEP_9 -eq 1 ]]; then
     echo
     echo "[STEP 9] Domain Adaptation..."
-    $PYTHON_CMD Step_9_DomainAdaptation.py --sourceModel "$DA_SOURCE_MODEL" --sourceData "$DA_SOURCE_DATA" --targetData "$DA_TARGET_DATA" --epochs $DA_EPOCHS --project "$ACTUAL_PROJECT_DIR" --batch $DA_BATCH --imgsz $DA_IMGSZ
+    $PYTHON_CMD Step_9_DomainAdaptation.py --sourceModel "$DA_SOURCE_MODEL" --sourceData "$DA_SOURCE_DATA" --targetData "$DA_TARGET_DATA" --epochs $DA_EPOCHS --project "$ACTUAL_PROJECT_DIR" --batch $DA_BATCH --imgsz $DA_IMGSZ --dpi $DA_DPI
 fi
 
 if [[ $RUN_STEP_10 -eq 1 ]]; then
     echo
     echo "[STEP 10] Fairness and subgroup analysis..."
-    $PYTHON_CMD Step_10_Fairness.py --predictions "$FAIR_PREDICTIONS" --project "$ACTUAL_PROJECT_DIR"
+    $PYTHON_CMD Step_10_Fairness.py --predictions "$FAIR_PREDICTIONS" --project "$ACTUAL_PROJECT_DIR" --dpi $FAIR_DPI
 fi
 
 echo

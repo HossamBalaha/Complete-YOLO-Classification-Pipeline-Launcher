@@ -233,24 +233,6 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 
 ---
 
-## 🤝 Contributing
-
-Contributions are welcome! Please see [`CONTRIBUTING.md`](CONTRIBUTING.md) for guidelines on:
-
-- Adding new perturbation types (Step 6)
-- Implementing CAM variants (Step 5)
-- Extending fairness metrics (Step 10)
-- Hardware-specific optimizations (Step 7/9)
-
-All contributions should:
-
-1. Maintain domain-agnostic design
-2. Include automated tests
-3. Update relevant READMEs
-4. Follow PEP-8 style
-
----
-
 ## 📜 License
 
 This project is licensed under **CC BY-NC 4.0** — free for research and non-commercial use.  
