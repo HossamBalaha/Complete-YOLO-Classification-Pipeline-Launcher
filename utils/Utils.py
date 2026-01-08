@@ -12,7 +12,7 @@ from sklearn.calibration import calibration_curve
 from sklearn.model_selection import train_test_split
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
-from HMB.PyTorchHelper import ApplyDynamicQuantizationTorch
+from HMB.YOLOHelper import MeasureLatencyWithUltralytics
 
 MAPPING_KEYS = [
   "name", "active", "lr0", "lrf", "momentum", "weight_decay", "warmup_epochs", "batch",
@@ -163,7 +163,7 @@ def CopyOrLinkFile(src: Path, dst: Path):
         # os.path.samefile may fail on Windows for non-existent files or across
         # filesystems, ignore and continue.
         pass
-    # Prefer copying to avoid hard links which may make files 'the same' at the filesystem level.
+    # Prefer copying to avoid hard links which may make files "the same" at the filesystem level.
     try:
       dst.parent.mkdir(parents=True, exist_ok=True)
       shutil.copy2(str(src), str(dst))
@@ -323,7 +323,7 @@ def PerformComprehensiveTuning(
       "mixup"        : 0.0
     }]
 
-  # Filter hyperparameter sets by 'active' flag unless user requested to include inactive sets.
+  # Filter hyperparameter sets by "active" flag unless user requested to include inactive sets.
   if (includeInactive):
     print("Including inactive hyperparameter sets due to --includeInactive flag.", flush=True)
   else:
@@ -851,7 +851,7 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
       uniqueResults.append(p)
   results = uniqueResults
 
-  # Filter out any directories named 'weights' (common mistake).
+  # Filter out any directories named "weights" (common mistake).
   results = [p for p in results if (p.name.lower() != "weights")]
 
   return results
@@ -1491,7 +1491,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
         print(f"Loading hyperparameters for config: {configName}", flush=True)
         hparams = LoadHyperparameters(hparamsJsonPath, configName)
         # Remove metadata keys that are not valid arguments for Ultralytics' `train` API.
-        # Hyperparameter entries in the JSON may contain fields like 'name' and 'active' used by the
+        # Hyperparameter entries in the JSON may contain fields like "name" and "active" used by the
         # pipeline for bookkeeping; these must not be forwarded to `YOLO.train` via **kwargs.
         for _k in ("name", "active", "description"):
           hparams.pop(_k, None)
@@ -2042,7 +2042,6 @@ def EvaluateOnPerturbations(
             # print(f"Applying JPEG compression with quality={int(max(10, min(95, int(level))))} to image {p}", flush=True)
             img2 = ApplyJPEGCompression(img, quality=int(max(10, min(95, int(level)))))
           else:
-            # print(f"Warning: Unknown perturbation '{perturb}'; using original image.", flush=True)
             img2 = img.filter(ImageFilter.GaussianBlur(radius=int(level)))
           batchImgs.append(img2)
         batchPreds = BatchPredict(model, batchImgs, batchSize=batchSize)
@@ -2088,63 +2087,6 @@ def EvaluateOnPerturbations(
   return reportPath
 
 
-def MeasureLatencyWithUltralytics(modelPath: str, runs: int = 20, warmup: int = 5):
-  try:
-    import importlib
-    ultralytics = importlib.import_module("ultralytics")
-    YOLO = getattr(ultralytics, "YOLO", None)
-    if (YOLO is None):
-      return None
-    model = YOLO(modelPath, task="classify", verbose=False)
-    # Create a single synthetic input image (RGB 224x224) and run multiple predictions.
-    import numpy as np
-    img = (np.random.rand(224, 224, 3) * 255).astype("uint8")
-    # Warmup.
-    for _ in range(max(1, warmup)):
-      try:
-        model.predict(img, verbose=False)
-      except Exception:
-        pass
-    # Timed runs.
-    start = time.perf_counter()
-    for _ in range(runs):
-      try:
-        model.predict(img, verbose=False)
-      except Exception:
-        pass
-    duration = time.perf_counter() - start
-    avgMs = (duration / runs) * 1000.0
-    return float(avgMs)
-  except Exception:
-    return None
-
-
-def SimulateCompressionReport(modelPath: str, method: str, level: float, outputDir: Path):
-  # Deterministic estimate based on input model size.
-  sizeMb = None
-  try:
-    sizeMb = round((Path(modelPath).stat().st_size / (1024.0 * 1024.0)), 3)
-  except Exception:
-    sizeMb = 10.0
-  # Compression factor heuristic.
-  factor = max(0.1, 1.0 - float(level))
-  newSize = round(sizeMb * factor, 3)
-  # Latency estimate inversely proportional to compression.
-  baseLatency = 50.0
-  latency = round(baseLatency * (0.6 + 0.4 * factor), 2)
-  report = {
-    "model"              : modelPath,
-    "method"             : method,
-    "level"              : level,
-    "original_size_mb"   : sizeMb,
-    "compressed_size_mb" : newSize,
-    "latency_ms_estimate": latency,
-  }
-  out = outputDir / f"Compression_{method}_{int(level * 100)}.json"
-  outputDir.mkdir(parents=True, exist_ok=True)
-  with open(out, "w", encoding="utf-8") as f:
-    json.dump(report, f, indent=2)
-  return out
 
 
 def EntropyFromProbs(probs: List[float]) -> float:
@@ -2170,11 +2112,6 @@ def SelectUncertainSamples(
   """
   # Try model-based entropy.
   try:
-    import importlib
-    ultralytics = importlib.import_module("ultralytics")
-    YOLO = getattr(ultralytics, "YOLO", None)
-    if (YOLO is None or modelPath is None):
-      raise ImportError("YOLO not available or no modelPath")
     model = YOLO(modelPath, task="classify", verbose=False)
     entropies = []
     # Process in small batches to avoid per-image overhead.
@@ -2191,7 +2128,7 @@ def SelectUncertainSamples(
             p = res.probs
             # Convert to list if possible.
             probs = None
-            if hasattr(p, "data"):
+            if (hasattr(p, "data")):
               try:
                 probs = p.data.cpu().numpy().tolist()
               except Exception:
@@ -2199,12 +2136,12 @@ def SelectUncertainSamples(
                   probs = p.numpy().tolist()
                 except Exception:
                   probs = None
-            elif hasattr(p, "numpy"):
+            elif (hasattr(p, "numpy")):
               try:
                 probs = p.numpy().tolist()
               except Exception:
                 probs = None
-            elif hasattr(p, "tolist"):
+            elif (hasattr(p, "tolist")):
               try:
                 probs = p.tolist()
               except Exception:
@@ -2226,7 +2163,7 @@ def SelectUncertainSamples(
 def SimulateLabeling(samples: List[str], numClasses: int = 3) -> dict:
   """Deterministic labeling for simulation.
 
-  If filename contains a class prefix like 'class_0', use that. Otherwise map hash->class.
+  If filename contains a class prefix like "class_0", use that. Otherwise map hash->class.
   """
   labels = {}
   for s in samples:

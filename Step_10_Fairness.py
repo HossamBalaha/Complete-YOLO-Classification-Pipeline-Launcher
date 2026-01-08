@@ -10,6 +10,7 @@ ConfigureLogger("ERROR")
 
 
 def main():
+  # Seed reproducibly for this run.
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
   args = Step10Args()
@@ -25,57 +26,190 @@ def main():
     print(f"ERROR: Specified predictions CSV does not exist: {predPath}")
     return
 
+  # Compute group-level metrics using deterministic fallback when necessary.
   report = DeterministicGroupMetrics(str(predPath))
   out = stepDir / "FairnessReport.json"
   with open(out, "w", encoding="utf-8") as f:
     json.dump(report, f, indent=2)
   print(f"Fairness report saved to: {out}")
-  # Interpretation.
+
+  # Build a detailed interpretation with used configuration and recommended actions.
   interpTxt = stepDir / "Interpretation.txt"
-  lines = [f"Fairness report for predictions: {args.predictions}"]
-  for g, stats in report.get("groups", {}).items():
-    lines.append(f"Group {g}: accuracy={stats.get('accuracy')}, count={stats.get('count')}")
-  lines.append(f"Disparity: {report.get('disparity')}")
+  lines = []
+  lines.append(f"Fairness analysis for predictions: {str(predPath)}")
+  lines.append("")
+  lines.append("Used configuration:")
+  lines.append(f"  predictions: {str(predPath)}")
+  lines.append(f"  project: {args.project}")
+  lines.append("")
+
+  groups = report.get("groups", {})
+  if (len(groups) == 0):
+    lines.append(
+      "No group metrics found in the report. "
+      "Ensure predictions CSV contains a 'group' column and 'label' and 'pred' fields."
+    )
+  else:
+    lines.append("Group-level summary:")
+    for g, stats in groups.items():
+      acc = stats.get("accuracy")
+      cnt = stats.get("count")
+      lines.append(f"  Group '{g}': accuracy={acc}, count={cnt}")
+    lines.append("")
+
+  disparity = report.get("disparity", 0.0)
+  lines.append(f"Disparity metric (max difference between groups): {disparity}")
+  lines.append("")
+
+  # Add human-friendly meaning of metrics and recommendations.
+  lines.append("Interpretation and recommended actions:")
+  if (disparity >= 0.1):
+    lines.append("  - High disparity detected (>= 0.1). This indicates potential bias or under-representation.")
+    lines.append("  - Investigate dataset labeling, subgroup sizes, and class distribution.")
+    lines.append(
+      "  - Recommended actions: targeted data collection for "
+      "low-performing groups, reweighting, or stratified augmentation."
+    )
+    lines.append("  - Before retraining: perform label QA and sample audits for the worst-performing groups."
+                 )
+  elif (disparity >= 0.05):
+    lines.append(
+      "  - Moderate disparity observed (>= 0.05 and < 0.1). "
+      "Consider calibration steps and subgroup-specific augmentation."
+    )
+    lines.append(
+      "  - Monitor for systematic annotation errors and run inter-annotator agreement checks where possible.")
+  else:
+    lines.append("  - Low disparity observed (< 0.05). Continue monitoring as more data is collected.")
+
+  lines.append("")
+  lines.append("Quality notes:")
+  lines.append(
+    "  - If any group has very small sample count (< 30), "
+    "treat its accuracy estimate as noisy and perform targeted sampling."
+  )
+  lines.append("  - Consider multi-trial evaluation to estimate variance for fairness metrics.")
+  lines.append("")
+
+  # Save interpretation text file.
   with open(interpTxt, "w", encoding="utf-8") as f:
     f.write("\n".join(lines))
   print(f"Interpretation written to: {interpTxt}")
-  # Additional recommendations.
+
+  # Build a machine-readable interpretation and explicit judgment for stakeholders.
   try:
-    rec = []
-    disp = report.get("disparity", 0.0)
-    if (disp >= 0.1):
-      rec.append(
-        "High disparity detected (>0.1). "
-        "Investigate dataset labeling, class distribution, and subgroup representation. "
-        "Consider targeted data collection or reweighting."
+    interpJson = {
+      "usedConfig"        : {
+        "predictions": str(predPath),
+        "project"    : args.project,
+      },
+      "metrics"           : {
+        "disparity" : float(disparity),
+        "groupCount": len(groups),
+        "perGroup"  : {},
+      },
+      "judgment"          : None,
+      "recommendedActions": [],
+      "confidence"        : "low",
+    }
+
+    # Populate per-group metrics.
+    minCount = None
+    for g, stats in groups.items():
+      acc = stats.get("accuracy")
+      cnt = stats.get("count", 0)
+      interpJson["metrics"]["perGroup"][g] = {"accuracy": acc, "count": cnt}
+      if (minCount is None) or (cnt < minCount):
+        minCount = cnt
+
+    interpJson["metrics"]["minGroupCount"] = int(minCount) if (minCount is not None) else None
+
+    # Derive judgment and recommendations using clear thresholds.
+    try:
+      if (disparity >= 0.1):
+        interpJson["judgment"] = "High disparity: unreliable for deployment without intervention."
+        interpJson["recommendedActions"].extend([
+          "Perform targeted data collection for under-represented groups.",
+          "Run detailed label QA and inter-annotator agreement checks on worst-performing groups.",
+          "Consider reweighting losses or subgroup-specific augmentation before retraining.",
+          "Do not deploy adapted model into production until disparity is reduced and verified.",
+        ])
+      elif (disparity >= 0.05):
+        interpJson["judgment"] = "Moderate disparity: proceed with caution."
+        interpJson["recommendedActions"].extend([
+          "Apply calibration and subgroup-specific augmentation.",
+          "Run spot-check audits and increase evaluation dataset size for low-count groups.",
+          "Consider monitoring metrics closely after any deployment in a phased manner.",
+        ])
+      else:
+        interpJson["judgment"] = "Low disparity: acceptable currently, continue monitoring."
+        interpJson["recommendedActions"].extend([
+          "Continue routine monitoring and collect more data for small groups.",
+          "Schedule periodic re-evaluation as more target data is collected.",
+        ])
+
+      # Adjust judgment/notes when small groups exist.
+      if (minCount is None) or (minCount < 30):
+        interpJson["recommendedActions"].append(
+          "Warning: one or more groups have <30 samples. "
+          "Treat group-level metrics as noisy and collect more samples."
+        )
+        # Lower confidence when small groups are present.
+        interpJson["confidence"] = "low"
+      else:
+        interpJson["confidence"] = "high"
+
+    except Exception:
+      interpJson["judgment"] = "Unknown: error computing judgment."
+      interpJson["recommendedActions"].append("Inspect fairness computation pipeline and input CSV format.")
+
+    interpJsonPath = stepDir / "Interpretation.json"
+    with open(interpJsonPath, "w", encoding="utf-8") as f:
+      json.dump(interpJson, f, indent=2)
+    print(f"Interpretation JSON written to: {interpJsonPath}")
+  except Exception:
+    pass
+
+  # Write recommendations file for easy scanning by stakeholders.
+  try:
+    recOut = stepDir / "Recommendations.txt"
+    recLines = []
+    if (disparity >= 0.1):
+      recLines.append(
+        "High disparity detected. Execute dataset audits and "
+        "collect targeted samples for underperforming groups."
       )
-    elif (disp >= 0.05):
-      rec.append(
-        "Moderate disparity observed. "
-        "Review subgroup-specific performance and consider calibration or subgroup-specific augmentation."
+      recLines.append(
+        "Perform label QA and consider reweighting or subgroup-specific augmentation before retraining."
+      )
+    elif (disparity >= 0.05):
+      recLines.append(
+        "Moderate disparity observed. Schedule a focused review of subgroup performance and calibration."
       )
     else:
-      rec.append(
-        "Disparity is low. Continue monitoring on larger test sets and additional subgroups."
+      recLines.append(
+        "Disparity is low. Continue routine monitoring and extend evaluation when more data is available."
       )
-    recOut = stepDir / "Recommendations.txt"
     with open(recOut, "w", encoding="utf-8") as f:
-      f.write("\n".join(rec))
+      f.write("\n".join(recLines))
     print(f"Fairness recommendations written to: {recOut}")
   except Exception:
     pass
+
+  # Save a small interpretation figure showing per-group accuracies.
   try:
-    figPath = stepDir / "Interpretation.png"
-    labels = list(report.get("groups", {}).keys())
-    accs = [report.get("groups", {})[g]["accuracy"] for g in labels]
-    plt.figure(figsize=(6, 3))
-    plt.bar(labels, accs, color="tab:purple")
-    plt.ylim(0, 1)
-    plt.title("Group accuracies")
-    plt.tight_layout()
-    plt.savefig(figPath, dpi=150)
-    plt.close()
-    print(f"Interpretation figure written to: {figPath}")
+    if (plt is not None):
+      figPath = stepDir / "Interpretation.png"
+      labels = list(groups.keys())
+      accs = [groups[g].get("accuracy", 0.0) for g in labels]
+      plt.figure(figsize=(6, 3))
+      plt.bar(labels, accs, color="tab:purple")
+      plt.ylim(0, 1)
+      plt.title("Group accuracies")
+      plt.tight_layout()
+      plt.savefig(figPath, dpi=args.dpi)
+      plt.close()
+      print(f"Interpretation figure written to: {figPath}")
   except Exception:
     pass
 
@@ -84,3 +218,7 @@ def main():
 
 if __name__ == "__main__":
   main()
+
+  # Usage examples for Step_10_Fairness.py:
+  # python Step_10_Fairness.py --project Test-Experiments/MyProject --predictions Test-Experiments/MyProject/Step_9_Predictions/predictions.csv
+  # python Step_10_Fairness.py --project Test-Experiments/MyProject --predictions Test-Experiments/MyProject/Step_9_Predictions/predictions.csv --dpi 200

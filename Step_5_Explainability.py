@@ -69,7 +69,12 @@ def main():
 
   for run in runs:
     print("\n" + "=" * 60)
-    weights = SelectWeights(run)
+    if (run.is_file()):
+      print(f"Processing specified model file: {run}", flush=True)
+      weights = run
+    else:
+      print(f"Processing run directory: {run}", flush=True)
+      weights = SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue

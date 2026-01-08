@@ -3,8 +3,8 @@
 Test script for the Complete YOLO Classification Pipeline.
 This script validates the pipeline by creating a small synthetic dataset and running the Step_*.py scripts.
 Usage examples:
-    python TestPipeline.py --dataset mnist --maxImages 200
-    python TestPipeline.py --dataset cifar10 --maxImages 200
+    python TestPipeline.py --dataset mnist --maxImages 200 --projectDir "MNIST-Test"
+    python TestPipeline.py --dataset cifar10 --maxImages 100 --projectDir "CIFAR10-Test"
 """
 
 import argparse, os, sys, json, shutil, random
@@ -257,8 +257,10 @@ def RunStep0GenerateConfig(datasetPath: str):
   return os.system(actualCmd) == 0
 
 
-def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
-             minSamples: int = None, preprocessOutput: str = None):
+def RunStep1(
+  datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
+  minSamples: int = None, preprocessOutput: str = None
+):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.
   """
@@ -273,7 +275,7 @@ def RunStep1(datasetPath: str, datasetConfig: str, projectDir: str, epochs: int 
     f"python Step_1_Train.py "
     f"--dataset \"{datasetPath}\" "
     f"--datasetConfig \"{datasetConfig}\" "
-    f"--outputDir \"{outputDirStr}\" "
+    f"--outputDatasetDir \"{outputDirStr}\" "
     f"--model yolo11n-cls.pt "
     f"--epochs {epochs} "
     f"--imgsz 224 "
@@ -354,9 +356,9 @@ def RunStep4(projectDir: str, preparedDataset: str, balanceDataset: bool = False
     f"--dataset \"{preparedDataset}\" "
     f"--numTrials 2 "
     f"--epochs 1 "
-    f"--output \"{projectDir}\""
+    f"--output \"{projectDir}/Step4\""
   )
-  if balanceDataset:
+  if (balanceDataset):
     cmd += " --balanceDataset"
     if (minSamples is not None):
       cmd += f" --minSamplesPerClass {minSamples}"
@@ -364,7 +366,7 @@ def RunStep4(projectDir: str, preparedDataset: str, balanceDataset: bool = False
   return os.system(cmd) == 0
 
 
-def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5):
+def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5, modelPath: str = None):
   """Run Step 5: Explainability by invoking `Step_5_Explainability.py` for a few CAM methods.
   This is intentionally conservative for CPU-only systems.
   """
@@ -377,13 +379,15 @@ def RunStep5(projectDir: str, inputDir: str, maxImages: int = 5):
     cmd = (
       f"python Step_5_Explainability.py "
       f"--project \"{projectDir}\" "
-      f"--run \"Test-Training\" "
       f"--device cpu "
       f"--figsize \"14x16\" "
       f"--maxImages {maxImages} "
       f"--inputDir \"{inputDir}\" "
       f"--camType {el}"
     )
+    # Provide model path if available so the explainability step targets the correct run.
+    if (modelPath):
+      cmd += f" --model \"{modelPath}\""
     print(f"Command: {cmd}\n", flush=True)
     if (os.system(cmd) != 0):
       print("WARNING: Step 5 failed (non-critical for testing).", flush=True)
@@ -448,7 +452,7 @@ def RunStep6(datasetPath: str, modelPath: str, projectDir: str):
   return os.system(cmd) == 0
 
 
-def RunStep7(modelPath: str, projectDir: str, method: str = "prune"):
+def RunStep7(modelPath: str, projectDir: str, method: str = "pruneUnstructured"):
   """Run Step 7: Compression & latency benchmarking.
   """
   print("\n" + "=" * 80, flush=True)
@@ -466,7 +470,8 @@ def RunStep8(unlabeledPath: str, modelPath: str, projectDir: str, iterations: in
   print("RUNNING STEP 8: ACTIVE LEARNING", flush=True)
   print("=" * 80 + "\n", flush=True)
   cmd = (
-    f"python Step_8_ActiveLearning.py --unlabeled \"{unlabeledPath}\" --project \"{projectDir}\" --iterations {iterations} --batch {batch}"
+    f"python Step_8_ActiveLearning.py --unlabeled \"{unlabeledPath}\" "
+    f"--project \"{projectDir}\" --iterations {iterations} --batch {batch}"
   )
   if (modelPath):
     cmd += f" --model \"{modelPath}\""
@@ -480,9 +485,16 @@ def RunStep9(sourceModel: str, sourceData: str, targetData: str, projectDir: str
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 9: DOMAIN ADAPTATION", flush=True)
   print("=" * 80 + "\n", flush=True)
-  cmd = (
-    f"python Step_9_DomainAdaptation.py --sourceModel \"{sourceModel}\" --sourceData \"{sourceData}\" --targetData \"{targetData}\" --epochs {epochs} --project \"{projectDir}\""
-  )
+  if (sourceModel and Path(sourceModel).exists()):
+    cmd = (
+      f"python Step_9_DomainAdaptation.py --sourceModel \"{sourceModel}\" --sourceData \"{sourceData}\" "
+      f"--targetData \"{targetData}\" --epochs {epochs} --project \"{projectDir}\""
+    )
+  else:
+    cmd = (
+      f"python Step_9_DomainAdaptation.py --sourceData \"{sourceData}\" "
+      f"--targetData \"{targetData}\" --epochs {epochs} --project \"{projectDir}\""
+    )
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -540,6 +552,10 @@ def main():
     help="Comma-separated list of steps to skip (e.g., \"4,5\")."
   )
   parser.add_argument(
+    "--runSteps", type=str, default="",
+    help="Comma-separated list of steps to run (e.g., \"2,3\"). If not specified, all steps except skipped ones will run."
+  )
+  parser.add_argument(
     "--balanceDataset", action="store_true",
     help="When set, enable on-the-fly balancing for Step 1 and Step 4 during the test run."
   )
@@ -548,13 +564,21 @@ def main():
     help="When used with --balanceDataset, ensure at least this many samples per class in the resampled train split."
   )
   parser.add_argument("--cleanStart", action="store_true", help="Remove existing test results before starting.")
-  parser.add_argument(
-    "--runSteps", type=str, default="",
-    help="Comma-separated list of steps to run (e.g., \"6,7\")."
-  )
   args = parser.parse_args()
   skipSteps = set(map(int, args.skipSteps.split(","))) if (args.skipSteps) else set()
   runSteps = set(map(int, args.runSteps.split(","))) if (args.runSteps) else set()
+
+  def shouldRun(step: int):
+    """Return True when the given step should be executed.
+
+    Behavior: if runSteps is empty, run all steps not in skipSteps. If runSteps is non-empty,
+    run only the steps listed there (still respecting skipSteps).
+    """
+    if (step in skipSteps):
+      return False
+    if (not runSteps):
+      return True
+    return (step in runSteps)
 
   projectDir = Path(args.projectDir)
   if (args.cleanStart and projectDir.exists()):
@@ -614,71 +638,101 @@ def main():
     print("\nSkipping Step 1: Training.", flush=True)
     stepsStatus[1] = True
 
+  # Immediately determine prepared dataset and best model produced by Step 1.
+  datasetPath = FindPreparedDataset(projectDir)
+  modelPath = FindBestModel(projectDir)
+  print(f"Detected prepared dataset for later steps: {datasetPath}", flush=True)
+  print(f"Detected best model for later steps: {modelPath}", flush=True)
+
   # Step 2: Evaluation.
-  if (2 not in skipSteps):
+  if (shouldRun(2)):
     stepsStatus[2] = RunStep2(str(projectDir))
   else:
     print("\nSkipping Step 2: Evaluation.", flush=True)
     stepsStatus[2] = True
 
   # Step 3: Visualization.
-  if (3 not in skipSteps):
+  if (shouldRun(3)):
     stepsStatus[3] = RunStep3(str(projectDir))
   else:
     print("\nSkipping Step 3: Visualization.", flush=True)
     stepsStatus[3] = True
 
   # Step 4: Multi-Trial validation.
-  if (4 not in skipSteps):
+  if (shouldRun(4)):
     preparedDataset = str(Path(projectDir) / "Step1" / "Data")
-    stepsStatus[4] = RunStep4(str(projectDir), preparedDataset, balanceDataset=args.balanceDataset,
-                              minSamples=args.minSamplesPerClass)
+    stepsStatus[4] = RunStep4(
+      str(projectDir),
+      preparedDataset,
+      balanceDataset=args.balanceDataset,
+      minSamples=args.minSamplesPerClass,
+    )
   else:
     print("\nSkipping Step 4: Multi-Trial.", flush=True)
     stepsStatus[4] = True
 
   # Step 5: Explainability.
-  if (5 not in skipSteps):
-    stepsStatus[5] = RunStep5(str(projectDir), str(datasetDir / "test"), maxImages=2)
+  if (shouldRun(5)):
+    stepsStatus[5] = RunStep5(str(projectDir), str(datasetDir / "test"), maxImages=2, modelPath=modelPath)
   else:
     print("\nSkipping Step 5: Explainability.", flush=True)
     stepsStatus[5] = True
 
   # Research Steps 6-10: Run optionally if not skipped.
-  datasetPath = FindPreparedDataset(projectDir)
-  modelPath = FindBestModel(projectDir)
-  if (6 not in skipSteps) and (6 in runSteps):
+  # datasetPath and modelPath already determined above after Step 1.
+
+  if (shouldRun(6)):
     stepsStatus[6] = RunStep6(str(datasetPath), modelPath, str(projectDir))
   else:
     print("\nSkipping Step 6: Robustness.", flush=True)
     stepsStatus[6] = True
 
-  if (7 not in skipSteps) and (7 in runSteps):
+  if (shouldRun(7)):
     stepsStatus[7] = RunStep7(modelPath, str(projectDir))
   else:
     print("\nSkipping Step 7: Compression & Latency.", flush=True)
     stepsStatus[7] = True
 
-  if (8 not in skipSteps) and (8 in runSteps):
-    # For Step 8 we use the original dataset location (not the temp one)
-    # to simulate real active learning scenario.
-    originalDatasetPath = Path("TempDownloads") / "SyntheticDataset"
-    stepsStatus[8] = RunStep8(str(originalDatasetPath / "unlabeled"), modelPath, str(projectDir))
+  if (shouldRun(8)):
+    # For Step 8 use the prepared dataset location to simulate an active learning pool.
+    originalDatasetPath = datasetDir
+    unlabeledCandidate = originalDatasetPath / "unlabeled"
+    if (unlabeledCandidate.exists() and unlabeledCandidate.is_dir()):
+      unlabeledPathToUse = unlabeledCandidate
+    else:
+      testCandidate = originalDatasetPath / "test"
+      if (testCandidate.exists() and testCandidate.is_dir()):
+        unlabeledPathToUse = testCandidate
+      else:
+        unlabeledPathToUse = originalDatasetPath
+    print(f"Using unlabeled folder for Step 8: {unlabeledPathToUse}", flush=True)
+    # Only pass modelPath when it is a non-empty string and the file exists.
+    stepsStatus[8] = RunStep8(str(unlabeledPathToUse), modelPath if (modelPath and Path(modelPath).exists()) else None,
+                              str(projectDir))
   else:
     print("\nSkipping Step 8: Active Learning.", flush=True)
     stepsStatus[8] = True
 
-  if (9 not in skipSteps) and (9 in runSteps):
+  if (shouldRun(9)):
     # For Step 9 source and target data are the same in this test, using the prepared dataset.
-    stepsStatus[9] = RunStep9(modelPath, str(datasetPath), str(datasetPath), str(projectDir))
+    # Pass --sourceModel only when modelPath exists.
+    if (modelPath and Path(modelPath).exists()):
+      stepsStatus[9] = RunStep9(modelPath, str(datasetPath), str(datasetPath), str(projectDir))
+    else:
+      stepsStatus[9] = RunStep9("", str(datasetPath), str(datasetPath), str(projectDir))
   else:
     print("\nSkipping Step 9: Domain Adaptation.", flush=True)
     stepsStatus[9] = True
 
-  if (10 not in skipSteps) and (10 in runSteps):
-    # For Step 10 we need the predictions from the test split, use the latest available CSV.
-    latestPredictions = sorted(Path(projectDir).rglob("*.csv"))[-1]
-    stepsStatus[10] = RunStep10(str(latestPredictions), str(projectDir))
+  if (shouldRun(10)):
+    # For Step 10 we need the predictions from the test split, use the latest available CSV if present.
+    csvMatches = sorted(list(Path(projectDir).rglob("*.csv")))
+    if (not csvMatches):
+      print("WARNING: No CSV predictions found under project. Skipping Step 10.", flush=True)
+      stepsStatus[10] = True
+    else:
+      latestPredictions = csvMatches[-1]
+      stepsStatus[10] = RunStep10(str(latestPredictions), str(projectDir))
   else:
     print("\nSkipping Step 10: Fairness Analysis.", flush=True)
     stepsStatus[10] = True

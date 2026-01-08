@@ -278,7 +278,8 @@ def Step3Args():
   )
   parser.add_argument(
     "--dpi",
-    type=int, default=300,
+    type=int,
+    default=300,
     help="DPI (dots per inch) for output figure (default: 300)."
   )
   parser.add_argument(
@@ -514,6 +515,12 @@ def Step6Args():
     default=200,
     help="Max test images to evaluate (for speed)."
   )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI (dots per inch) for output figure (default: 300)."
+  )
   args = parser.parse_args()
   return args
 
@@ -536,19 +543,30 @@ def Step7Args():
     "--method",
     type=str,
     default="quantize",
-    help="Compression method: prune|quantize"
+    choices=["quantize", "dynamic", "jit", "onnx", "pruneUnstructured", "all"],
+    help="Compression method: quantize|dynamic|jit|onnx|pruneUnstructured|all"
   )
   parser.add_argument(
     "--levels",
     type=str,
     default="0.25,0.5,0.75",
-    help="Comma-separated compression levels."
+    help=(
+      "Comma-separated compression levels. "
+      "Interpretation depends on method (e.g., sparsity for pruning, quant aggressiveness for quantization). "
+      "Use `all` to run all supported levels for the method."
+    )
   )
   parser.add_argument(
     "--runs",
     type=int,
     default=20,
     help="Number of runs for latency averaging."
+  )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI (dots per inch) for output figure (default: 300)."
   )
   args = parser.parse_args()
   return args
@@ -598,6 +616,70 @@ def Step8Args():
     default=3,
     help="Number of classes for deterministic labeling fallback."
   )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI (dots per inch) for output figure (default: 300)."
+  )
+  parser.add_argument(
+    "--candidateMultiplier",
+    type=int,
+    default=5,
+    help="Multiplier for candidate pool size (batch * candidateMultiplier)."
+  )
+  parser.add_argument(
+    "--diversitySampling",
+    action="store_true",
+    help="Enable embedding-based diversity sampling (clustering) among uncertain candidates."
+  )
+  parser.add_argument(
+    "--clusterCount",
+    type=int,
+    default=10,
+    help="Number of clusters to use when diversitySampling is enabled."
+  )
+  parser.add_argument(
+    "--autoIngest",
+    action="store_true",
+    help="Enable auto-ingest-and-continue human-in-the-loop mode. The step will wait for a signal or labeled folder."
+  )
+  parser.add_argument(
+    "--ingestSignalPath",
+    type=str,
+    default=str((Path(__file__).parent / "ingest.signal").resolve()),
+    help="Path to the ingest signal file that indicates human labeling is complete."
+  )
+  parser.add_argument(
+    "--ingestLabeledFolder",
+    type=str,
+    default=str((Path(__file__).parent / "IngestedLabels").resolve()),
+    help="Folder path where human-labeled files (e.g., labels.csv) are placed for ingestion."
+  )
+  parser.add_argument(
+    "--ingestTimeout",
+    type=int,
+    default=86400,
+    help="Timeout in seconds to wait for auto-ingest signal (default: 86400 = 24h)."
+  )
+  parser.add_argument(
+    "--continueOnPartial",
+    action="store_true",
+    help="When auto-ingest is enabled, continue processing even if only a partial set of labels is provided."
+  )
+  parser.add_argument(
+    "--benefitThreshold",
+    type=float,
+    default=0.4,
+    help="Minimum benefitScore threshold to mark an iteration as medium/high benefit."
+  )
+  parser.add_argument(
+    "--benefitWeightCluster",
+    type=float,
+    default=0.4,
+    help="Weight given to cluster coverage when computing benefitScore (0.0-1.0)."
+  )
+
   args = parser.parse_args()
   return args
 
@@ -640,6 +722,13 @@ def Step9Args():
     type=int,
     default=224
   )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI (dots per inch) for output figure (default: 300)."
+  )
+
   args = parser.parse_args()
   return args
 
@@ -658,5 +747,12 @@ def Step10Args():
     default="Experiments",
     help="Project dir to store report."
   )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI (dots per inch) for output figure (default: 300)."
+  )
+
   args = parser.parse_args()
   return args

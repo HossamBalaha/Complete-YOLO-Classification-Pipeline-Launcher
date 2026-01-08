@@ -461,7 +461,7 @@ if [[ $RUN_STEP_1 -eq 1 ]]; then
 
     STEP1_ARGS=(
         "--dataset" "$DATASET_PATH"
-        "--outputDir" "$OUTPUT_DIR"
+        "--outputDatasetDir" "$OUTPUT_DIR"
         "--model" "$MODEL"
         "--epochs" "$EPOCHS"
         "--imgsz" "$IMG_SIZE"
@@ -511,7 +511,7 @@ if [[ $RUN_STEP_2 -eq 1 ]]; then
     echo
     echo "[STEP 2] Evaluating experiments..."
     # Use ACTUAL_PROJECT_DIR (may contain timestamp) to evaluate the actual outputs produced by Step 1
-    $PYTHON_CMD Step_2_Evaluate.py --project "$ACTUAL_PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --output "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
+    $PYTHON_CMD Step_2_Evaluate.py --project "$ACTUAL_PROJECT_DIR" --subset $EVAL_SUBSET --split $EVAL_SPLIT --outputFileName "$EVAL_OUTPUT" --figuresDir "$EVAL_FIGURES_DIR" $maybeHeavy
 fi
 
 if [[ $RUN_STEP_3 -eq 1 ]]; then
@@ -562,7 +562,8 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
             fi
         else
             if [[ -n "$EXPL_RUN" ]]; then
-                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --run "$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$cam" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+                # Pass the run directory to --model so the explainability script can discover weights under the run folder.
+                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$cam" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
                 if [[ -n "$EXPL_INPUT_DIR" ]]; then
                     CMD+=(--inputDir "$EXPL_INPUT_DIR")
                 else

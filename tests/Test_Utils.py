@@ -278,16 +278,6 @@ def test_load_test_images_and_evaluate_on_perturbations(tmp_path, monkeypatch):
   data = json.loads(out.read_text(encoding="utf-8"))
   assert "perturbations" in data
 
-
-def test_simulate_compression_report(tmp_path):
-  fake_model = tmp_path / "m.pt"
-  fake_model.write_text("abcdef")
-  out = SimulateCompressionReport(str(fake_model), "gzip", 0.3, tmp_path)
-  assert out.exists()
-  txt = json.loads(out.read_text(encoding="utf-8"))
-  assert txt["method"] == "gzip"
-
-
 def test_interpret_prediction_with_various_prob_shapes():
   class P1:
     def tolist(self):

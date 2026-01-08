@@ -1,5 +1,6 @@
 import numpy as np
 import matplotlib.pyplot as plt
+from datetime import datetime, timezone
 from HMB.Initializations import SeedEverything
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
@@ -49,7 +50,12 @@ def main():
 
   for run in runs:
     print("\n" + "=" * 60)
-    weights = SelectWeights(run)
+    if (run.is_file()):
+      print(f"Processing specified model file: {run}", flush=True)
+      weights = run
+    else:
+      print(f"Processing run directory: {run}", flush=True)
+      weights = SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue
@@ -74,68 +80,173 @@ def main():
       interpTxt = storeDir / "Interpretation.txt"
       with open(reportPath, "r", encoding="utf-8") as f:
         report = json.load(f)
+
+      # Build a detailed interpretation report with per-perturbation analysis and actionable guidance.
       lines = []
-      lines.append(f"Robustness Report for dataset: {report.get('dataset')}")
-      # Collect stats per perturbation.
+      lines.append("Robustness Interpretation")
+      lines.append(f"Generated: {datetime.now(timezone.utc).isoformat()}")
+      lines.append(f"Dataset: {report.get('dataset')}")
+      lines.append(f"Model run: {run.name} | Weights: {modelPath}")
+      lines.append("")
+
+      # Collect overall and per-perturbation stats.
       overallAccs = []
       perturbSummaries = []
-      for p in report.get("perturbations", []):
-        perturbName = p.get("perturbation")
-        lvlAccs = []
-        lines.append(f"Perturbation: {perturbName}")
-        for lvl in p.get("levels", []):
-          acc = lvl.get("accuracy") if (lvl.get("accuracy") is not None) else 0.0
-          lvlAccs.append(float(acc))
-          lines.append(
-            f"  Level {lvl.get('level')}: accuracy={acc:.3f}, "
-            f"samples={lvl.get('samples')}, "
-            f"ece={lvl.get('ece') if (lvl.get('ece') is not None) else 'N/A'}"
-          )
-        if lvlAccs:
-          meanAcc = sum(lvlAccs) / len(lvlAccs)
-          worstAcc = min(lvlAccs)
-          perturbSummaries.append((perturbName, meanAcc, worstAcc))
-          overallAccs.extend(lvlAccs)
-      if overallAccs:
+      perPerturbDetails = []
+      for perturbEntry in report.get("perturbations", []):
+        perturbName = perturbEntry.get("perturbation")
+        levelAccs = []
+        levelSamples = []
+        levelEces = []
+        levelDetails = []
+        for levelEntry in perturbEntry.get("levels", []):
+          acc = levelEntry.get("accuracy") if (levelEntry.get("accuracy") is not None) else 0.0
+          samples = levelEntry.get("samples") or 0
+          ece = levelEntry.get("ece") if (levelEntry.get("ece") is not None) else None
+          levelAccs.append(float(acc))
+          levelSamples.append(int(samples))
+          if (ece is not None):
+            try:
+              levelEces.append(float(ece))
+            except Exception:
+              pass
+          levelDetails.append({
+            "level"   : levelEntry.get("level"),
+            "accuracy": float(acc),
+            "samples" : int(samples),
+            "ece"     : ece
+          })
+        if (levelAccs):
+          meanAcc = sum(levelAccs) / len(levelAccs)
+          bestAcc = max(levelAccs)
+          worstAcc = min(levelAccs)
+          # Record per-perturbation info for later summary and recommendations.
+          perturbSummaries.append((perturbName, meanAcc, bestAcc, worstAcc, levelDetails))
+          overallAccs.extend(levelAccs)
+
+      # Baseline and overall numbers.
+      if (overallAccs):
         baseline = max(overallAccs)
         avg = sum(overallAccs) / len(overallAccs)
         worst = min(overallAccs)
       else:
         baseline = avg = worst = 0.0
+
       lines.append("")
-      lines.append(
-        f"Summary: baseline_best_accuracy={baseline:.3f}, average_accuracy={avg:.3f}, worst_accuracy={worst:.3f}")
-      # Recommendations based on observed drops.
+      lines.append("Overall summary:")
+      lines.append(f"- Best observed accuracy (baseline): {baseline:.3f}")
+      lines.append(f"- Average accuracy across all perturbations/levels: {avg:.3f}")
+      lines.append(f"- Worst observed accuracy: {worst:.3f}")
+
+      # Per-perturbation detailed section.
       lines.append("")
-      lines.append("Recommendations:")
+      lines.append("Per-perturbation details:")
+      for (pname, meanAcc, bestAcc, worstAcc, details) in perturbSummaries:
+        dropFromBaseline = baseline - worstAcc
+        lines.append(f"\n{pname}:")
+        lines.append(f"  - mean accuracy: {meanAcc:.3f} | best: {bestAcc:.3f} | worst: {worstAcc:.3f}")
+        lines.append(f"  - max drop from baseline: {dropFromBaseline * 100:.1f}%")
+        # Level-by-level breakdown.
+        for detail in details:
+          levelVal = detail.get("level")
+          acc = detail.get("accuracy")
+          samples = detail.get("samples")
+          ece = detail.get("ece")
+          sampleNote = "" if (samples >= 30) else " (low sample count - interpret with caution)"
+          eceNote = (
+            f" | ece={ece:.3f}"
+            if (isinstance(ece, (int, float)))
+            else (f" | ece={ece}" if (ece is not None) else "")
+          )
+          lines.append(f"    - Level {levelVal}: acc={acc:.3f}, samples={samples}{sampleNote}{eceNote}")
+
+        # Actionable recommendation for this perturbation.
+        if (dropFromBaseline > 0.15):
+          lines.append(
+            "  => Recommendation: Large drop observed. Strongly consider adding this perturbation "
+            "to training augmentation, use adversarial/robust training, monitor calibration, or ensemble models."
+          )
+        elif (dropFromBaseline > 0.05):
+          lines.append(
+            "  => Recommendation: Moderate degradation. Try targeted augmentation, "
+            "temperature scaling for calibration, or collect more data at problematic levels."
+          )
+        else:
+          lines.append(
+            "  => Recommendation: Model performs reasonably; validate on larger sample sizes "
+            "and consider expanding perturbation types.")
+
+      # High-level recommendations and next steps.
+      lines.append("")
+      lines.append("High-level recommendations:")
       if ((baseline - worst) > 0.15):
         lines.append(
-          "- Significant accuracy drop observed under some perturbations (>15%). "
-          "Consider: augmenting training with those perturbations, adversarial/robust training, or model ensembling."
+          "- Significant robustness issues detected across tested perturbations (>15% drop). "
+          "Prioritize: augmentation with specific perturbations, adversarial/robust training, "
+          "evaluation on holdout sets, and model ensembling where appropriate."
         )
       elif ((baseline - worst) > 0.05):
-        lines.append("- Moderate accuracy gap detected. Consider targeted augmentation and calibration improvements.")
+        lines.append(
+          "- Moderate robustness variation detected. Consider targeted augmentations, "
+          "calibration (e.g., temperature scaling or label smoothing), and gathering "
+          "more evaluation samples for weak conditions.")
       else:
         lines.append(
-          "- Model appears relatively robust across tested perturbations. "
-          "Consider confirming on larger sample sizes or more perturbation types."
+          "- Minimal robustness degradation observed. Confirm findings by increasing "
+          "sample sizes and testing additional perturbation types (e.g., occlusion, blur, domain shifts)."
         )
-      # Per-perturbation note.
-      for name, meanAcc, worstAcc in perturbSummaries:
-        lines.append(f"- {name}: mean_acc={meanAcc:.3f}, worst_acc={worstAcc:.3f}.")
+
+      lines.append("")
+      lines.append("Notes and cautions:")
+      lines.append(
+        "- ECE (expected calibration error) values, when present, "
+        "indicate how well model confidences match accuracy; high ECE suggests recalibration is needed."
+      )
+      lines.append(
+        "- Small sample sizes per level reduce confidence in the measured accuracy; "
+        "aim for >=30 samples per level when possible."
+      )
+      lines.append(
+        "- If making deployment decisions, always re-evaluate accuracy on "
+        "your target environment and downstream tasks."
+      )
+
+      # Add an explanatory section describing the step and benefits.
+      lines.append("")
+      lines.append("Interpretation Help:")
+      lines.append(
+        "- What this step does: Evaluates how model accuracy and calibration change under controlled data "
+        "perturbations (for example: noise, brightness shifts, JPEG compression). This helps quantify model "
+        "sensitivity to input degradations."
+      )
+      lines.append(
+        "- Why it matters: Understanding robustness highlights failure modes that may occur in deployment "
+        "(poor lighting, compression artifacts, sensor noise). Addressing these can reduce unexpected model failures."
+      )
+      lines.append(
+        "- Practical next steps: If large drops are observed for a perturbation, augment training data with "
+        "that perturbation, consider robust/adversarial training, or apply calibration techniques like "
+        "temperature scaling. Validate any mitigation on a held-out test set before deployment."
+      )
+      lines.append(
+        "- How to use results: Use the per-perturbation and per-level breakdown to prioritize which corruptions "
+        "to simulate during training and which to collect more real-world data for."
+      )
+
       # Save interpretation file.
       with open(interpTxt, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
       print(f"Interpretation written to: {interpTxt}")
+
       # Optional visual: bar chart of accuracies if matplotlib is available.
       try:
         accs = []
         labels = []
-        for p in report.get("perturbations", []):
-          for lvl in p.get("levels", []):
-            labels.append(f"{p.get('perturbation')}:{lvl.get('level')}")
-            accs.append(lvl.get("accuracy") if lvl.get("accuracy") is not None else 0.0)
-        if accs:
+        for perturbEntry in report.get("perturbations", []):
+          for levelEntry in perturbEntry.get("levels", []):
+            labels.append(f"{perturbEntry.get('perturbation')}:{levelEntry.get('level')}")
+            accs.append(levelEntry.get("accuracy") if (levelEntry.get("accuracy") is not None) else 0.0)
+        if (accs):
           figPath = storeDir / "Interpretation.png"
           plt.figure(figsize=(8, 4))
           plt.bar(labels, accs, color="tab:blue")
@@ -143,7 +254,7 @@ def main():
           plt.ylabel("Top-1 Accuracy")
           plt.title("Robustness Accuracy by Perturbation and Level")
           plt.tight_layout()
-          plt.savefig(figPath, dpi=150)
+          plt.savefig(figPath, dpi=args.dpi)
           plt.close()
           print(f"Interpretation figure written to: {figPath}")
       except Exception:

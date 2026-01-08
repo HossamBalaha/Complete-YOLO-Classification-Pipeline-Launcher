@@ -296,7 +296,7 @@ REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants).
 REM ========================================================================
 
 REM Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set empty).
-REM Example: yolo11n-cls_Default.
+REM Example: yolo11n-cls_VeryLowLR.
 set "EXPL_RUN=yolo11n-cls_VeryLowLR"
 
 REM Alternatively, point to a specific weights file to explain.
@@ -451,9 +451,9 @@ if !RUN_STEP_1! equ 1 (
 
     REM Build the python command in a variable to avoid complex inline conditionals.
     if "!DATASET_CONFIG!" neq "" (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --datasetConfig \"!DATASET_CONFIG!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
+        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --datasetConfig \"!DATASET_CONFIG!\" --outputDatasetDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
     ) else (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
+        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --outputDatasetDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
     )
 
     REM Append optional flags based on configuration.
@@ -500,7 +500,7 @@ if !RUN_STEP_2! equ 1 (
       --project "!ACTUAL_PROJECT_DIR!" ^
       --subset !EVAL_SUBSET! ^
       --split !EVAL_SPLIT! ^
-      --output "!EVAL_OUTPUT!" --figuresDir "!EVAL_FIGURES_DIR!" %maybeHeavy%
+      --outputFileName "!EVAL_OUTPUT!" --figuresDir "!EVAL_FIGURES_DIR!" %maybeHeavy%
 
     if errorlevel 1 (
         echo "ERROR: Step 2 failed!"
@@ -553,7 +553,6 @@ if !RUN_STEP_4! equ 1 (
       --trainSplit !TRIAL_TRAIN_SPLIT! ^
       --epochs !TRIAL_EPOCHS! ^
       --batchSize !TRIAL_BATCH_SIZE! ^
-      --seed !RANDOM_SEED! ^
       --output "!ACTUAL_PROJECT_DIR!" %maybeReevalOnly%
 
     if errorlevel 1 (
@@ -595,7 +594,8 @@ if !RUN_STEP_5! equ 1 (
                 set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else if not "!EXPL_RUN!"=="" (
-                set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+                REM Pass the run directory to --model so the explainability script can discover weights under the run folder.
+                set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1\!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
                 if not "!EXPL_INPUT_DIR!"=="" (
                     set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
                 ) else (
@@ -623,380 +623,8 @@ if !RUN_STEP_5! equ 1 (
             set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
         ) else if not "!EXPL_RUN!"=="" (
-            set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
-            if not "!EXPL_INPUT_DIR!"=="" (
-                set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
-            ) else (
-                set "CMD=!CMD! --split test"
-            )
-        ) else (
-            echo "Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability."
-            if "%PAUSE_ON_ERROR%"=="1" pause
-            exit /b 0
-        )
-        if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
-        if not "!EXPL_OUTPUT!"=="" set "CMD=!CMD! --outputDir !EXPL_OUTPUT!"
-        if !EXPL_BALANCED! equ 1 set "CMD=!CMD! --balanced"
-
-        REM Use delayed expansion to run the command constructed above reliably inside parentheses.
-        echo "Running: !CMD!"
-        cmd /c !CMD!
-        if errorlevel 1 (
-            echo "ERROR: Step 5 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" pause
-            exit /b 1
-        )
-    )
-)
-
-REM ========================================================================
-REM STEP 6 CONFIGURATION - Robustness (perturbation testing).
-REM ========================================================================
-REM Description: Runs the model (or a deterministic simulator) across a set of
-REM perturbations (gaussian noise, brightness, blur, etc.) and multiple levels
-REM to produce a robustness report. Provide either a prepared YOLO dataset
-REM (ROBUST_DATASET) or a previously saved model path (ROBUST_MODEL).
-REM Example: set "ROBUST_DATASET=PreparedDataset-YOLO" and optionally
-REM "ROBUST_MODEL=Experiments\BestModel\weights\best.pt"
-set "ROBUST_DATASET=%OUTPUT_DIR%"
-set "ROBUST_MODEL="
-set "ROBUST_PERTURBATIONS=gaussian,brightness,blur"
-set "ROBUST_LEVELS=5,10,20"
-set "ROBUST_DEVICE=cpu"
-set "ROBUST_BATCH=8"
-set "ROBUST_MAXSAMPLES=200"
-
-REM ========================================================================
-REM STEP 7 CONFIGURATION - Compression and latency benchmarking.
-REM ========================================================================
-REM Description: Evaluate model size reductions and latency after compression
-REM methods (quantize/dynamic or simulated pruning). Set COMP_MODEL to point
-REM to the weights file you wish to compress/benchmark.
-REM Example: set "COMP_MODEL=Experiments\MyRun\weights\best.pt" and
-REM "COMP_METHOD=quantize".
-set "COMP_MODEL="
-set "COMP_METHOD=quantize"
-set "COMP_LEVELS=0.25,0.5,0.75"
-set "COMP_DEVICE=cpu"
-set "COMP_RUNS=20"
-
-REM ========================================================================
-REM STEP 8 CONFIGURATION - Active Learning (simulation).
-REM ========================================================================
-REM Description: Simulated active learning loop. Provide an "unlabeled" folder
-REM containing images to select from. If a model is provided it will be used
-REM for uncertainty-based selection; otherwise deterministic selection sim is used.
-REM Example: set "AL_UNLABELED=UnlabeledPool" and optionally "AL_MODEL=path\to\model.pt".
-set "AL_UNLABELED="
-set "AL_MODEL="
-set "AL_ITERATIONS=3"
-set "AL_BATCH=10"
-set "AL_SELECTBATCH=8"
-set "AL_NUMCLASSES=3"
-
-REM ========================================================================
-REM STEP 9 CONFIGURATION - Domain Adaptation.
-REM ========================================================================
-REM Description: Fine-tune a source model on a target dataset. Provide source
-REM model and paths to source and target datasets. If Ultralytics is unavailable
-REM a deterministic simulation is written to the report instead.
-REM Example: set "DA_SOURCE_MODEL=Experiments\Best.pt" and "DA_TARGET_DATA=Target-YOLO".
-set "DA_SOURCE_MODEL="
-set "DA_SOURCE_DATA="
-set "DA_TARGET_DATA="
-set "DA_EPOCHS=5"
-set "DA_BATCH=8"
-set "DA_IMGSZ=224"
-
-REM ========================================================================
-REM STEP 10 CONFIGURATION - Fairness and subgroup analysis.
-REM ========================================================================
-REM Description: Compute group-wise metrics and simple disparity measures from
-REM a Predictions.csv (per-image predictions). If not provided, a basic
-REM deterministic report may be generated.
-REM Example: set "FAIR_PREDICTIONS=Experiments\Step2\Predictions.csv".
-set "FAIR_PREDICTIONS="
-
-REM ========================================================================
-REM EXECUTION.
-REM ========================================================================
-
-REM Show a short pre-flight summary before execution.
-echo.
-echo "--------------------- Pre-flight summary."
-echo "Dataset path:    %DATASET_PATH%"
-echo "Dataset config:  %DATASET_CONFIG%"
-echo "Output dir:      %OUTPUT_DIR%"
-echo "Project dir:     %PROJECT_DIR%"
-echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5% RUN6=%RUN_STEP_6% RUN7=%RUN_STEP_7% RUN8=%RUN_STEP_8% RUN9=%RUN_STEP_9% RUN10=%RUN_STEP_10%"
-echo "List models:     %LIST_MODELS%"
-echo "-----------------------------------------------------------------------"
-
-REM NOTE FOR BEGINNERS: The values above are the options the script will use.
-REM  - If DATASET_PATH is not correct, Step 1 (training) will fail. Double-check the folder exists.
-REM  - OUTPUT_DIR may be created or overwritten by Step 1 when preparing the dataset.
-REM  - PROJECT_DIR is where you will find results like EvaluationResults.csv and model weights.
-
-REM Check whether dataset path exists and warn the user.
-if not exist "%DATASET_PATH%" (
-    echo.
-    echo "WARNING: The configured DATASET_PATH does NOT exist:"
-    echo "  %DATASET_PATH%"
-    echo "Please set the correct DATASET_PATH in this file before running Step 1."
-    set /p CONTINUE="Type C then Enter to cancel, or press Enter to continue anyway: "
-    if /I "%CONTINUE%"=="C" (
-        echo "Aborting per user request."
-        exit /b 1
-    )
-) else (
-    echo "DATASET_PATH found: %DATASET_PATH%"
-)
-
-REM Notify about OUTPUT_DIR and CLEAN_START implications.
-if exist "%OUTPUT_DIR%" (
-    if "%CLEAN_START%"=="1" (
-        echo.
-        echo "NOTE: CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: %OUTPUT_DIR%"
-    ) else (
-        echo.
-        echo "NOTE: OUTPUT_DIR already exists and may be reused/overwritten: %OUTPUT_DIR%"
-        echo "If you want a fresh start, set CLEAN_START=1 at the top of this file."
-    )
-) else (
-    echo "OUTPUT_DIR does not exist yet and will be created when needed: %OUTPUT_DIR%"
-)
-
-REM Quick check for core Python packages (detailed environment check).
-echo.
-echo "Environmental check: Python and core libraries."
-python -c "import sys, torch, ultralytics, matplotlib, pandas, sklearn, numpy; print(f'Python version: {sys.version}'); print(f'Torch version: {torch.__version__}'); print(f'ultralytics version: {ultralytics.__version__}'); print(f'Matplotlib version: {matplotlib.__version__}'); print(f'Pandas version: {pandas.__version__}'); print(f'Scikit-learn version: {sklearn.__version__}')"
-if errorlevel 1 (
-    echo "WARNING: One or more core Python packages failed to import. Ensure your environment is set up correctly (see README.md)."
-    set /p CONTINUE="Type C then Enter to cancel, or press Enter to continue anyway: "
-    if /I "%CONTINUE%"=="C" (
-        echo "Aborting per user request."
-        exit /b 1
-    )
-)
-
-REM Build flag strings.
-set "maybeHeavy="
-if %EVAL_HEAVY%==1 set "maybeHeavy=%maybeHeavy% --heavy"
-if %EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --exportFailures"
-if %EVAL_ECE%==1 set "maybeHeavy=%maybeHeavy% --ece"
-set "maybeVizCalib="
-if %VIZ_CALIBRATION%==1 set "maybeVizCalib=--calibration"
-set "maybeVizFast="
-if %VIZ_FAST%==1 set "maybeVizFast=--fast"
-set "maybeReevalOnly="
-if %MULTITRIAL_REEVAL_ONLY%==1 set "maybeReevalOnly=--reevalOnly"
-
-REM If DRY_RUN set, do not execute the following commands; exit after printing summaries.
-if "%DRY_RUN%"=="1" (
-    echo "DRY_RUN=1 set - exiting after printing command summaries."
-    exit /b 0
-)
-
-if !RUN_STEP_0! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 0: Generate dataset config (DatasetConfig.json)."
-    echo "========================================================================"
-    echo "Dataset:    %DATASET_PATH%"
-    echo "Output:     %DATASET_PATH%\DatasetConfig.json"
-    if "%DRY_RUN%"=="0" (
-        python Step_0_GenerateConfig.py --dataset "%DATASET_PATH%" --output "%DATASET_PATH%\DatasetConfig.json"
-    )
-)
-
-if !RUN_STEP_1! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 1: Training and Hyperparameter Tuning."
-    echo "========================================================================"
-    echo "NOTE: Step 1 will prepare the YOLO-format dataset in the Output dir and may overwrite files there."
-    echo "Dataset:        !DATASET_PATH!"
-    echo "Model:          !MODEL!"
-    echo "Epochs:         !EPOCHS!"
-    echo "Output:         !OUTPUT_DIR!"
-    echo "Tuning Enabled: !ENABLE_TUNING!"
-    echo.
-
-    REM Build the python command in a variable to avoid complex inline conditionals.
-    if "!DATASET_CONFIG!" neq "" (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --datasetConfig \"!DATASET_CONFIG!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
-    ) else (
-        set "CMD=python Step_1_Train.py --dataset \"!DATASET_PATH!\" --outputDir \"!OUTPUT_DIR!\" --model !MODEL! --epochs !EPOCHS! --imgsz !IMG_SIZE! --batch !BATCH_SIZE! --project \"!ACTUAL_PROJECT_DIR!\" --name \"!EXPERIMENT_NAME!\" --valSplit !VAL_SPLIT! --testSplit !TEST_SPLIT!"
-    )
-
-    REM Append optional flags based on configuration.
-    if "!ENABLE_TUNING!"=="1" (
-        set "CMD=!CMD! --tune --tuneEpochs !TUNE_EPOCHS! --hparamsFile \"!HYPERPARAMS_FILE!\""
-        REM If INCLUDE_INACTIVE or env var set, pass the include flag to the training script.
-        if "%INCLUDE_INACTIVE%"=="1" (
-            set "CMD=!CMD! --includeInactive"
-        )
-    )
-    if not "!MAX_EXPERIMENTS!"=="" (
-        set "CMD=!CMD! --maxExperiments !MAX_EXPERIMENTS!"
-    )
-    if "!RESUME_TUNING!"=="1" (
-        set "CMD=!CMD! --resume"
-    )
-    if "!CLEAN_START!"=="1" (
-        set "CMD=!CMD! --clean"
-    )
-
-    echo "Running: !CMD!"
-    cmd /c !CMD!
-
-    if errorlevel 1 (
-        echo "ERROR: Step 1 failed!"
-        if "%PAUSE_ON_ERROR%"=="1" pause
-        exit /b 1
-    )
-)
-
-if !RUN_STEP_2! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 2: Evaluate All Experiments."
-    echo "========================================================================"
-    echo "NOTE: Step 2 expects previous training/tuning results to exist under the project directory."
-    echo "Project:  !ACTUAL_PROJECT_DIR!"
-    echo "Subset:   !EVAL_SUBSET!"
-    echo "Split:    !EVAL_SPLIT!"
-    echo "Output:   !EVAL_OUTPUT!"
-    echo.
-
-    python Step_2_Evaluate.py ^
-      --project "!ACTUAL_PROJECT_DIR!" ^
-      --subset !EVAL_SUBSET! ^
-      --split !EVAL_SPLIT! ^
-      --output "!EVAL_OUTPUT!" --figuresDir "!EVAL_FIGURES_DIR!" %maybeHeavy%
-
-    if errorlevel 1 (
-        echo "ERROR: Step 2 failed!"
-        if "%PAUSE_ON_ERROR%"=="1" pause
-        exit /b 1
-    )
-)
-
-if !RUN_STEP_3! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 3: Visualize Results."
-    echo "========================================================================"
-    echo "NOTE: Visualization reads the CSV file generated by Step 2."
-    echo "CSV File:  !ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
-    echo "Figure:    !VIZ_FIGSIZE!"
-    echo "DPI:       !VIZ_DPI!"
-    echo.
-
-    python Step_3_Visualize.py ^
-      --csv "!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv" ^
-      --figsize !VIZ_FIGSIZE! ^
-      --dpi !VIZ_DPI! %maybeVizCalib% %maybeVizFast%
-
-    if errorlevel 1 (
-        echo "ERROR: Step 3 failed!"
-        if "%PAUSE_ON_ERROR%"=="1" pause
-        exit /b 1
-    )
-)
-
-if !RUN_STEP_4! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 4: Multi-Trial Robust Validation."
-    echo "========================================================================"
-    echo "NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests."
-    echo "Eval CSV:     !ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
-    echo "Dataset:      !MULTITRIAL_DATASET!"
-    echo "Trials:       !NUM_TRIALS!"
-    echo "Train Split:  !TRIAL_TRAIN_SPLIT!"
-    echo "Epochs:       !TRIAL_EPOCHS!"
-    echo "Batch Size:   !TRIAL_BATCH_SIZE!"
-    echo.
-
-    python Step_4_MultiTrial.py ^
-      --evalCsv "!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv" ^
-      --dataset "!MULTITRIAL_DATASET!" ^
-      --numTrials !NUM_TRIALS! ^
-      --trainSplit !TRIAL_TRAIN_SPLIT! ^
-      --epochs !TRIAL_EPOCHS! ^
-      --batchSize !TRIAL_BATCH_SIZE! ^
-      --seed !RANDOM_SEED! ^
-      --output "!ACTUAL_PROJECT_DIR!" %maybeReevalOnly%
-
-    if errorlevel 1 (
-        echo "ERROR: Step 4 failed!"
-        if "%PAUSE_ON_ERROR%"=="1" pause
-        exit /b 1
-    )
-)
-
-REM ========================================================================
-REM STEP 5: Explainability execution.
-REM ========================================================================
-
-if !RUN_STEP_5! equ 1 (
-    echo.
-    echo "========================================================================"
-    echo "Step 5: Explainability (Grad-CAM variants)."
-    echo "========================================================================"
-    echo "NOTE: Explainability reads a run or weights file and generates overlays in the Experiments folder."
-    echo "Project:     !ACTUAL_PROJECT_DIR!"
-    echo "Device:      !EXPL_DEVICE!"
-    echo "Max Images:  !EXPL_MAX_IMAGES!"
-    echo "CAM Type:    !EXPL_CAM_TYPE!"
-    echo "Balanced:    !EXPL_BALANCED!"
-    echo "Debug:       !EXPL_DEBUG!"
-    if "!EXPL_WEIGHTS!" neq "" (
-        echo "Weights:     !EXPL_WEIGHTS!"
-    ) else (
-        echo "Run:         !EXPL_RUN!"
-    )
-    echo "Output dir:  !EXPL_OUTPUT!"
-    echo.
-
-    REM Support EXPL_CAM_TYPE=all to run all supported methods in sequence.
-    if /I "!EXPL_CAM_TYPE!"=="all" (
-        REM Iterate through list of methods.
-        for %%M in (gradcam gradcampp xgradcam eigencam layercam scorecam ablationcam saliency smoothgrad integratedgradients occlusion gradxinput) do (
-            if not "!EXPL_WEIGHTS!"=="" (
-                set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
-                if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
-            ) else if not "!EXPL_RUN!"=="" (
-                set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType %%M --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
-                if not "!EXPL_INPUT_DIR!"=="" (
-                    set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
-                ) else (
-                    set "CMD=!CMD! --split test"
-                )
-            ) else (
-                echo "Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability."
-                if "%PAUSE_ON_ERROR%"=="1" pause
-                exit /b 0
-            )
-            if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
-            if not "!EXPL_OUTPUT!"=="" set "CMD=!CMD! --outputDir !EXPL_OUTPUT!"
-
-            echo "Running: !CMD!"
-            cmd /c !CMD!
-            if errorlevel 1 (
-                echo "ERROR: explainability failed for camType=%%M. Exiting."
-                if "%PAUSE_ON_ERROR%"=="1" pause
-                exit /b 1
-            )
-        )
-    ) else (
-        REM Single selected method behavior (preserve previous logic).
-        if not "!EXPL_WEIGHTS!"=="" (
-            set "CMD=python Step_5_Explainability.py --weights "!EXPL_WEIGHTS!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
-            if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
-        ) else if not "!EXPL_RUN!"=="" (
-            set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --run "!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
+            REM Pass the run directory to --model so the explainability script can discover weights under the run folder.
+            set "CMD=python Step_5_Explainability.py --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1\!EXPL_RUN!" --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
             if not "!EXPL_INPUT_DIR!"=="" (
                 set "CMD=!CMD! --inputDir "!EXPL_INPUT_DIR!""
             ) else (
