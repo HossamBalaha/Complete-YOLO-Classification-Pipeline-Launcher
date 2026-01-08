@@ -322,6 +322,50 @@ set "FAIR_PREDICTIONS="
 set "FAIR_DPI=300"
 
 REM ========================================================================
+REM CONFIGURATION & MAINTENANCE NOTES
+REM ========================================================================
+REM IMPORTANT: The variables declared in the CONFIGURATION sections below are
+REM directly mapped to the command-line arguments accepted by the step scripts
+REM (see Args.py). When you add/remove/rename args in Args.py you MUST update
+REM these launchers so the variable names and the command-line building logic
+REM stay in sync.
+REM
+REM Guidelines:
+REM  - Each STEP_N configuration block (STEP 1..STEP 10) contains variables that
+REM    are passed to the corresponding Python script (Step_N_*.py). Example
+REM    mapping (non-exhaustive):
+REM      * Step 1 (training): MODEL -> --model, EPOCHS -> --epochs, IMG_SIZE -> --imgsz,
+REM        BATCH_SIZE -> --batch, ENABLE_TUNING -> --tune, HYPERPARAMS_FILE -> --hparamsFile
+REM      * Step 2 (evaluate): EVAL_OUTPUT -> --outputFileName, EVAL_FAIL_FAST -> --failFast,
+REM        EVAL_HEAVY -> --heavy
+REM      * Step 3 (visualize): VIZ_CSV -> --csv, VIZ_OUTPUT -> --output, VIZ_FIGSIZE -> --figsize,
+REM        VIZ_DPI -> --dpi
+REM      * Step 4 (multi-trial): MULTITRIAL_EVALCSV -> --evalCsv, MULTITRIAL_HPARAMS -> --hparams,
+REM        MULTITRIAL_OUTPUT -> --output
+REM      * Step 5 (explainability): EXPL_RUN / EXPL_WEIGHTS -> --model / --weights,
+REM        EXPL_CAM_TYPE -> --camType (use "all" to request all CAM variants; the explainability
+REM        script handles iterating internally), EXPL_IMG_SIZE -> --imgSize, EXPL_ALPHA -> --alpha,
+REM        EXPL_TOPN -> --topN, EXPL_CONTRAST -> --contrast
+REM      * Step 6 (robustness): ROBUST_PERTURBATIONS -> --perturbations, ROBUST_LEVELS -> --levels,
+REM        ROBUST_BATCH -> --batch, ROBUST_MAXSAMPLES -> --maxSamples
+REM      * Step 7 (compression): COMP_METHOD -> --method, COMP_LEVELS -> --levels, COMP_RUNS -> --runs
+REM      * Step 8 (active learning): AL_UNLABELED -> --unlabeled, AL_ITERATIONS -> --iterations,
+REM        AL_BATCH -> --batch, AL_AUTO_INGEST -> --autoIngest, etc.
+REM      * Step 9 (domain adaptation): DA_SOURCE_MODEL -> --sourceModel, DA_SOURCE_DATA -> --sourceData,
+REM        DA_TARGET_DATA -> --targetData
+REM      * Step 10 (fairness): FAIR_PREDICTIONS -> --predictions
+REM
+REM Notes:
+REM  - Keep this block updated if Args.py changes. This block is intentionally
+REM    concise; consult Args.py for the full list of accepted flags and choices.
+REM  - Step 5: If you set EXPL_CAM_TYPE="all" the explainability script will
+REM    run all supported attribution/CAM methods internally; the launcher only
+REM    needs to pass the single --camType value.
+REM
+REM End of configuration notes.
+REM ========================================================================
+
+REM ========================================================================
 REM EXECUTION.
 REM ========================================================================
 
@@ -703,7 +747,7 @@ if "%RUN_STEP_9%"=="1" (
 if "%RUN_STEP_10%"=="1" (
         echo.
         echo "[STEP 10] Fairness and subgroup analysis..."
-        "%PYTHON_CMD%" Step_10_Fairness.py --predictions "!FAIR_PREDICTIONS!" --project "!ACTUAL_PROJECT_DIR!" --dpi !FAIR_DPI!
+        "%PYTHON_CMD%" Step 10_Fairness.py --predictions "!FAIR_PREDICTIONS!" --project "!ACTUAL_PROJECT_DIR!" --dpi !FAIR_DPI!
         if errorlevel 1 (
             echo "ERROR: Step 10 failed!"
             if "%PAUSE_ON_ERROR%"=="1" (

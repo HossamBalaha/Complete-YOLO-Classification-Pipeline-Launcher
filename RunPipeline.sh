@@ -147,6 +147,9 @@ DRY_RUN=0
 # List models preflight flag: set to 1 to list parsed models and exit.
 LIST_MODELS=0
 
+# List hyperparameter sets preflight flag: set to 1 to list hparams and exit.
+LIST_HPARAMS=0
+
 # Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error (useful when double-clicking the script).
 # Set to 0 to exit immediately on errors (useful for CI / unattended runs).
 PAUSE_ON_ERROR=1
@@ -431,6 +434,49 @@ FAIR_PREDICTIONS=""
 FAIR_DPI=300
 
 # ========================================================================
+# CONFIGURATION & MAINTENANCE NOTES
+# ========================================================================
+# IMPORTANT: The variables declared in the CONFIGURATION sections below are
+# directly mapped to the command-line arguments accepted by the step scripts
+# (see Args.py). When you add/remove/rename args in Args.py you MUST update
+# these launchers so the variable names and the command-line building logic
+# stay in sync.
+#
+# Guidelines:
+#  - Each STEP_N configuration block (STEP 1..STEP 10) contains variables that
+#    are passed to the corresponding Python script (Step_N_*.py). Example
+#    mapping (non-exhaustive):
+#      * Step 1 (training): MODEL -> --model, EPOCHS -> --epochs, IMG_SIZE -> --imgsz,
+#        BATCH_SIZE -> --batch, ENABLE_TUNING -> --tune, HYPERPARAMS_FILE -> --hparamsFile
+#      * Step 2 (evaluate): EVAL_OUTPUT -> --outputFileName, EVAL_FAIL_FAST -> --failFast,
+#        EVAL_HEAVY -> --heavy
+#      * Step 3 (visualize): VIZ_CSV -> --csv, VIZ_OUTPUT -> --output, VIZ_FIGSIZE -> --figsize,
+#        VIZ_DPI -> --dpi
+#      * Step 4 (multi-trial): MULTITRIAL_EVALCSV -> --evalCsv, MULTITRIAL_HPARAMS -> --hparams,
+#        MULTITRIAL_OUTPUT -> --output
+#      * Step 5 (explainability): EXPL_RUN / EXPL_WEIGHTS -> --model / --weights,
+#        EXPL_CAM_TYPE -> --camType (use "all" to request all CAM variants; the explainability
+#        script handles iterating internally), EXPL_IMG_SIZE -> --imgSize, EXPL_ALPHA -> --alpha,
+#        EXPL_TOPN -> --topN, EXPL_CONTRAST -> --contrast
+#      * Step 6 (robustness): ROBUST_PERTURBATIONS -> --perturbations, ROBUST_LEVELS -> --levels,
+#        ROBUST_BATCH -> --batch, ROBUST_MAXSAMPLES -> --maxSamples
+#      * Step 7 (compression): COMP_METHOD -> --method, COMP_LEVELS -> --levels, COMP_RUNS -> --runs
+#      * Step 8 (active learning): AL_UNLABELED -> --unlabeled, AL_ITERATIONS -> --iterations,
+#        AL_BATCH -> --batch, AL_AUTO_INGEST -> --autoIngest, etc.
+#      * Step 9 (domain adaptation): DA_SOURCE_MODEL -> --sourceModel, DA_SOURCE_DATA -> --sourceData,
+#        DA_TARGET_DATA -> --targetData
+#      * Step 10 (fairness): FAIR_PREDICTIONS -> --predictions
+#
+# Notes:
+#  - Keep this block updated if Args.py changes. This block is intentionally
+#    concise; consult Args.py for the full list of accepted flags and choices.
+#  - Step 5: If you set EXPL_CAM_TYPE="all" the explainability script will
+#    run all supported attribution/CAM methods internally; launcher only needs
+#    to pass the single --camType value.
+#
+# End of configuration notes.
+
+# ========================================================================
 # EXECUTION.
 # ========================================================================
 
@@ -660,7 +706,7 @@ if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
     CSV_PATH="${VIZ_CSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
-    CMD=("$PYTHON_CMD" Step_3_Visualize.py --csv "$CSV_PATH" --figsize $VIZ_FIGSIZE --dpi $VIZ_DPI)
+    CMD=("$PYTHON_CMD" "Step_3_Visualize.py" "--csv" "$CSV_PATH" "--figsize" "$VIZ_FIGSIZE" "--dpi" "$VIZ_DPI")
     if [[ -n "$VIZ_OUTPUT" ]]; then
         CMD+=(--output "$VIZ_OUTPUT")
     fi
@@ -682,10 +728,10 @@ if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo
     echo "[STEP 4] Multi-trial validation..."
     EVAL_CSV_ARG="${MULTITRIAL_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
-    CMD=("$PYTHON_CMD" Step_4_MultiTrial.py --evalCsv "$EVAL_CSV_ARG" --dataset "$MULTITRIAL_DATASET" --numTrials $NUM_TRIALS --epochs $TRIAL_EPOCHS --output "${MULTITRIAL_OUTPUT:-$ACTUAL_PROJECT_DIR}")
-    CMD+=(--trainSplit $TRIAL_TRAIN_SPLIT)
+    CMD=("$PYTHON_CMD" "Step_4_MultiTrial.py" "--evalCsv" "$EVAL_CSV_ARG" "--dataset" "$MULTITRIAL_DATASET" "--numTrials" "$NUM_TRIALS" "--epochs" "$TRIAL_EPOCHS" "--output" "${MULTITRIAL_OUTPUT:-$ACTUAL_PROJECT_DIR}")
+    CMD+=("--trainSplit" "$TRIAL_TRAIN_SPLIT")
     if [[ -n "$TRIAL_BATCH_SIZE" ]]; then
-        CMD+=(--batchSize $TRIAL_BATCH_SIZE)
+        CMD+=("--batchSize" "$TRIAL_BATCH_SIZE")
     fi
     if [[ -n "$MULTITRIAL_HPARAMS" ]]; then
         CMD+=(--hparams "$MULTITRIAL_HPARAMS")
@@ -746,15 +792,15 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
         CMD+=(--debug)
     fi
     if [[ -n "$EXPL_OUTPUT" ]]; then
-        CMD+=(--outputDir "$EXPL_OUTPUT")
+        CMD+=("--outputDir" "$EXPL_OUTPUT")
     fi
     if [[ $EXPL_BALANCED -eq 1 ]] 2>/dev/null; then
-        CMD+=(--balanced)
+        CMD+=("--balanced")
     fi
     # Additional explainability args
-    CMD+=(--imgSize $EXPL_IMG_SIZE)
-    CMD+=(--alpha $EXPL_ALPHA)
-    CMD+=(--topN $EXPL_TOPN)
+    CMD+=("--imgSize" "$EXPL_IMG_SIZE")
+    CMD+=("--alpha" "$EXPL_ALPHA")
+    CMD+=("--topN" "$EXPL_TOPN")
     if [[ $EXPL_CONTRAST -eq 1 ]] 2>/dev/null; then
         CMD+=(--contrast)
     fi
@@ -787,28 +833,28 @@ fi
 if [[ $RUN_STEP_8 -eq 1 ]]; then
     echo
     echo "[STEP 8] Active Learning simulation..."
-    CMD=("$PYTHON_CMD" Step_8_ActiveLearning.py --unlabeled "$AL_UNLABELED" --model "$AL_MODEL" --project "$ACTUAL_PROJECT_DIR" --iterations $AL_ITERATIONS --batch $AL_BATCH --selectBatchSize $AL_SELECTBATCH --numClasses $AL_NUMCLASSES --dpi $AL_DPI)
+    CMD=("$PYTHON_CMD" "Step_8_ActiveLearning.py" "--unlabeled" "$AL_UNLABELED" "--model" "$AL_MODEL" "--project" "$ACTUAL_PROJECT_DIR" "--iterations" "$AL_ITERATIONS" "--batch" "$AL_BATCH" "--selectBatchSize" "$AL_SELECTBATCH" "--numClasses" "$AL_NUMCLASSES" "--dpi" "$AL_DPI")
     if [[ -n "$AL_CANDIDATE_MULTIPLIER" ]]; then
-        CMD+=(--candidateMultiplier $AL_CANDIDATE_MULTIPLIER)
+        CMD+=("--candidateMultiplier" "$AL_CANDIDATE_MULTIPLIER")
     fi
     if [[ $AL_DIVERSITY_SAMPLING -eq 1 ]] 2>/dev/null; then
-        CMD+=(--diversitySampling)
-        CMD+=(--clusterCount $AL_CLUSTER_COUNT)
+        CMD+=("--diversitySampling")
+        CMD+=("--clusterCount" "$AL_CLUSTER_COUNT")
     fi
     if [[ $AL_AUTO_INGEST -eq 1 ]] 2>/dev/null; then
-        CMD+=(--autoIngest)
-        CMD+=(--ingestSignalPath "$AL_INGEST_SIGNAL_PATH")
-        CMD+=(--ingestLabeledFolder "$AL_INGEST_LABELED_FOLDER")
-        CMD+=(--ingestTimeout $AL_INGEST_TIMEOUT)
+        CMD+=("--autoIngest")
+        CMD+=("--ingestSignalPath" "$AL_INGEST_SIGNAL_PATH")
+        CMD+=("--ingestLabeledFolder" "$AL_INGEST_LABELED_FOLDER")
+        CMD+=("--ingestTimeout" "$AL_INGEST_TIMEOUT")
         if [[ $AL_CONTINUE_ON_PARTIAL -eq 1 ]] 2>/dev/null; then
-            CMD+=(--continueOnPartial)
+            CMD+=("--continueOnPartial")
         fi
     fi
     if [[ -n "$AL_BENEFIT_THRESHOLD" ]]; then
-        CMD+=(--benefitThreshold $AL_BENEFIT_THRESHOLD)
+        CMD+=("--benefitThreshold" "$AL_BENEFIT_THRESHOLD")
     fi
     if [[ -n "$AL_BENEFIT_WEIGHT_CLUSTER" ]]; then
-        CMD+=(--benefitWeightCluster $AL_BENEFIT_WEIGHT_CLUSTER)
+        CMD+=("--benefitWeightCluster" "$AL_BENEFIT_WEIGHT_CLUSTER")
     fi
 
     echo "Running: ${CMD[*]}"
