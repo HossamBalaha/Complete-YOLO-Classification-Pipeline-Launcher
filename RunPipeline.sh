@@ -22,6 +22,8 @@
 #   Step 8: Active Learning simulation / selection workflows.
 #   Step 9: Domain Adaptation (fine-tune on target dataset).
 #  Step 10: Fairness & subgroup analysis (group metrics, disparity).
+#  Step 11: Drift Detection.
+#  Step 12: Model Calibration.
 # Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
 # Edit the CONFIGURATION section below to customize all parameters.
 # ========================================================================
@@ -56,7 +58,7 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  RunPipeline.sh --help     Show this help message and exit."
     echo
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..10    Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..12    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
@@ -140,6 +142,8 @@ RUN_STEP_7=0
 RUN_STEP_8=0
 RUN_STEP_9=0
 RUN_STEP_10=0
+RUN_STEP_11=0
+RUN_STEP_12=0
 
 # Dry-run flag: set to 1 to only print commands without executing them.
 DRY_RUN=0
@@ -150,8 +154,7 @@ LIST_MODELS=0
 # List hyperparameter sets preflight flag: set to 1 to list hparams and exit.
 LIST_HPARAMS=0
 
-# Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error (useful when double-clicking the script).
-# Set to 0 to exit immediately on errors (useful for CI / unattended runs).
+# Pause-on-error behavior: when 1, the launcher will pause interactively before exiting on an error.
 PAUSE_ON_ERROR=1
 
 # ========================================================================
@@ -434,6 +437,32 @@ FAIR_PREDICTIONS=""
 FAIR_DPI=300
 
 # ========================================================================
+# STEP 11 CONFIGURATION - Drift Detection.
+# ========================================================================
+# Path to predictions CSV used as the current dataset for drift detection.
+DRIFT_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
+# Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
+DRIFT_BASELINE=""
+# Drift metric: psi | jsd | kl.
+DRIFT_METRIC="psi"
+# Action threshold (watch will be derived as half unless defaults used by metric).
+DRIFT_THRESHOLD=0.1
+DRIFT_MAXSAMPLES=1000
+DRIFT_DPI=300
+
+# ========================================================================
+# STEP 12 CONFIGURATION - Model Calibration.
+# ========================================================================
+# Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
+CALIB_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
+# Method: temperature | platt | isotonic | all.
+CALIB_METHOD="all"
+# Fraction to hold out for validation when fitting calibrators (0.0-1.0).
+CALIB_VALFRACTION=0.2
+CALIB_MAXSAMPLES=10000
+CALIB_DPI=300
+
+# ========================================================================
 # CONFIGURATION & MAINTENANCE NOTES
 # ========================================================================
 # IMPORTANT: The variables declared in the CONFIGURATION sections below are
@@ -443,7 +472,7 @@ FAIR_DPI=300
 # stay in sync.
 #
 # Guidelines:
-#  - Each STEP_N configuration block (STEP 1..STEP 10) contains variables that
+#  - Each STEP_N configuration block (STEP 1..STEP 12) contains variables that
 #    are passed to the corresponding Python script (Step_N_*.py). Example
 #    mapping (non-exhaustive):
 #      * Step 1 (training): MODEL -> --model, EPOCHS -> --epochs, IMG_SIZE -> --imgsz,
@@ -466,6 +495,9 @@ FAIR_DPI=300
 #      * Step 9 (domain adaptation): DA_SOURCE_MODEL -> --sourceModel, DA_SOURCE_DATA -> --sourceData,
 #        DA_TARGET_DATA -> --targetData
 #      * Step 10 (fairness): FAIR_PREDICTIONS -> --predictions
+#      * Step 11 (drift detection): DRIFT_PREDICTIONS -> --current, DRIFT_BASELINE -> --baseline,
+#        DRIFT_METRIC -> --metric, DRIFT_THRESHOLD -> --threshold
+#      * Step 12 (model calibration): CALIB_PREDICTIONS -> --predictions, CALIB_METHOD -> --method
 #
 # Notes:
 #  - Keep this block updated if Args.py changes. This block is intentionally
@@ -501,7 +533,7 @@ echo "Dataset path:    $DATASET_PATH"
 echo "Dataset config:  $DATASET_CONFIG"
 echo "Output dir:      $OUTPUT_DIR"
 echo "Project dir:     $PROJECT_DIR"
-echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10"
+echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12"
 echo "List models:     $LIST_MODELS"
 echo "----------------------------------------------------------------------"
 
@@ -819,58 +851,42 @@ fi
 if [[ $RUN_STEP_6 -eq 1 ]]; then
     echo
     echo "[STEP 6] Robustness testing..."
-    # Step6Args: --dataset --model --project --perturbations --levels --batch --maxSamples --dpi
-    $PYTHON_CMD Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES --dpi $ROBUST_DPI
+    "$PYTHON_CMD" Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES --dpi $ROBUST_DPI
 fi
 
-if [[ $RUN_STEP_7 -eq 1 ]]; then
+# ========================================================================
+# STEP 11: Drift Detection execution.
+# ========================================================================
+if [[ "$RUN_STEP_11" -eq 1 ]]; then
     echo
-    echo "[STEP 7] Compression and latency benchmarking..."
-    # Step7Args: --model --project --method --levels --runs --dpi
-    $PYTHON_CMD Step_7_Compression.py --model "$COMP_MODEL" --project "$ACTUAL_PROJECT_DIR" --method "$COMP_METHOD" --levels "$COMP_LEVELS" --runs $COMP_RUNS --dpi $COMP_DPI
-fi
-
-if [[ $RUN_STEP_8 -eq 1 ]]; then
-    echo
-    echo "[STEP 8] Active Learning simulation..."
-    CMD=("$PYTHON_CMD" "Step_8_ActiveLearning.py" "--unlabeled" "$AL_UNLABELED" "--model" "$AL_MODEL" "--project" "$ACTUAL_PROJECT_DIR" "--iterations" "$AL_ITERATIONS" "--batch" "$AL_BATCH" "--selectBatchSize" "$AL_SELECTBATCH" "--numClasses" "$AL_NUMCLASSES" "--dpi" "$AL_DPI")
-    if [[ -n "$AL_CANDIDATE_MULTIPLIER" ]]; then
-        CMD+=("--candidateMultiplier" "$AL_CANDIDATE_MULTIPLIER")
+    echo "[STEP 11] Drift Detection..."
+    CMD=("$PYTHON_CMD" "Step_11_DriftDetection.py" "--project" "$ACTUAL_PROJECT_DIR" "--current" "$DRIFT_PREDICTIONS" "--metric" "$DRIFT_METRIC" "--threshold" "$DRIFT_THRESHOLD" "--maxSamples" "$DRIFT_MAXSAMPLES" "--dpi" "$DRIFT_DPI")
+    if [[ -n "$DRIFT_BASELINE" ]]; then
+        CMD+=("--baseline" "$DRIFT_BASELINE")
     fi
-    if [[ $AL_DIVERSITY_SAMPLING -eq 1 ]] 2>/dev/null; then
-        CMD+=("--diversitySampling")
-        CMD+=("--clusterCount" "$AL_CLUSTER_COUNT")
-    fi
-    if [[ $AL_AUTO_INGEST -eq 1 ]] 2>/dev/null; then
-        CMD+=("--autoIngest")
-        CMD+=("--ingestSignalPath" "$AL_INGEST_SIGNAL_PATH")
-        CMD+=("--ingestLabeledFolder" "$AL_INGEST_LABELED_FOLDER")
-        CMD+=("--ingestTimeout" "$AL_INGEST_TIMEOUT")
-        if [[ $AL_CONTINUE_ON_PARTIAL -eq 1 ]] 2>/dev/null; then
-            CMD+=("--continueOnPartial")
-        fi
-    fi
-    if [[ -n "$AL_BENEFIT_THRESHOLD" ]]; then
-        CMD+=("--benefitThreshold" "$AL_BENEFIT_THRESHOLD")
-    fi
-    if [[ -n "$AL_BENEFIT_WEIGHT_CLUSTER" ]]; then
-        CMD+=("--benefitWeightCluster" "$AL_BENEFIT_WEIGHT_CLUSTER")
-    fi
-
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 11 failed."
+        pauseIfInteractive
+        exit 1
+    fi
 fi
 
-if [[ $RUN_STEP_9 -eq 1 ]]; then
+# ========================================================================
+# STEP 12: Model Calibration execution.
+# ========================================================================
+if [[ "$RUN_STEP_12" -eq 1 ]]; then
     echo
-    echo "[STEP 9] Domain Adaptation..."
-    $PYTHON_CMD Step_9_DomainAdaptation.py --sourceModel "$DA_SOURCE_MODEL" --sourceData "$DA_SOURCE_DATA" --targetData "$DA_TARGET_DATA" --epochs $DA_EPOCHS --project "$ACTUAL_PROJECT_DIR" --batch $DA_BATCH --imgsz $DA_IMGSZ --dpi $DA_DPI
-fi
-
-if [[ $RUN_STEP_10 -eq 1 ]]; then
-    echo
-    echo "[STEP 10] Fairness and subgroup analysis..."
-    $PYTHON_CMD Step_10_Fairness.py --predictions "$FAIR_PREDICTIONS" --project "$ACTUAL_PROJECT_DIR" --dpi $FAIR_DPI
+    echo "[STEP 12] Model Calibration..."
+    CMD=("$PYTHON_CMD" "Step_12_ModelCalibration.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$CALIB_PREDICTIONS" "--method" "$CALIB_METHOD" "--valFraction" "$CALIB_VALFRACTION" "--maxSamples" "$CALIB_MAXSAMPLES" "--dpi" "$CALIB_DPI")
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 12 failed."
+        pauseIfInteractive
+        exit 1
+    fi
 fi
 
 echo

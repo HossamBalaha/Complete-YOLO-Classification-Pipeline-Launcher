@@ -192,6 +192,40 @@
 
 ---
 
+### 🔮 Step 11: Production Drift Monitoring
+
+*Ensure sustained real-world reliability through automated shift detection*
+
+| Enhancement                       | Universal Value                                                                                                                                                    | Implementation Approach                                                                  | Cross-Step Synergy                                                                    |
+|-----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
+| **Multi-metric drift detection**  | Quantify shifts in *any* domain:<br>- Agriculture: seasonal distribution drift<br>- Industrial: sensor calibration drift<br>- Medical: population prevalence shift | Unified drift engine:<br>`detect_drift(baseline, current, metrics=["psi", "jsd", "kl"])` | → Step 9: Trigger re-adaptation<br>→ Step 12: Recalibrate after drift                 |
+| **Class-aware drift alerts**      | Pinpoint vulnerable categories:<br>- "Wheat rust strain shift"<br>- "New defect mode in production"<br>- "Emerging melanoma subtype"                               | Per-class drift scoring + severity tiers                                                 | → Step 8: Prioritize drifted-class labeling<br>→ Step 10: Audit fairness during drift |
+| **Regulatory drift reporting**    | Auto-generate FDA/ISO post-market reports:<br>- Trend analysis<br>- Action thresholds<br>- Mitigation evidence                                                     | Template-driven drift reports:<br>`generate_drift_report(preset="fda_pms")`              | → All steps: Embed in model registry                                                  |
+| **Hardware-aware drift profiles** | Detect performance degradation on target devices:<br>- Edge device thermal drift<br>- Cloud inference latency creep                                                | Cross-platform drift monitoring                                                          | → Step 7: Validate compression stability in production                                |
+| **Drift explainability**          | Diagnose root causes:<br>- Input feature shifts (e.g., lighting)<br>- Label distribution changes                                                                   | Feature attribution for drift                                                            | → Step 5: Explain *why* performance dropped                                           |
+
+> 📉 *Example*: In crop monitoring, Step 11 detects 30% PSI drift in "drought conditions" class — triggering retraining
+> before harvest decisions.
+
+---
+
+### 🔮 Step 12: Model Calibration
+
+*Transform raw outputs into statistically honest confidence scores*
+
+| Enhancement                            | Universal Value                                                                                                                                                                    | Implementation Approach                                                               | Cross-Step Synergy                                                                      |
+|----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| **Task-aware calibration**             | Preserve domain-critical reliability:<br>- Agriculture: disease severity confidence<br>- Industrial: defect criticality calibration<br>- Medical: malignancy probability alignment | Domain-tuned calibrators:<br>`calibrate(model, task="medical", method="temperature")` | → Step 11: Monitor calibration drift<br>→ Step 2: Validate post-calibration accuracy    |
+| **Multi-method benchmarking**          | Select optimal calibrator per use case:<br>- `temperature` (small data)<br>- `platt` (multiclass)<br>- `isotonic` (large data)                                                     | Automated method comparison + acceptance heuristics                                   | → Step 3: Visualize reliability diagrams<br>→ Step 10: Audit calibration fairness       |
+| **Uncertainty-preserving calibration** | Fix confidence without harming uncertainty estimates                                                                                                                               | Joint calibration-uncertainty optimization                                            | → Step 5: Maintain explanation quality<br>→ Step 8: Prioritize high-uncertainty samples |
+| **Regulatory calibration templates**   | Generate FDA/CE-compliant reports:<br>- ECE reduction evidence<br>- Calibration stability metrics                                                                                  | Auto-reporting:<br>`generate_calibration_report(preset="fda_saMD")`                   | → Step 2: Include in validation package                                                 |
+| **Online calibration**                 | Continuously adapt confidence in production                                                                                                                                        | Streaming calibration updates                                                         | → Step 11: Integrate with drift monitoring loop                                         |
+
+> 🎯 *Example*: In medical triage, Step 12 reduces ECE from 0.14 → 0.03 — ensuring "95% confident" predictions are truly
+> 95% accurate.
+
+---
+
 ### 🌐 Cross-Cutting Strategic Initiatives
 
 | Initiative                          | Universal Value                                                                                                                                          | Implementation                               |

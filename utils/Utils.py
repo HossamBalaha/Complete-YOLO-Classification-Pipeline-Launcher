@@ -6,10 +6,11 @@ from ultralytics import YOLO
 import matplotlib.pyplot as plt
 from PIL import Image, ImageFilter
 from matplotlib.patches import Patch
-from typing import Optional, Dict, List, Tuple
-from sklearn.metrics import confusion_matrix, accuracy_score
+from typing import Optional, Dict, List, Tuple, Any
+from sklearn.isotonic import IsotonicRegression
 from sklearn.calibration import calibration_curve
 from sklearn.model_selection import train_test_split
+from sklearn.metrics import confusion_matrix, accuracy_score, log_loss
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
 from HMB.YOLOHelper import MeasureLatencyWithUltralytics
@@ -1965,15 +1966,23 @@ def InterpretPrediction(bp, pth: Path, classNames: List[str]):
 
 
 def LoadTestImages(testDir: Path, maxSamples: int = 200):
+  """Collect test images under class subfolders and return (images, classNames).
+
+  Returns a list of Path objects and the ordered list of class names.
+  """
   classDirs = sorted([d for d in testDir.iterdir() if d.is_dir()])
+  if (len(classDirs) == 0):
+    raise FileNotFoundError("No class subdirectories found under test split.")
   classNames = [d.name for d in classDirs]
   images = []
-  # Collect images.
+  # Collect image file paths only (EvaluateOnPerturbations expects Path objects).
   for classDir in classDirs:
-    for suffix in sorted(IMAGE_SUFFIXES):
-      images.extend(classDir.glob(f"*{suffix}"))
+    for p in classDir.rglob("*.png"):
+      images.append(p)
+    for p in classDir.rglob("*.jpg"):
+      images.append(p)
   if (len(images) == 0):
-    raise FileNotFoundError("No images found under test split.")
+    raise FileNotFoundError(f"No images found under test split: {testDir}")
   images = sorted(images)
   return images[:maxSamples], classNames
 
@@ -2085,8 +2094,6 @@ def EvaluateOnPerturbations(
   with open(reportPath, "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
   return reportPath
-
-
 
 
 def EntropyFromProbs(probs: List[float]) -> float:
@@ -2410,3 +2417,400 @@ def SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN
     except Exception:
       pass
   return topNSummaryFile
+
+
+# Appended helper block again as requested by user.
+
+def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None):
+  """Load a predictions CSV and normalize common column names.
+
+  This function accepts common variants for true labels, predictions and probabilities.
+  It parses JSON-encoded probability vectors into a new column called "probs_parsed".
+  Returns a pandas DataFrame or None on failure.
+  """
+  try:
+    dataFrame = pd.read_csv(str(predictionsPath))
+  except Exception as ex:
+    print(f"Warning: Failed to read predictions CSV {predictionsPath}: {ex}", flush=True)
+    return None
+
+  # Normalize column names into canonical names.
+  columnMap = {}
+  for colName in dataFrame.columns:
+    lc = colName.lower()
+    if (lc in ("label", "true", "trueclassindex", "truelabel")):
+      columnMap[colName] = "true"
+    elif (lc in ("pred", "predicted", "predictedclassindex", "predictedlabel")):
+      columnMap[colName] = "pred"
+    elif (lc in ("probabilities", "probs", "probs_json", "probs_json_str")):
+      columnMap[colName] = "probs"
+  dataFrame = dataFrame.rename(columns=columnMap)
+
+  # Require at least true label or probability column to be present.
+  if ("true" not in dataFrame.columns) and ("probs" not in dataFrame.columns):
+    print("Warning: predictions CSV does not contain 'true' or 'probs' columns.", flush=True)
+    return dataFrame
+
+  # Parse probability column when present.
+  if ("probs" in dataFrame.columns):
+    parsedList = []
+    badCount = 0
+    for v in dataFrame["probs"].tolist():
+      try:
+        # Treat missing or NaN values as None.
+        if (v is None) or (isinstance(v, float) and np.isnan(v)):
+          parsedList.append(None)
+          continue
+        # Empty string should be treated as missing.
+        if (isinstance(v, str)):
+          s = v.strip()
+          if (s == ""):
+            parsedList.append(None)
+            continue
+          # Try JSON parsing for string-encoded arrays or numbers.
+          try:
+            loaded = json.loads(s)
+            if (isinstance(loaded, (list, tuple, np.ndarray))):
+              parsedList.append(np.array(loaded, dtype=float))
+            elif (isinstance(loaded, (int, float))):
+              parsedList.append(np.array([float(loaded)], dtype=float))
+            else:
+              # Unknown structure - mark as None and count as bad.
+              parsedList.append(None)
+              badCount += 1
+          except Exception:
+            # If JSON decoding fails, attempt to parse a comma-separated list like "0.1,0.9".
+            try:
+              parts = [p.strip() for p in s.split(",") if p.strip() != ""]
+              nums = [float(p) for p in parts]
+              parsedList.append(np.array(nums, dtype=float))
+            except Exception:
+              parsedList.append(None)
+              badCount += 1
+        elif (isinstance(v, (list, tuple, np.ndarray))):
+          parsedList.append(np.array(v, dtype=float))
+        elif (isinstance(v, (int, float))):
+          # Single numeric probability value - store as 1-element vector.
+          if (isinstance(v, float) and np.isnan(v)):
+            parsedList.append(None)
+          else:
+            parsedList.append(np.array([float(v)], dtype=float))
+        else:
+          parsedList.append(None)
+          badCount += 1
+      except Exception:
+        badCount += 1
+        parsedList.append(None)
+    if (badCount > 0):
+      print(f"Warning: {badCount} rows in probabilities column could not be parsed.", flush=True)
+    dataFrame["probs_parsed"] = parsedList
+
+  # Optionally downsample for speed.
+  if (maxSamples is not None) and (len(dataFrame) > maxSamples):
+    dataFrame = dataFrame.sample(n=maxSamples, random_state=42).reset_index(drop=True)
+
+  return dataFrame
+
+
+def SafeNormalize(arrayLike: np.ndarray):
+  """Normalize a numeric vector to sum to 1 with safe fallback.
+
+  Returns a numpy array with the same shape as input.
+  """
+  arr = np.array(arrayLike, dtype=float)
+  total = arr.sum()
+  if (total == 0):
+    return np.ones_like(arr) / max(1, arr.size)
+  return arr / total
+
+
+def ComputePSI(refArray: np.ndarray, currArray: np.ndarray, buckets: int = 10):
+  """Compute Population Stability Index (PSI) between two arrays.
+
+  Supports categorical (integer) inputs and numeric inputs by binning.
+  Returns a float PSI value or nan on error.
+  """
+  try:
+    refArr = np.array(refArray)
+    currArr = np.array(currArray)
+    if (refArr.size == 0) or (currArr.size == 0):
+      return float("nan")
+
+    # Treat small-integer domains as categorical.
+    if (np.issubdtype(refArr.dtype, np.integer)) and (np.unique(refArr).size < buckets):
+      categories = sorted(list(set(np.unique(refArr)).union(set(np.unique(currArr)))))
+      refCounts = np.array([np.sum(refArr == c) for c in categories], dtype=float)
+      currCounts = np.array([np.sum(currArr == c) for c in categories], dtype=float)
+      refDist = SafeNormalize(refCounts)
+      currDist = SafeNormalize(currCounts)
+      eps = 1e-8
+      psiVal = np.sum((refDist - currDist) * np.log((refDist + eps) / (currDist + eps)))
+      return float(psiVal)
+
+    # Numeric data: bin by reference quantiles.
+    quantiles = np.linspace(0.0, 1.0, num=buckets + 1)
+    try:
+      bins = np.quantile(refArr, quantiles)
+    except Exception:
+      bins = np.linspace(np.min(refArr), np.max(refArr) + 1e-8, num=buckets + 1)
+    refBinCounts = np.histogram(refArr, bins=bins)[0].astype(float)
+    currBinCounts = np.histogram(currArr, bins=bins)[0].astype(float)
+    refDist = SafeNormalize(refBinCounts)
+    currDist = SafeNormalize(currBinCounts)
+    eps = 1e-8
+    psiVal = np.sum((refDist - currDist) * np.log((refDist + eps) / (currDist + eps)))
+    return float(psiVal)
+  except Exception:
+    return float("nan")
+
+
+def ComputeJSD(pArray: np.ndarray, qArray: np.ndarray):
+  """Compute Jensen-Shannon Divergence between two 1D distributions.
+
+  Both inputs are normalized and the function returns a non-negative float.
+  """
+  try:
+    p = SafeNormalize(np.array(pArray, dtype=float))
+    q = SafeNormalize(np.array(qArray, dtype=float))
+    m = 0.5 * (p + q)
+
+    def _kl(a, b):
+      eps = 1e-12
+      aAdj = a + eps
+      bAdj = b + eps
+      return np.sum(aAdj * np.log(aAdj / bAdj))
+
+    jsdVal = 0.5 * _kl(p, m) + 0.5 * _kl(q, m)
+    return float(jsdVal)
+  except Exception:
+    return float("nan")
+
+
+def FitTemperatureScaling(probsList, labelsList, maxIter: int = 200):
+  """Fit scalar temperature by minimizing negative log-likelihood.
+
+  Uses a coarse grid search for robustness and returns a float temperature.
+  """
+  try:
+    stacked = np.stack([np.array(p, dtype=float) for p in probsList if p is not None])
+    labelsArr = np.array(labelsList, dtype=int)
+    N, C = stacked.shape
+    if (N == 0):
+      return 1.0
+    eps = 1e-12
+    logits = np.log(np.clip(stacked, eps, 1.0 - eps))
+
+    def nllForTemp(t):
+      tVal = max(t, 1e-6)
+      scaled = logits / tVal
+      a = scaled - np.max(scaled, axis=1, keepdims=True)
+      expa = np.exp(a)
+      probsScaled = expa / np.sum(expa, axis=1, keepdims=True)
+      idx = labelsArr
+      nll = -np.mean(np.log(np.clip(probsScaled[np.arange(N), idx], eps, 1.0)))
+      return nll
+
+    grid = np.concatenate((np.linspace(0.05, 1.0, 20), np.linspace(1.1, 10.0, 20)))
+    bestT = 1.0
+    bestNll = nllForTemp(1.0)
+    for t in grid:
+      val = nllForTemp(t)
+      if (val < bestNll):
+        bestNll = val
+        bestT = float(t)
+    return float(bestT)
+  except Exception:
+    return 1.0
+
+
+def ApplyTemperatureScaling(probsList, temperature: float):
+  """Apply temperature scaling to a list of probability vectors and return a list of scaled vectors.
+
+  Returns a list with the same length as the input where None entries are preserved.
+  """
+  try:
+    tempVal = max(1e-6, float(temperature))
+    outList = []
+    eps = 1e-12
+    for p in probsList:
+      if (p is None):
+        outList.append(None)
+        continue
+      arr = np.array(p, dtype=float)
+      logits = np.log(np.clip(arr, eps, 1.0 - eps))
+      scaled = logits / tempVal
+      a = scaled - np.max(scaled)
+      expa = np.exp(a)
+      probsScaled = expa / np.sum(expa)
+      outList.append(probsScaled)
+    return outList
+  except Exception:
+    return list(probsList)
+
+
+def FitTemperatureCalibration(predProbs: List[np.ndarray], trueLabels: List[int]):
+  """Fit a scalar temperature using the provided probabilities and labels.
+
+  Returns the fitted temperature as a float.
+  """
+  # Delegate to utils helper.
+  temperature = FitTemperatureScaling(predProbs, trueLabels)
+  return float(temperature)
+
+
+def FitIsotonicCalibration(predProbs: np.ndarray, trueLabels: np.ndarray):
+  """Fit a one-vs-rest isotonic regressor per class.
+
+  predProbs is (N, C) and trueLabels is (N,).
+  Returns a list of fitted IsotonicRegression objects.
+  """
+  nSamples, nClasses = predProbs.shape
+  isotonicList = []
+  for c in range(nClasses):
+    # Prepare target: 1 if sample belongs to class c, else 0.
+    y = (trueLabels == c).astype(float)
+    x = predProbs[:, c]
+    # Fit isotonic with out_of_bounds='clip' to keep predictions in [min, max].
+    iso = IsotonicRegression(out_of_bounds="clip")
+    try:
+      iso.fit(x, y)
+    except Exception:
+      # Fallback: create a trivial regressor that returns input.
+      iso = None
+    isotonicList.append(iso)
+  return isotonicList
+
+
+def ApplyIsotonicCalibration(predProbs: np.ndarray, isotonicList: List[IsotonicRegression]):
+  """Apply per-class isotonic regressors to probability matrix and renormalize.
+
+  Returns calibrated probabilities as numpy array of shape (N, C).
+  """
+  calibrated = np.zeros_like(predProbs, dtype=float)
+  nSamples, nClasses = predProbs.shape
+  for c in range(nClasses):
+    iso = isotonicList[c]
+    col = predProbs[:, c]
+    if (iso is None):
+      calibrated[:, c] = col
+    else:
+      try:
+        calibrated[:, c] = iso.transform(col)
+      except Exception:
+        # Transform may fail for constant arrays; fallback to identity.
+        calibrated[:, c] = col
+  # Ensure non-negative and renormalize per sample.
+  calibrated = np.clip(calibrated, 0.0, None)
+  rowSums = calibrated.sum(axis=1, keepdims=True)
+  # Avoid division by zero by replacing zeros with 1.0 before division.
+  rowSums[rowSums == 0.0] = 1.0
+  calibrated = calibrated / rowSums
+  return calibrated
+
+
+def EvaluateCalibration(probs: np.ndarray, labels: np.ndarray) -> dict:
+  """Compute calibration metrics including log-loss and ECE.
+
+  Returns a dictionary with metrics.
+  """
+  metrics = {}
+  try:
+    metrics["log_loss"] = float(log_loss(labels, probs))
+  except Exception:
+    metrics["log_loss"] = float("nan")
+  try:
+    eceVal = ComputeECE(probs, labels, binCount=15)
+    metrics["ece"] = float(eceVal)
+  except Exception:
+    metrics["ece"] = float("nan")
+  return metrics
+
+
+def SaveCalibratedCSV(originalDf: pd.DataFrame, calibratedProbs: np.ndarray, outPath: Path):
+  """Save calibrated probabilities alongside original dataframe as a CSV.
+
+  The calibrated probabilities are stored as JSON strings in the column "probs_calibrated".
+  """
+  df = originalDf.copy()
+  probsJson = [json.dumps(p.tolist()) for p in calibratedProbs]
+  df["probs_calibrated"] = probsJson
+  # Update predicted class and confidence columns when possible.
+  try:
+    topIdx = np.argmax(calibratedProbs, axis=1)
+    topConf = np.max(calibratedProbs, axis=1)
+    df["predictedClassIndex_calibrated"] = topIdx.astype(int).tolist()
+    df["predictedConfidence_calibrated"] = topConf.tolist()
+  except Exception:
+    pass
+  outPath.parent.mkdir(parents=True, exist_ok=True)
+  df.to_csv(outPath, index=False)
+  return outPath
+
+
+def ComputeReliability(probs: np.ndarray, labelsArr: np.ndarray, bins: int = 15) -> Any:
+  confidences = np.max(probs, axis=1)
+  preds = np.argmax(probs, axis=1)
+  correct = (preds == labelsArr).astype(float)
+  boundaries = np.linspace(0.0, 1.0, bins + 1)
+  binAcc = []
+  binConf = []
+  binCounts = []
+  for i in range(bins):
+    lo, hi = boundaries[i], boundaries[i + 1]
+    if (i == 0):
+      inBin = (confidences >= lo) & (confidences <= hi)
+    else:
+      inBin = (confidences > lo) & (confidences <= hi)
+    cnt = int(np.sum(inBin))
+    if (cnt == 0):
+      binAcc.append(0.0)
+      binConf.append(0.0)
+      binCounts.append(0)
+    else:
+      binAcc.append(float(np.mean(correct[inBin])))
+      binConf.append(float(np.mean(confidences[inBin])))
+      binCounts.append(cnt)
+  return {"binAcc": binAcc, "binConf": binConf, "binCounts": binCounts}
+
+
+def ExtractClassIndexAndConf(df):
+  """Extract predicted index, confidence and probability array from a DataFrame row-wise.
+
+  Returns three parallel lists: indices, confidences, and probability arrays.
+  """
+  idxList = []
+  confList = []
+  probsList = []
+  for _, row in df.iterrows():
+    p = None
+    if ("probs_parsed" in row and row["probs_parsed"] is not None):
+      p = row["probs_parsed"]
+    elif ("probs" in row and isinstance(row["probs"], str)):
+      try:
+        p = np.array(json.loads(row["probs"]))
+      except Exception:
+        p = None
+    if (p is None):
+      pred = row.get("pred") if ("pred" in row) else None
+      try:
+        if (pred is None):
+          idxList.append(None)
+          confList.append(None)
+          probsList.append(None)
+        else:
+          idx = int(pred)
+          idxList.append(idx)
+          confList.append(None)
+          probsList.append(None)
+      except Exception:
+        idxList.append(None)
+        confList.append(None)
+        probsList.append(None)
+    else:
+      arr = np.array(p, dtype=float)
+      probsList.append(arr)
+      predIdx = int(np.argmax(arr)) if (len(arr) > 0) else None
+      conf = float(arr[predIdx]) if (predIdx is not None and len(arr) > 0) else None
+      idxList.append(predIdx)
+      confList.append(conf)
+  return idxList, confList, probsList

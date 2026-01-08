@@ -756,3 +756,97 @@ def Step10Args():
 
   args = parser.parse_args()
   return args
+
+
+def Step11Args():
+  parser = argparse.ArgumentParser(description="Step 11: Drift detection and covariate shift checks vs baseline.")
+  parser.add_argument(
+    "--baseline",
+    type=str,
+    default=None,
+    help="Path to baseline predictions CSV (optional). If omitted, a synthetic baseline will be used."
+  )
+  parser.add_argument(
+    "--current",
+    type=str,
+    required=True,
+    help="Path to current predictions CSV to analyze for drift."
+  )
+  parser.add_argument(
+    "--project",
+    type=str,
+    default="Experiments",
+    help="Project folder to store reports."
+  )
+  parser.add_argument(
+    "--metric",
+    type=str,
+    default="psi",
+    choices=["psi", "jsd", "kl"],
+    help="Drift metric to compute: psi|jsd|kl (default: psi)."
+  )
+  parser.add_argument(
+    "--threshold",
+    type=float,
+    default=0.1,
+    help="Alert threshold for per-class drift metric (default: 0.1)."
+  )
+  parser.add_argument(
+    "--maxSamples",
+    type=int,
+    default=2000,
+    help="Maximum number of samples to load from CSV for speed."
+  )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI for saved figures (default: 300)."
+  )
+  args = parser.parse_args()
+  return args
+
+
+def Step12Args():
+  parser = argparse.ArgumentParser(
+    description="Step 12: Model probability calibration (Platt / Isotonic / Temperature)."
+  )
+  parser.add_argument(
+    "--predictions",
+    type=str,
+    required=True,
+    help="Path to predictions CSV with probabilities and true labels."
+  )
+  parser.add_argument(
+    "--method",
+    type=str,
+    default="temperature",
+    choices=["temperature", "platt", "isotonic", "all"],
+    help="Calibration method to apply (default: temperature)."
+  )
+  parser.add_argument(
+    "--project",
+    type=str,
+    default="Experiments",
+    help="Project folder to store calibration outputs."
+  )
+  parser.add_argument(
+    "--valFraction",
+    type=float,
+    default=0.2,
+    help="Fraction of data to hold out for fitting calibrator when only predictions CSV is provided."
+  )
+  parser.add_argument(
+    "--maxSamples",
+    type=int,
+    default=20000,
+    help="Maximum number of samples to use for calibration fitting."
+  )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=300,
+    help="DPI for saved figures (default: 300)."
+  )
+  args = parser.parse_args()
+  return args

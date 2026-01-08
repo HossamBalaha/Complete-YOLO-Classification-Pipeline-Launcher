@@ -14,6 +14,8 @@ REM   Step 7: Compression & latency benchmarking (quantization/pruning).
 REM   Step 8: Active Learning simulation / selection workflows.
 REM   Step 9: Domain Adaptation (fine-tune on target dataset).
 REM  Step 10: Fairness & subgroup analysis (group metrics, disparity).
+REM  Step 11: Drift Detection (data distribution shift detection).
+REM  Step 12: Model Calibration (temperature scaling, Platt, isotonic).
 REM Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
 REM Edit the CONFIGURATION section below to customize all parameters.
 REM ========================================================================
@@ -50,7 +52,7 @@ if "%~1"=="--help" (
     echo "  RunPipeline.bat --help     Show this help message and exit."
     echo.
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..10    Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..12    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
@@ -69,7 +71,7 @@ if "%~1"=="-h" (
     echo "  RunPipeline.bat --help     Show this help message and exit."
     echo.
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..10   Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..12   Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
@@ -113,7 +115,7 @@ if "%LIST_HPARAMS%"=="1" (
 REM Beginner-friendly guidance (matches RunPipeline.sh).
 echo.
 echo "NOTE: Edit this file to configure which steps to run and dataset paths."
-echo "To enable a step set RUN_STEP_0=1 (or RUN_STEP_1..RUN_STEP_10) near the top of this file."
+echo "To enable a step set RUN_STEP_0=1 (or RUN_STEP_1..RUN_STEP_12) near the top of this file."
 echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!)."
 echo.
 
@@ -131,6 +133,8 @@ set "RUN_STEP_7=0"
 set "RUN_STEP_8=0"
 set "RUN_STEP_9=0"
 set "RUN_STEP_10=0"
+set "RUN_STEP_11=0"
+set "RUN_STEP_12=0"
 
 REM Dry-run flag: set to 1 to only print commands without executing them.
 set "DRY_RUN=0"
@@ -322,6 +326,32 @@ set "FAIR_PREDICTIONS="
 set "FAIR_DPI=300"
 
 REM ========================================================================
+REM STEP 11 CONFIGURATION - Drift Detection.
+REM ========================================================================
+REM Path to predictions CSV used as the current dataset for drift detection.
+set "DRIFT_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
+REM Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
+set "DRIFT_BASELINE="
+REM Drift metric: psi | jsd | kl.
+set "DRIFT_METRIC=psi"
+REM Action threshold (watch will be derived as half unless defaults used by metric).
+set "DRIFT_THRESHOLD=0.1"
+set "DRIFT_MAXSAMPLES=1000"
+set "DRIFT_DPI=300"
+
+REM ========================================================================
+REM STEP 12 CONFIGURATION - Model Calibration.
+REM ========================================================================
+REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
+set "CALIB_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
+REM Method: temperature | platt | isotonic | all.
+set "CALIB_METHOD=all"
+REM Fraction to hold out for validation when fitting calibrators (0.0-1.0).
+set "CALIB_VALFRACTION=0.2"
+set "CALIB_MAXSAMPLES=10000"
+set "CALIB_DPI=300"
+
+REM ========================================================================
 REM CONFIGURATION & MAINTENANCE NOTES
 REM ========================================================================
 REM IMPORTANT: The variables declared in the CONFIGURATION sections below are
@@ -331,7 +361,7 @@ REM these launchers so the variable names and the command-line building logic
 REM stay in sync.
 REM
 REM Guidelines:
-REM  - Each STEP_N configuration block (STEP 1..STEP 10) contains variables that
+REM  - Each STEP_N configuration block (STEP 1..STEP 12) contains variables that
 REM    are passed to the corresponding Python script (Step_N_*.py). Example
 REM    mapping (non-exhaustive):
 REM      * Step 1 (training): MODEL -> --model, EPOCHS -> --epochs, IMG_SIZE -> --imgsz,
@@ -354,6 +384,9 @@ REM        AL_BATCH -> --batch, AL_AUTO_INGEST -> --autoIngest, etc.
 REM      * Step 9 (domain adaptation): DA_SOURCE_MODEL -> --sourceModel, DA_SOURCE_DATA -> --sourceData,
 REM        DA_TARGET_DATA -> --targetData
 REM      * Step 10 (fairness): FAIR_PREDICTIONS -> --predictions
+REM      * Step 11 (drift detection): DRIFT_PREDICTIONS -> --current, DRIFT_BASELINE -> --baseline,
+REM        DRIFT_METRIC -> --metric, DRIFT_THRESHOLD -> --threshold
+REM      * Step 12 (model calibration): CALIB_PREDICTIONS -> --predictions
 REM
 REM Notes:
 REM  - Keep this block updated if Args.py changes. This block is intentionally
@@ -376,7 +409,7 @@ echo "Dataset path:    %DATASET_PATH%"
 echo "Dataset config:  %DATASET_CONFIG%"
 echo "Output dir:      %OUTPUT_DIR%"
 echo "Project dir:     %PROJECT_DIR%"
-echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5% RUN6=%RUN_STEP_6% RUN7=%RUN_STEP_7% RUN8=%RUN_STEP_8% RUN9=%RUN_STEP_9% RUN10=%RUN_STEP_10%"
+echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5% RUN6=%RUN_STEP_6% RUN7=%RUN_STEP_7% RUN8=%RUN_STEP_8% RUN9=%RUN_STEP_9% RUN10=%RUN_STEP_10% RUN11=%RUN_STEP_11% RUN12=%RUN_STEP_12%"
 echo "List models:     %LIST_MODELS%"
 echo "-----------------------------------------------------------------------"
 
@@ -694,68 +727,49 @@ if "%RUN_STEP_6%"=="1" (
         )
     )
 
-if "%RUN_STEP_7%"=="1" (
-        echo.
-        echo "[STEP 7] Compression and latency benchmarking..."
-        "%PYTHON_CMD%" Step_7_Compression.py --model "!COMP_MODEL!" --project "!ACTUAL_PROJECT_DIR!" --method "!COMP_METHOD!" --levels "!COMP_LEVELS!" --runs !COMP_RUNS! --dpi !COMP_DPI!
-        if errorlevel 1 (
-            echo "ERROR: Step 7 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" (
-                set /p CONTINUE="Press Enter to continue..."
-            )
-            exit /b 1
-        )
+REM ========================================================================
+REM STEP 11: Drift Detection execution.
+REM ========================================================================
+if "%RUN_STEP_11%"=="1" (
+    echo.
+    echo "[STEP 11] Drift Detection..."
+    set "DRIFT_CURRENT=%DRIFT_PREDICTIONS%"
+    if not "%DRIFT_BASELINE%"=="" (
+        set "DRIFT_BASELINE_ARG=--baseline "%DRIFT_BASELINE%""
+    ) else (
+        set "DRIFT_BASELINE_ARG="
     )
-
-if "%RUN_STEP_8%"=="1" (
-        echo.
-        echo "[STEP 8] Active Learning simulation..."
-        set "CMD=%PYTHON_CMD% Step_8_ActiveLearning.py --unlabeled \"!AL_UNLABELED!\" --model \"!AL_MODEL!\" --project \"!ACTUAL_PROJECT_DIR!\" --iterations !AL_ITERATIONS! --batch !AL_BATCH! --selectBatchSize !AL_SELECTBATCH! --numClasses !AL_NUMCLASSES! --dpi !AL_DPI!"
-        if not "!AL_CANDIDATE_MULTIPLIER!"=="" set "CMD=!CMD! --candidateMultiplier !AL_CANDIDATE_MULTIPLIER!"
-        if !AL_DIVERSITY_SAMPLING! equ 1 set "CMD=!CMD! --diversitySampling --clusterCount !AL_CLUSTER_COUNT!"
-        if !AL_AUTO_INGEST! equ 1 (
-            set "CMD=!CMD! --autoIngest --ingestSignalPath \"!AL_INGEST_SIGNAL_PATH!\" --ingestLabeledFolder \"!AL_INGEST_LABELED_FOLDER!\" --ingestTimeout !AL_INGEST_TIMEOUT!"
-            if !AL_CONTINUE_ON_PARTIAL! equ 1 set "CMD=!CMD! --continueOnPartial"
+    set "CMD=%PYTHON_CMD% Step_11_DriftDetection.py --project "!ACTUAL_PROJECT_DIR!" --current "%DRIFT_CURRENT%" --metric %DRIFT_METRIC% --threshold %DRIFT_THRESHOLD% --maxSamples %DRIFT_MAXSAMPLES% --dpi %DRIFT_DPI%"
+    if not "%DRIFT_BASELINE_ARG%"=="" set "CMD=%CMD% %DRIFT_BASELINE_ARG%"
+    echo "Running: %CMD%"
+    cmd /c %CMD%
+    if errorlevel 1 (
+        echo "ERROR: Step 11 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
         )
-        if not "!AL_BENEFIT_THRESHOLD!"=="" set "CMD=!CMD! --benefitThreshold !AL_BENEFIT_THRESHOLD!"
-        if not "!AL_BENEFIT_WEIGHT_CLUSTER!"=="" set "CMD=!CMD! --benefitWeightCluster !AL_BENEFIT_WEIGHT_CLUSTER!"
-
-        echo "Running: !CMD!"
-        cmd /c !CMD!
-        if errorlevel 1 (
-            echo "ERROR: Step 8 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" (
-                set /p CONTINUE="Press Enter to continue..."
-            )
-            exit /b 1
-        )
+        exit /b 1
     )
+)
 
-if "%RUN_STEP_9%"=="1" (
-        echo.
-        echo "[STEP 9] Domain Adaptation..."
-        "%PYTHON_CMD%" Step 9_DomainAdaptation.py --sourceModel "!DA_SOURCE_MODEL!" --sourceData "!DA_SOURCE_DATA!" --targetData "!DA_TARGET_DATA!" --epochs !DA_EPOCHS! --project "!ACTUAL_PROJECT_DIR!" --batch !DA_BATCH! --imgsz !DA_IMGSZ! --dpi !DA_DPI!
-        if errorlevel 1 (
-            echo "ERROR: Step 9 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" (
-                set /p CONTINUE="Press Enter to continue..."
-            )
-            exit /b 1
+REM ========================================================================
+REM STEP 12: Model Calibration execution.
+REM ========================================================================
+if "%RUN_STEP_12%"=="1" (
+    echo.
+    echo "[STEP 12] Model Calibration..."
+    set "CALIB_INPUT=%CALIB_PREDICTIONS%"
+    set "CMD=%PYTHON_CMD% Step_12_ModelCalibration.py --project "!ACTUAL_PROJECT_DIR!" --predictions "%CALIB_INPUT%" --method %CALIB_METHOD% --valFraction %CALIB_VALFRACTION% --maxSamples %CALIB_MAXSAMPLES% --dpi %CALIB_DPI%"
+    echo "Running: %CMD%"
+    cmd /c %CMD%
+    if errorlevel 1 (
+        echo "ERROR: Step 12 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
         )
+        exit /b 1
     )
-
-if "%RUN_STEP_10%"=="1" (
-        echo.
-        echo "[STEP 10] Fairness and subgroup analysis..."
-        "%PYTHON_CMD%" Step 10_Fairness.py --predictions "!FAIR_PREDICTIONS!" --project "!ACTUAL_PROJECT_DIR!" --dpi !FAIR_DPI!
-        if errorlevel 1 (
-            echo "ERROR: Step 10 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" (
-                set /p CONTINUE="Press Enter to continue..."
-            )
-            exit /b 1
-        )
-    )
+)
 
 echo.
 echo "========================================================================"

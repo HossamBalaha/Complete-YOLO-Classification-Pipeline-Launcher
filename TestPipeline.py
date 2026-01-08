@@ -5,6 +5,8 @@ This script validates the pipeline by creating a small synthetic dataset and run
 Usage examples:
     python TestPipeline.py --dataset mnist --maxImages 200 --projectDir "MNIST-Test"
     python TestPipeline.py --dataset cifar10 --maxImages 100 --projectDir "CIFAR10-Test"
+    python TestPipeline.py --dataset cifar10 --maxImages 100 --projectDir "Test" --epochs 2
+    python TestPipeline.py --dataset cifar10 --maxImages 100 --projectDir "Test-Tune" --tune
 """
 
 import argparse, os, sys, json, shutil, random
@@ -153,7 +155,7 @@ def GenerateCIFAR10Dataset(outputDir: Path, imagesPerClass: int = 200, imgSize: 
     print(f"WARNING: Failed to download CIFAR10 ({e}). Falling back to synthetic dataset.", flush=True)
     return GenerateSyntheticDataset(outputDir, numClasses=3, imagesPerClass=min(imagesPerClass, 200), imgSize=imgSize)
 
-  classNames = train_ds.classes if hasattr(train_ds, 'classes') else [str(i) for i in range(10)]
+  classNames = train_ds.classes if hasattr(train_ds, "classes") else [str(i) for i in range(10)]
   for cname in classNames:
     (trainDir / cname).mkdir(parents=True, exist_ok=True)
     (valDir / cname).mkdir(parents=True, exist_ok=True)
@@ -246,7 +248,7 @@ def RunStep0GenerateConfig(datasetPath: str):
   datasetPathObj = Path(datasetPath)
   datasetArg = datasetPathObj
   if ((datasetPathObj / "train").exists() and (datasetPathObj / "train").is_dir()):
-    # The generator expects class folders under the provided path. Use the 'train' folder for auto-detection.
+    # The generator expects class folders under the provided path. Use the "train" folder for auto-detection.
     print(f"Detected pre-split dataset layout. Using '{datasetPathObj / 'train'}' as detection root.", flush=True)
     datasetArg = datasetPathObj / "train"
 
@@ -259,7 +261,7 @@ def RunStep0GenerateConfig(datasetPath: str):
 
 def RunStep1(
   datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
-  minSamples: int = None, preprocessOutput: str = None
+  minSamples: int = None, preprocessOutput: str = None, tune: bool = False
 ):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.
@@ -267,7 +269,7 @@ def RunStep1(
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 1: TRAINING", flush=True)
   print("=" * 80 + "\n", flush=True)
-  # Place the prepared dataset under the project Step1/data path so tuning and subsequent steps find it.
+  # Place the prepared dataset under the project Step1/Data path so tuning and subsequent steps find it.
   step1DataDir = Path(projectDir) / "Step1" / "Data"
   step1DataDir.mkdir(parents=True, exist_ok=True)
   outputDirStr = str(step1DataDir)
@@ -284,15 +286,18 @@ def RunStep1(
     f"--name \"Test-Training\" "
     f"--valSplit 0.1 "
     f"--testSplit 0.1 "
-    f"--clean"
+    f"--clean "
+    f"--savePredictions"
   )
-  # Append preprocessing/balancing flags if requested
-  if balanceDataset:
+  # Append preprocessing/balancing flags if requested.
+  if (balanceDataset):
     cmd += f" --balanceDataset"
     if (minSamples is not None):
       cmd += f" --minSamplesPerClass {minSamples}"
     if (preprocessOutput is not None):
       cmd += f" --preprocessOutput \"{preprocessOutput}\""
+  if (tune):
+    cmd += f" --tune"
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -501,11 +506,48 @@ def RunStep9(sourceModel: str, sourceData: str, targetData: str, projectDir: str
 
 def RunStep10(predictionsPath: str, projectDir: str):
   """Run Step 10: Fairness and subgroup analysis.
+
+  predictionsPath: path to predictions CSV.
+  projectDir: project directory to write results.
   """
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 10: FAIRNESS ANALYSIS", flush=True)
   print("=" * 80 + "\n", flush=True)
   cmd = f"python Step_10_Fairness.py --predictions \"{predictionsPath}\" --project \"{projectDir}\""
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep11(predictionsPath: str, projectDir: str, metric: str = "psi", threshold: float = 0.1,
+              maxSamples: int = 2000, dpi: int = 300):
+  """Run Step 11: Drift detection using a predictions CSV.
+
+  This invokes Step_11_DriftDetection.py with sane defaults.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 11: DRIFT DETECTION", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_11_DriftDetection.py --project \"{projectDir}\" "
+    f"--current \"{predictionsPath}\" --metric {metric} --threshold {threshold} --maxSamples {maxSamples} --dpi {dpi}"
+  )
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep12(predictionsPath: str, projectDir: str, method: str = "all", valFraction: float = 0.2,
+              maxSamples: int = 20000, dpi: int = 300):
+  """Run Step 12: Model probability calibration.
+
+  This invokes Step_12_ModelCalibration.py with sane defaults.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 12: MODEL CALIBRATION", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_12_ModelCalibration.py --project \"{projectDir}\" "
+    f"--predictions \"{predictionsPath}\" --method {method} --valFraction {valFraction} --maxSamples {maxSamples} --dpi {dpi}"
+  )
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -527,6 +569,10 @@ def PrintTestSummary(config: dict):
   print(f"  - Visualizations: {projectDir / 'Step2' / 'BubblePlot.png'}", flush=True)
   print(f"  - MultiTrial results: {projectDir / 'Step4' / 'MultiTrialResults_Test'}", flush=True)
   print(f"  - Explainability overlays: {projectDir / 'Explainability'}", flush=True)
+  print(f"  - Drift reports: {projectDir / 'Step11' / 'DriftReport.json'}", flush=True)
+  print(
+    f"  - Calibration reports: {projectDir / 'Step12' / (Path(config['datasetPath']).stem + '_CalibrationReport.json')}",
+    flush=True)
   print("\n" + "=" * 80, flush=True)
 
 
@@ -564,11 +610,12 @@ def main():
     help="When used with --balanceDataset, ensure at least this many samples per class in the resampled train split."
   )
   parser.add_argument("--cleanStart", action="store_true", help="Remove existing test results before starting.")
+  parser.add_argument("--tune", action="store_true", help="Enable hyperparameter tuning during Step 1 training.")
   args = parser.parse_args()
   skipSteps = set(map(int, args.skipSteps.split(","))) if (args.skipSteps) else set()
   runSteps = set(map(int, args.runSteps.split(","))) if (args.runSteps) else set()
 
-  def shouldRun(step: int):
+  def ShouldRun(step: int):
     """Return True when the given step should be executed.
 
     Behavior: if runSteps is empty, run all steps not in skipSteps. If runSteps is non-empty,
@@ -631,9 +678,12 @@ def main():
     stepsStatus[0] = True
 
   # Step 1: Training.
-  if (1 not in skipSteps):
-    stepsStatus[1] = RunStep1(str(datasetDir), str(datasetConfigPath), str(projectDir), args.epochs,
-                              balanceDataset=args.balanceDataset, minSamples=args.minSamplesPerClass)
+  if (ShouldRun(1)):
+    stepsStatus[1] = RunStep1(
+      str(datasetDir), str(datasetConfigPath), str(projectDir), args.epochs,
+      balanceDataset=args.balanceDataset, minSamples=args.minSamplesPerClass,
+      tune=args.tune
+    )
   else:
     print("\nSkipping Step 1: Training.", flush=True)
     stepsStatus[1] = True
@@ -645,21 +695,21 @@ def main():
   print(f"Detected best model for later steps: {modelPath}", flush=True)
 
   # Step 2: Evaluation.
-  if (shouldRun(2)):
+  if (ShouldRun(2)):
     stepsStatus[2] = RunStep2(str(projectDir))
   else:
     print("\nSkipping Step 2: Evaluation.", flush=True)
     stepsStatus[2] = True
 
   # Step 3: Visualization.
-  if (shouldRun(3)):
+  if (ShouldRun(3)):
     stepsStatus[3] = RunStep3(str(projectDir))
   else:
     print("\nSkipping Step 3: Visualization.", flush=True)
     stepsStatus[3] = True
 
   # Step 4: Multi-Trial validation.
-  if (shouldRun(4)):
+  if (ShouldRun(4)):
     preparedDataset = str(Path(projectDir) / "Step1" / "Data")
     stepsStatus[4] = RunStep4(
       str(projectDir),
@@ -672,7 +722,7 @@ def main():
     stepsStatus[4] = True
 
   # Step 5: Explainability.
-  if (shouldRun(5)):
+  if (ShouldRun(5)):
     stepsStatus[5] = RunStep5(str(projectDir), str(datasetDir / "test"), maxImages=2, modelPath=modelPath)
   else:
     print("\nSkipping Step 5: Explainability.", flush=True)
@@ -681,19 +731,19 @@ def main():
   # Research Steps 6-10: Run optionally if not skipped.
   # datasetPath and modelPath already determined above after Step 1.
 
-  if (shouldRun(6)):
+  if (ShouldRun(6)):
     stepsStatus[6] = RunStep6(str(datasetPath), modelPath, str(projectDir))
   else:
     print("\nSkipping Step 6: Robustness.", flush=True)
     stepsStatus[6] = True
 
-  if (shouldRun(7)):
+  if (ShouldRun(7)):
     stepsStatus[7] = RunStep7(modelPath, str(projectDir))
   else:
     print("\nSkipping Step 7: Compression & Latency.", flush=True)
     stepsStatus[7] = True
 
-  if (shouldRun(8)):
+  if (ShouldRun(8)):
     # For Step 8 use the prepared dataset location to simulate an active learning pool.
     originalDatasetPath = datasetDir
     unlabeledCandidate = originalDatasetPath / "unlabeled"
@@ -713,7 +763,7 @@ def main():
     print("\nSkipping Step 8: Active Learning.", flush=True)
     stepsStatus[8] = True
 
-  if (shouldRun(9)):
+  if (ShouldRun(9)):
     # For Step 9 source and target data are the same in this test, using the prepared dataset.
     # Pass --sourceModel only when modelPath exists.
     if (modelPath and Path(modelPath).exists()):
@@ -724,7 +774,8 @@ def main():
     print("\nSkipping Step 9: Domain Adaptation.", flush=True)
     stepsStatus[9] = True
 
-  if (shouldRun(10)):
+  # Step 10: Fairness analysis.
+  if (ShouldRun(10)):
     # For Step 10 we need the predictions from the test split, use the latest available CSV if present.
     csvMatches = sorted(list(Path(projectDir).rglob("*.csv")))
     if (not csvMatches):
@@ -736,6 +787,37 @@ def main():
   else:
     print("\nSkipping Step 10: Fairness Analysis.", flush=True)
     stepsStatus[10] = True
+
+  # Step 11: Drift detection.
+  if (ShouldRun(11)):
+    # find predictions CSV under project outputs.
+    csvMatches = sorted(list(Path(projectDir).rglob("*Predictions*.csv")))
+    if (not csvMatches):
+      csvMatches = sorted(list(Path(projectDir).rglob("*.csv")))
+    if (not csvMatches):
+      print("WARNING: No Predictions CSV found under project. Skipping Step 11.", flush=True)
+      stepsStatus[11] = True
+    else:
+      latestPredictions = csvMatches[-1]
+      stepsStatus[11] = RunStep11(str(latestPredictions), str(projectDir))
+  else:
+    print("\nSkipping Step 11: Drift Detection.", flush=True)
+    stepsStatus[11] = True
+
+  # Step 12: Model calibration.
+  if (ShouldRun(12)):
+    csvMatches = sorted(list(Path(projectDir).rglob("*Predictions*.csv")))
+    if (not csvMatches):
+      csvMatches = sorted(list(Path(projectDir).rglob("*.csv")))
+    if (not csvMatches):
+      print("WARNING: No Predictions CSV found under project. Skipping Step 12.", flush=True)
+      stepsStatus[12] = True
+    else:
+      latestPredictions = csvMatches[-1]
+      stepsStatus[12] = RunStep12(str(latestPredictions), str(projectDir))
+  else:
+    print("\nSkipping Step 12: Model Calibration.", flush=True)
+    stepsStatus[12] = True
 
   print("\n" + "=" * 80, flush=True)
   print("TEST PIPELINE FINAL REPORT", flush=True)

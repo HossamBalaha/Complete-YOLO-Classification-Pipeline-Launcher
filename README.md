@@ -21,6 +21,7 @@ support for:
 - ✅ **Real-world robustness testing**
 - ✅ **Explainability & clinician trust**
 - ✅ **Edge deployment optimization**
+- ✅ **Production lifecycle management** (drift monitoring + calibration)
 
 Designed for **research reproducibility**, **regulatory compliance** (FDA/CE-ready), and **production scalability** —
 whether you're classifying plant diseases, industrial defects, aerial imagery, or skin lesions.
@@ -29,14 +30,15 @@ whether you're classifying plant diseases, industrial defects, aerial imagery, o
 
 ## 📌 Highlights & Differentiators
 
-| Feature                         | Why It Matters                                                                                           |
-|---------------------------------|----------------------------------------------------------------------------------------------------------|
-| **Truly universal**             | Works out-of-the-box on *any* classification dataset — no hardcoded assumptions                          |
-| **Regulatory-grade validation** | Built-in FDA SaMD-aligned workflows: fairness (Step 10), robustness (Step 6), multi-trial stats (Step 4) |
-| **Bias-by-design**              | Proactive disparity detection (Step 0) → mitigation (Steps 1, 8) → verification (Step 10)                |
-| **Clinician-first UX**          | Explainability (Step 5), uncertainty-aware outputs, and regulatory-ready reports                         |
-| **Hardware-aware optimization** | Compression (Step 7), latency profiling, and edge-device adaptation (Step 9)                             |
-| **Full pipeline automation**    | One-command execution with environment-aware launchers (`RunPipeline.{sh,bat}`)                          |
+| Feature                             | Why It Matters                                                                                           |
+|-------------------------------------|----------------------------------------------------------------------------------------------------------|
+| **Truly universal**                 | Works out-of-the-box on *any* classification dataset — no hardcoded assumptions                          |
+| **Regulatory-grade validation**     | Built-in FDA SaMD-aligned workflows: fairness (Step 10), robustness (Step 6), multi-trial stats (Step 4) |
+| **Bias-by-design**                  | Proactive disparity detection (Step 0) → mitigation (Steps 1, 8) → verification (Step 10)                |
+| **Clinician-first UX**              | Explainability (Step 5), uncertainty-aware outputs, and regulatory-ready reports                         |
+| **Hardware-aware optimization**     | Compression (Step 7), latency profiling, and edge-device adaptation (Step 9)                             |
+| **Production lifecycle management** | **Drift monitoring (Step 11)** + **Calibration (Step 12)** ensure sustained real-world reliability       |
+| **Full pipeline automation**        | One-command execution with environment-aware launchers (`RunPipeline.{sh,bat}`)                          |
 
 > 🔬 *Validated on diverse domains:*  
 > • Dermatology (PH2, Derm7pt)  
@@ -76,14 +78,14 @@ INCLUDE_INACTIVE=1 ./RunPipeline.sh
 
 > 💡 **Hardware Notes**:
 > - **Training requires CUDA GPU** (6GB+ VRAM recommended)
-> - **All other steps run on CPU** (evaluation, fairness, explainability)
+> - **All other steps run on CPU** (evaluation, fairness, explainability, drift, calibration)
 > - Launchers auto-detect `./venv` and set `PYTHONPATH` — run from repo root.
 
 ---
 
 ## 🧩 Modular Architecture
 
-The pipeline is organized into **11 composable, domain-agnostic steps** — each a standalone module with clear
+The pipeline is organized into **12 composable, domain-agnostic steps** — each a standalone module with clear
 inputs/outputs:
 
 | Step   | Module                                                | Purpose                                   | Domain Examples                           |
@@ -99,6 +101,8 @@ inputs/outputs:
 | **8**  | [`Active Learning`](READMEs/README_Step8.md)          | Strategic data expansion                  | Uncertainty + diversity sampling          |
 | **9**  | [`Domain Adaptation`](READMEs/README_Step9.md)        | Cross-dataset generalization              | Hospital A → Hospital B transfer          |
 | **10** | [`Fairness Auditing`](READMEs/README_Step10.md)       | Bias detection & mitigation               | Subgroup disparity analysis               |
+| **11** | [`Drift Monitoring`](READMEs/README_Step11.md)        | Production stability tracking             | PSI/JSD-based covariate shift detection   |
+| **12** | [`Model Calibration`](READMEs/README_Step12.md)       | Probability reliability refinement        | Temperature/Platt/Isotonic calibration    |
 
 > 🔗 **All detailed guides, examples, and parameter references live in the [`READMEs/`](READMEs/) folder.**
 
@@ -187,18 +191,21 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 - **Production-ready**: Compression, latency profiling, edge-device testing
 - **CI/CD friendly**: `--listHparams`, `--skipSteps`, non-interactive modes
 - **Hardware-aware**: Profiles on target devices (CPU/GPU/NPU)
+- **Lifecycle management**: Drift monitoring + calibration for sustained reliability
 
 ### For Regulated Industries (Healthcare, Automotive, Aerospace)
 
 - **FDA SaMD-aligned**: Built-in bias mitigation, robustness testing, explainability
 - **Audit trails**: Machine-readable reports (`*.json`) + human summaries (`*.txt`)
 - **Risk management**: Worst-case performance tracking, uncertainty quantification
+- **Post-market surveillance**: Step 11 drift reports fulfill FDA requirements
 
 ### For Domain Experts (Clinicians, Field Biologists, Inspectors)
 
 - **Trust-building**: Visual explanations, uncertainty flags, fairness reports
 - **Actionable insights**: Failure clustering, subgroup performance dashboards
 - **No ML expertise needed**: Intuitive outputs, clear recommendations
+- **Confidence reliability**: Step 12 ensures "95% confident" means 95% accurate
 
 ---
 
@@ -209,7 +216,7 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 ├── READMEs/                  # Detailed per-step guides
 │   ├── README_Step0.md      # Dataset Configuration
 │   ├── README_Step1.md      # Training & Tuning
-│   └── ...                   # All 11 steps
+│   └── ...                   # All 12 steps (0-12)
 ├── requirements.txt          # Pinned dependencies
 ├── RunPipeline.sh            # POSIX launcher (auto-venv, PYTHONPATH)
 ├── RunPipeline.bat           # Windows launcher
@@ -223,13 +230,15 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 
 ## 📚 Getting Started Guides
 
-| Task                     | Command                                              | Guide                                 |
-|--------------------------|------------------------------------------------------|---------------------------------------|
-| **New dataset?**         | `python Step_0_GenerateConfig.py --dataset my_data`  | [`Step 0`](READMEs/README_Step0.md)   |
-| **Train models?**        | `python Step_1_Train.py --dataset my_data --tune`    | [`Step 1`](READMEs/README_Step1.md)   |
-| **Validate thoroughly?** | `python Step_4_MultiTrial.py --evalCsv Results.csv`  | [`Step 4`](READMEs/README_Step4.md)   |
-| **Check for bias?**      | `python Step_10_Fairness.py --predictions preds.csv` | [`Step 10`](READMEs/README_Step10.md) |
-| **Deploy to edge?**      | `python Step_7_Compression.py --method quantize`     | [`Step 7`](READMEs/README_Step7.md)   |
+| Task                         | Command                                                                           | Guide                                 |
+|------------------------------|-----------------------------------------------------------------------------------|---------------------------------------|
+| **New dataset?**             | `python Step_0_GenerateConfig.py --dataset my_data`                               | [`Step 0`](READMEs/README_Step0.md)   |
+| **Train models?**            | `python Step_1_Train.py --dataset my_data --tune`                                 | [`Step 1`](READMEs/README_Step1.md)   |
+| **Validate thoroughly?**     | `python Step_4_MultiTrial.py --evalCsv Results.csv`                               | [`Step 4`](READMEs/README_Step4.md)   |
+| **Check for bias?**          | `python Step_10_Fairness.py --predictions preds.csv`                              | [`Step 10`](READMEs/README_Step10.md) |
+| **Deploy to edge?**          | `python Step_7_Compression.py --method quantize`                                  | [`Step 7`](READMEs/README_Step7.md)   |
+| **Monitor in production?**   | `python Step_11_DriftDetection.py --current today.csv --baseline stable.csv`      | [`Step 11`](READMEs/README_Step11.md) |
+| **Calibrate probabilities?** | `python Step_12_ModelCalibration.py --predictions preds.csv --method temperature` | [`Step 12`](READMEs/README_Step12.md) |
 
 ---
 
@@ -268,3 +277,5 @@ For commercial licensing, contact the author.
     url = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
   }
   ```
+
+---
