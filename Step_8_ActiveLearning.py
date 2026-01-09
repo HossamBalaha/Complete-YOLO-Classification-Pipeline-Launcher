@@ -332,8 +332,8 @@ def main():
       # If auto-ingest is enabled, wait for human-labeled files and ingest them into the loop state.
       if (autoIngest):
         print(
-          f"Auto-ingest enabled. "
-          f"Waiting for labeled data in: {ingestLabeledFolder} or signal: {ingestSignalPath}."
+          "Auto-ingest enabled. Waiting for labeled data in: "
+          f"{ingestLabeledFolder} or signal: {ingestSignalPath}."
         )
         ingestStart = time.time()
         ingestReceived = False
@@ -359,7 +359,7 @@ def main():
           print("Auto-ingest timeout. Please provide labeled data and restart or run without --autoIngest.")
           break
 
-        # If we received labels, attempt to read a CSV 'labels.csv' in the ingest folder.
+        # If we received labels, attempt to read a CSV "labels.csv" in the ingest folder.
         labelMap = {}
         labelsCsv = ingestLabeledFolder / "labels.csv"
         if (labelsCsv.exists()):
@@ -562,7 +562,8 @@ def main():
       lines.append(f"  - Ingest timeout (s): {ingestTimeout}. Continue-on-partial is set to: {continueOnPartial}.")
     else:
       lines.append(
-        "- Auto-ingest is DISABLED: selected files must be labeled manually and placed back into the project before retraining.")
+        "- Auto-ingest is DISABLED: selected files must be labeled manually and "
+        "placed back into the project before retraining.")
 
     # Add a clear explanation of benefits and when to act.
     lines.append("")
@@ -595,20 +596,25 @@ def main():
       if (ben >= args.benefitThreshold):
         lines.append(
           "- Immediate action: Proceed to label this batch and run a quick validation "
-          "training with these new labels.")
+          "training with these new labels."
+        )
         lines.append(
           "  - Suggested validation: retrain for a few epochs and validate on a "
           "held-out small set to confirm improvement."
         )
       else:
-        lines.append("- Immediate action: Reconsider selection strategy before labeling at scale.")
+        lines.append(
+          "- Immediate action: Reconsider selection strategy before labeling at scale."
+        )
         lines.append(
           "  - Options: increase batch size, enable diversitySampling, "
           "or increase iterations to accumulate more labels."
         )
       # Additional checks for imbalance and redundancy.
       lines.append("- Quick checks before labeling:")
-      lines.append("  - Inspect the top 20 selected images for obvious duplicates or near-duplicates.")
+      lines.append(
+        "  - Inspect the top 20 selected images for obvious duplicates or near-duplicates."
+      )
       lines.append(
         "  - Check class balance after labeling; if extreme imbalance is found, "
         "plan a targeted selection pass for under-represented classes."
@@ -630,6 +636,40 @@ def main():
       "  4) If using auto-ingest, ensure the ingest folder contains a "
       "properly formatted labels.csv with columns: imagePath,label."
     )
+
+    # --- NEW: Decision guide and ranked prioritization summary ---
+    try:
+      lines.append("")
+      lines.append("Decision guide and ranked prioritization:")
+      # Rank iterations by benefitScore then cluster coverage to choose labeling order.
+      rankedIters = sorted(
+        perIterationSummary,
+        key=lambda x: (x.get("benefitScore", 0.0), x.get("ClusterCoverage", 0.0)),
+        reverse=True
+      )
+      lines.append("- Iteration ranking (higher benefitScore and diversity first):")
+      for r in rankedIters:
+        lines.append(
+          f"  - Iter {r['iteration']}: benefit={r['benefitScore']:.2f}, "
+          f"coverage={r['ClusterCoverage'] * 100:.1f}%, selected={r['selectedCount']}"
+        )
+      lines.append("")
+      lines.append("- Suggested labeling policy based on ranking:"
+                   )
+      lines.append(
+        "  1) Label and validate top-ranked iterations first; if improvement observed, "
+        "progressively include lower-ranked ones."
+      )
+      lines.append(
+        "  2) If labeling budget is tight, pick iterations that maximize benefitScore per "
+        "labeled sample (benefitScore / selectedCount)."
+      )
+      lines.append(
+        "  3) If diversity coverage is low across runs, prioritize iterations with higher "
+        "ClusterCoverage to reduce redundancy."
+      )
+    except Exception:
+      pass
 
     # Insert used configuration and human-readable meanings into interpretation.
     usedConfig = {
@@ -797,6 +837,23 @@ def main():
         recLines.append("Per-iteration recommendations:")
         for s in perIterationSummary:
           recLines.append(f"Iteration {s['iteration']}: {s['recommendations'][0]} (Judgement: {s['benefitLabel']})")
+
+      # --- Append decision-centric quick policy for labeling order ---
+      try:
+        recLines.append("")
+        recLines.append("Labeling prioritization policy:")
+        recLines.append(
+          "- Use the ranked iteration list in Interpretation.json to "
+          "pick which iterations to label first."
+        )
+        recLines.append(
+          "- If labeling budget is limited, pick iterations with highest benefitScore "
+          "per sample (benefitScore/selectedCount)."
+        )
+        recLines.append("- If you need higher diversity, pick iterations with ClusterCoverage >= 0.3 first.")
+      except Exception:
+        pass
+
       recOut = stepDir / "Recommendations.txt"
       with open(recOut, "w", encoding="utf-8") as f:
         f.write("\n".join(recLines))

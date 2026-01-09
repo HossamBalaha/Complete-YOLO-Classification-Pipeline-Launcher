@@ -278,17 +278,17 @@ def main():
         al = afterMetrics.get("log_loss")
         be = beforeMetrics.get("ece")
         ae = afterMetrics.get("ece")
-        if (bl is not None and al is not None and bl > 0):
+        if ((bl is not None) and (al is not None) and (bl > 0)):
           rel = (bl - al) / bl
         else:
           rel = None
-        absEceDelta = (be - ae) if (be is not None and ae is not None) else None
+        absEceDelta = (be - ae) if ((be is not None) and (ae is not None)) else None
         # Accept when relative log loss improvement >= threshold OR abs ECE improvement >= threshold.
-        if ((rel is not None and rel >= acceptCriteria["minRelativeLogLossImprovement"]) or \
+        if ((rel is not None and rel >= acceptCriteria["minRelativeLogLossImprovement"]) or
           (absEceDelta is not None and absEceDelta >= acceptCriteria["minAbsoluteEceImprovement"])):
           judgement = "Accept"
         else:
-          judgement = "Reject" if (rel is not None or absEceDelta is not None) else "ManualReview"
+          judgement = "Reject" if ((rel is not None) or (absEceDelta is not None)) else "ManualReview"
       except Exception:
         judgement = "ManualReview"
 
@@ -301,7 +301,19 @@ def main():
       calibratedFull = [None] * len(df)
       for pos, idxOrig in enumerate(validIdx):
         calibratedFull[idxOrig] = calibratedArray[pos]
-      probsJson = [None if (c is None) else json.dumps(c.tolist()) for c in calibratedFull]
+
+      # Build probsJson safely to avoid static-analysis warnings.
+      probsJson = []
+      for c in calibratedFull:
+        if (c is None):
+          probsJson.append(None)
+        else:
+          try:
+            probsJson.append(json.dumps(c.tolist()))
+          except Exception:
+            # Fallback: convert to Python list then dump.
+            probsJson.append(json.dumps(list(map(float, c))))
+
       dfOut["probs_calibrated"] = probsJson
       dfOut.to_csv(outCsv, index=False)
       results[method]["calibrated_csv"] = str(outCsv)
@@ -384,8 +396,8 @@ def main():
         lines.append(f"  - After log_loss: {ma.get('log_loss')}")
         lines.append(f"  - After ECE: {ma.get('ece')}")
       lines.append(f"  - Judgement: {info.get('judgement')}")
-      # Interpret judgement meaning and suggested actions.
-      if (info.get('judgement') == 'Accept'):
+      # Interpret the judgement meaning and suggested actions.
+      if (info.get("judgement") == "Accept"):
         lines.append(
           "    Interpretation: This calibrator produced a meaningful improvement by our heuristics. "
           "Consider adopting the calibrated probabilities in downstream systems."
@@ -394,7 +406,7 @@ def main():
           "    Suggested action: Replace model output probabilities with calibrated versions, "
           "re-run downstream validation, and monitor for regressions."
         )
-      elif (info.get('judgement') == 'Reject'):
+      elif (info.get("judgement") == "Reject"):
         lines.append("    Interpretation: This calibrator did not improve calibration according to our heuristics.")
         lines.append(
           "    Suggested action: Do not apply automatically. Investigate whether more data, "
@@ -430,6 +442,36 @@ def main():
     "  - Always validate any calibrated probabilities on a held-out set or in a "
     "controlled canary before deploying to production."
   )
+  lines.append("")
+
+  # --- Decision guide for accepting calibrators ---
+  try:
+    lines.append("Decision guide and acceptance policy:")
+    lines.append("- Acceptance heuristics used in this run:")
+    lines.append(
+      f"  * Min relative log-loss improvement: "
+      f"{acceptCriteria['minRelativeLogLossImprovement'] * 100:.1f}%"
+    )
+    lines.append(
+      f"  * Min absolute ECE improvement: {acceptCriteria['minAbsoluteEceImprovement']:.3f}"
+    )
+    lines.append("")
+    lines.append("- Quick policy:")
+    lines.append(
+      "  1) If a method is ACCEPTED, prefer temperature/platt if model-level stability is required; "
+      "isotonic only with ample data."
+    )
+    lines.append(
+      "  2) If multiple methods are ACCEPTED, choose the one with simplest deployment "
+      "and smallest variance across multi-trial fits."
+    )
+    lines.append(
+      "  3) If none are ACCEPTED, collect more labeled validation data or "
+      "try regularization/simpler methods."
+    )
+  except Exception:
+    pass
+
   lines.append("")
   # Practical next steps.
   lines.append("Practical next steps:")

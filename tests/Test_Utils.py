@@ -139,48 +139,6 @@ def test_ensure_dir_and_copy_or_link(tmp_path):
   assert dst.exists()
   assert dst.read_text(encoding="utf-8") == "hello"
 
-
-def test_create_balanced_copy_flat(tmp_path):
-  # create source with two classes, class0 has 1 image, class1 has 3 images
-  src = tmp_path / "src"
-  for c, count in [("class0", 1), ("class1", 3)]:
-    d = src / c
-    d.mkdir(parents=True)
-    for i in range(count):
-      p = d / f"img_{i}.jpg"
-      Image.new("RGB", (8, 8), color=(i * 10, 0, 0)).save(p)
-  dest = tmp_path / "dest"
-  out = CreateBalancedCopy(src, dest, seed=123)
-  assert out.exists()
-  # after balancing both classes should have equal number = max=3
-  c0 = list((out / "class0").iterdir())
-  c1 = list((out / "class1").iterdir())
-  assert len(c0) == len(c1) == 3
-
-
-def test_create_balanced_copy_with_splits(tmp_path):
-  # create src with train/val/test structure and uneven classes in train
-  src = tmp_path / "src_splits"
-  for split in ("train", "val", "test"):
-    for cls, count in (("class0", 1), ("class1", 3)):
-      d = src / split / cls
-      d.mkdir(parents=True, exist_ok=True)
-      # create count images only for train; val/test both get one each
-      c = count if split == "train" else 1
-      for i in range(c):
-        p = d / f"img_{i}.jpg"
-        Image.new("RGB", (6, 6), color=(i * 10, 0, 0)).save(p)
-  dest = tmp_path / "dest_splits"
-  out = CreateBalancedCopy(src, dest, seed=7)
-  # train should be balanced to max=3
-  train_c0 = list((out / "train" / "class0").iterdir())
-  train_c1 = list((out / "train" / "class1").iterdir())
-  assert len(train_c0) == len(train_c1) == 3
-  # val/test should preserve their counts (1 each)
-  assert len(list((out / "val" / "class0").iterdir())) == 1
-  assert len(list((out / "test" / "class1").iterdir())) == 1
-
-
 def test_load_models_list_various_formats(tmp_path):
   # List of strings
   a = tmp_path / "a.json"

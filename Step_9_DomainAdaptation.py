@@ -148,13 +148,66 @@ def main():
 
     lines.append("")
     lines.append(
-      "Note: If Ultralytics was available this was a real fine-tune; otherwise deterministic simulation was used.")
+      "Note: If Ultralytics was available this was a real fine-tune; otherwise deterministic simulation was used."
+    )
     lines.append("")
     lines.append("Suggested next steps:")
     lines.append(
-      "  - If improved: run Step_6_Robustness and Step_2_Evaluate on the adapted model to confirm robustness.")
+      "  - If improved: run Step_6_Robustness and Step_2_Evaluate on the adapted model to confirm robustness."
+    )
     lines.append("  - If degraded: inspect labels, reduce lr, freeze more layers, or revert to source weights.")
     lines.append("  - Consider multi-trial adaptation to estimate variance.")
+
+    # --- Additional decision guidance and deployment thresholds ---
+    lines.append("")
+    lines.append("Decision guidance and thresholds:")
+    lines.append("- Example thresholds (tune for your domain):")
+    lines.append("  * Delta >= +0.02: Clear improvement — consider adoption after validation.")
+    lines.append("  * Delta between +0.005 and +0.02: Small improvement — run multi-trial validation before adopting.")
+    lines.append(
+      "  * Delta between -0.005 and +0.005: No meaningful change — collect more target data or try alternative strategies."
+    )
+    lines.append("  * Delta <= -0.005: Negative impact — do NOT deploy; investigate labels and training procedure.")
+
+    # Actionable checklist based on observed outcome.
+    lines.append("")
+    lines.append("Actionable checklist:")
+    lines.append(
+      "  1) If adopting: run robustness and fairness (Steps 6 and 10) on the adapted model, and compare to source."
+    )
+    lines.append("  2) If uncertain: run 3-5 multi-trial fine-tuning runs to estimate variability before deployment.")
+    lines.append(
+      "  3) If negative: revert to source model, collect more labeled target samples, and try head-only fine-tuning."
+    )
+
+    # Quick comparison note when multiple runs are present.
+    try:
+      # If user provided multiple runs under the project, create a short ranking by delta.
+      if (isinstance(runs, (list, tuple)) and len(runs) > 1):
+        lines.append("")
+        lines.append("Multi-run comparison (if applicable):")
+        runSummaries = []
+        for rrun in runs:
+          rname = rrun.name if hasattr(rrun, "name") else str(rrun)
+          # Read existing AdaptationReport.json if present to extract delta.
+          jr = stepDir.parent / rname / "AdaptationReport.json"
+          try:
+            if jr.exists():
+              with open(jr, "r", encoding="utf-8") as jf:
+                jrdata = json.load(jf)
+              b = jrdata.get("beforeACC")
+              a = jrdata.get("afterACC")
+              if (b is not None and a is not None):
+                runSummaries.append((rname, float(a) - float(b)))
+          except Exception:
+            pass
+        if runSummaries:
+          runSummaries.sort(key=lambda x: x[1], reverse=True)
+          lines.append("  Ranked runs by delta (after - before):")
+          for rn, dlt in runSummaries:
+            lines.append(f"    - {rn}: delta={dlt:.4f}")
+    except Exception:
+      pass
 
     with open(interpTxt, "w", encoding="utf-8") as f:
       f.write("\n".join(lines))

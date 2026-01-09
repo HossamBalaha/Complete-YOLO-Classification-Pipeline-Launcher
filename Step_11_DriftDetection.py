@@ -208,33 +208,41 @@ def main():
     # Add explanatory glossary for judgments.
     lines.append("Judgement glossary:")
     lines.append(
-      "  - SAFE: The measured per-class drift metric is below the Watch threshold. Continue routine monitoring.")
+      "  - SAFE: The measured per-class drift metric is below the Watch threshold. Continue routine monitoring."
+    )
     lines.append(
-      "  - WATCH: The metric is between the Watch and Action thresholds. Investigate and monitor the class more closely.")
+      "  - WATCH: The metric is between the Watch and Action thresholds. Investigate and monitor the class more closely."
+    )
     lines.append(
-      "  - ACTION: The metric is above the Action threshold. Immediate investigation and remediation recommended.")
+      "  - ACTION: The metric is above the Action threshold. Immediate investigation and remediation recommended."
+    )
     lines.append("")
 
     # Explain metric semantics.
     lines.append("Metric explanations:")
     if (stepArgs.metric == "psi"):
       lines.append(
-        "  - PSI (Population Stability Index): measures change in categorical distribution between baseline and current. Values near 0 indicate little change, larger positive values indicate stronger shift. Typical heuristic thresholds: <0.1 (safe), 0.1-0.25 (watch), >0.25 (action).")
+        "  - PSI (Population Stability Index): measures change in categorical distribution between baseline and current. Values near 0 indicate little change, larger positive values indicate stronger shift. Typical heuristic thresholds: <0.1 (safe), 0.1-0.25 (watch), >0.25 (action)."
+      )
     elif (stepArgs.metric == "jsd"):
       lines.append(
-        "  - JSD (Jensen-Shannon Divergence): symmetric measure of divergence between two distributions (0 = identical, 1 = maximum divergence). We compute JSD on binned confidence mass per class. Typical heuristics: <0.05 (safe), 0.05-0.15 (watch), >0.15 (action).")
+        "  - JSD (Jensen-Shannon Divergence): symmetric measure of divergence between two distributions (0 = identical, 1 = maximum divergence). We compute JSD on binned confidence mass per class. Typical heuristics: <0.05 (safe), 0.05-0.15 (watch), >0.15 (action)."
+      )
     else:
       lines.append(
-        "  - KL/Other: Divergence measures; interpret similarly but note asymmetry for KL. Consult metric documentation for ranges.")
+        "  - KL/Other: Divergence measures; interpret similarly but note asymmetry for KL. Consult metric documentation for ranges."
+      )
     lines.append("")
 
     # Explain reported columns.
     lines.append("What is reported per class:")
     lines.append("  - metric: Numeric value of the selected drift metric for this class (higher means more shift).")
     lines.append(
-      "  - baseCount: Number of baseline samples that were labeled/predicted as this class. Low numbers reduce confidence in the metric.")
+      "  - baseCount: Number of baseline samples that were labeled/predicted as this class. Low numbers reduce confidence in the metric."
+    )
     lines.append(
-      "  - currentCount: Number of current samples labeled/predicted as this class. Low numbers reduce confidence in the metric.")
+      "  - currentCount: Number of current samples labeled/predicted as this class. Low numbers reduce confidence in the metric."
+    )
     lines.append("  - judgement: One of SAFE / WATCH / ACTION based on thresholds.")
     lines.append("")
 
@@ -262,7 +270,8 @@ def main():
           "look for label-flip or dataset drift."
         )
         lines.append(
-          "        3) Check for upstream data-source changes (camera sensors, collection site, augmentation).")
+          "        3) Check for upstream data-source changes (camera sensors, collection site, augmentation)."
+        )
         lines.append(
           "        4) If drift is real, consider targeted data collection, reweighting, "
           "fine-tuning, or domain adaptation for this class."
@@ -325,10 +334,40 @@ def main():
       "  - Metric thresholds are heuristics; adapt them to your domain, desired sensitivity, and business risk."
     )
     lines.append("")
+
+    # How to act in a controlled manner:
     lines.append("How to act in a controlled manner:")
     lines.append("  1) Reproduce the drift locally by sampling recent data and running an isolated evaluation.")
     lines.append("  2) Run targeted A/B tests or canary deployments when rolling out mitigation models.")
     lines.append("  3) Log and store raw inputs for flagged classes to build a curated re-training set if needed.")
+
+    # --- Additional: Ranked alerted classes and quick decision guide ---
+    try:
+      lines.append("")
+      lines.append("Quick decision guide and alerted-class ranking:")
+      lines.append(f"- Action threshold: {actionThreshold} | Watch threshold: {watchThreshold}")
+      # Rank classes by metric descending to prioritize investigation.
+      rankedAlert = sorted(((int(k), v["metric"]) for k, v in perClassMetrics.items() if (v.get("metric") is not None)),
+                           key=lambda x: x[1], reverse=True)
+      if rankedAlert:
+        lines.append("- Ranked classes by drift metric (highest first):")
+        for clsIdx, mval in rankedAlert:
+          j = perClassMetrics.get(str(clsIdx), {}).get("judgement")
+          bcnt = perClassMetrics.get(str(clsIdx), {}).get("baseCount")
+          ccnt = perClassMetrics.get(str(clsIdx), {}).get("currentCount")
+          lines.append(f"  - Class {clsIdx}: metric={mval:.4f} | judgement={j} | base={bcnt} | curr={ccnt}")
+        lines.append("")
+        lines.append("- Triage policy:")
+        lines.append(
+          "  1) Start investigation with top-N classes above Action threshold, prioritizing those with >30 samples.")
+        lines.append(
+          "  2) For classes with Action but low samples, collect more validation data before heavy interventions.")
+        lines.append(
+          "  3) For Watch-level classes, increase monitoring frequency and collect extra labels for spot checks.")
+      else:
+        lines.append("- No numeric class metrics to rank.")
+    except Exception:
+      pass
 
   with open(interp, "w", encoding="utf-8") as f:
     f.write("\n".join(lines))

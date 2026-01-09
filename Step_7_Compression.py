@@ -259,6 +259,38 @@ def main():
       "and to design follow-up experiments (e.g., structured pruning or distillation)."
     )
 
+    # --- Add quick comparison table and prioritization advice ---
+    try:
+      lines.append("")
+      lines.append("Quick comparison and prioritization:")
+      if (perMethod):
+        # Rank methods by avg reduction and include latency trade-off.
+        methodRanks = []
+        for method, entries in perMethod.items():
+          avgOrig = sum(e["orig"] for e in entries) / len(entries) if (entries) else 0
+          avgComp = sum(e["comp"] for e in entries) / len(entries) if (entries) else 0
+          avgLat = sum(e["lat"] for e in entries) / len(entries) if (entries) else 0
+          reduction = ((avgOrig - avgComp) / avgOrig) if (avgOrig > 0) else 0.0
+          methodRanks.append((method, reduction, avgOrig, avgComp, avgLat, len(entries)))
+        methodRanks.sort(key=lambda x: x[1], reverse=True)
+        lines.append("- Ranked methods (by size reduction, then latency):")
+        for (m, red, ao, ac, al, cnt) in methodRanks:
+          lines.append(
+            f"  - {m}: reduction={red * 100:.1f}%, size {ao:.2f}->{ac:.2f}MB, "
+            f"avgLat={al:.1f}ms, samples={cnt}"
+          )
+        lines.append("")
+        lines.append("- How to prioritize:")
+        lines.append(
+          "  1) Consider methods that give meaningful size reduction (>20%) while not increasing latency significantly. "
+          " 2) If latency increases, test in the target runtime; network/IO may dominate on some platforms. "
+          "3) For edge devices prioritize size reduction and memory usage over small latency gains."
+        )
+      else:
+        lines.append("- No method summaries to rank.")
+    except Exception:
+      pass
+
     # Write the interpretation file to disk.
     with open(interpTxt, "w", encoding="utf-8") as f:
       f.write("\n".join(lines))

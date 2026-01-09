@@ -174,7 +174,8 @@ def main():
         else:
           lines.append(
             "  => Recommendation: Model performs reasonably; validate on larger sample sizes "
-            "and consider expanding perturbation types.")
+            "and consider expanding perturbation types."
+          )
 
       # High-level recommendations and next steps.
       lines.append("")
@@ -189,7 +190,8 @@ def main():
         lines.append(
           "- Moderate robustness variation detected. Consider targeted augmentations, "
           "calibration (e.g., temperature scaling or label smoothing), and gathering "
-          "more evaluation samples for weak conditions.")
+          "more evaluation samples for weak conditions."
+        )
       else:
         lines.append(
           "- Minimal robustness degradation observed. Confirm findings by increasing "
@@ -233,12 +235,39 @@ def main():
         "to simulate during training and which to collect more real-world data for."
       )
 
+      # --- Additional decision-oriented guidance and ranking ---
+      lines.append("")
+      lines.append("Decision guide and ranking:")
+      lines.append(
+        "- Quick decision thresholds (example): <5% worst-drop=OK for deployment, "
+        "5-15%=Moderate (fix before high-risk "
+        "deployments), >15%=High risk (mitigate before deployment). "
+        "Adjust thresholds to your business risk."
+      )
+      try:
+        # Build a simple ranking of perturbations by max drop from baseline for human prioritization.
+        ranked = sorted(perturbSummaries, key=lambda x: (baseline - x[3]), reverse=True)
+        lines.append("- Ranked perturbations by worst-case impact (largest drop first):")
+        for (pname, meanAcc, bestAcc, worstAcc, details) in ranked:
+          drop = baseline - worstAcc
+          lines.append(f"  - {pname}: worst acc={worstAcc:.3f}, dropFromBaseline={drop * 100:.1f}%")
+        # Add a short recommendation on how to prioritize fixes using this ranking.
+        lines.append("")
+        lines.append("- Prioritization advice:")
+        lines.append(
+          "  1) Focus on perturbations at the top of the ranking with large drops and reasonable sample counts. "
+          " 2) For moderate drops, prototype lightweight augmentations and recalibrate confidence. "
+          "3) For large drops, prefer stronger interventions (robust training or collecting targeted data)."
+        )
+      except Exception:
+        pass
+
       # Save interpretation file.
       with open(interpTxt, "w", encoding="utf-8") as f:
         f.write("\n".join(lines))
       print(f"Interpretation written to: {interpTxt}")
 
-      # Optional visual: bar chart of accuracies if matplotlib is available.
+      # Bar chart of accuracies if matplotlib is available.
       try:
         accs = []
         labels = []

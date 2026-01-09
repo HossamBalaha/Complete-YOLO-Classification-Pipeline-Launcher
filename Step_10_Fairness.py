@@ -70,15 +70,15 @@ def main():
       "  - Recommended actions: targeted data collection for "
       "low-performing groups, reweighting, or stratified augmentation."
     )
-    lines.append("  - Before retraining: perform label QA and sample audits for the worst-performing groups."
-                 )
+    lines.append("  - Before retraining: perform label QA and sample audits for the worst-performing groups.")
   elif (disparity >= 0.05):
     lines.append(
       "  - Moderate disparity observed (>= 0.05 and < 0.1). "
       "Consider calibration steps and subgroup-specific augmentation."
     )
     lines.append(
-      "  - Monitor for systematic annotation errors and run inter-annotator agreement checks where possible.")
+      "  - Monitor for systematic annotation errors and run inter-annotator agreement checks where possible."
+    )
   else:
     lines.append("  - Low disparity observed (< 0.05). Continue monitoring as more data is collected.")
 
@@ -90,6 +90,46 @@ def main():
   )
   lines.append("  - Consider multi-trial evaluation to estimate variance for fairness metrics.")
   lines.append("")
+
+  # --- Additional: Group ranking, thresholds, and prioritization ---
+  try:
+    lines.append("")
+    lines.append("Group ranking and prioritization:")
+    if (groups):
+      # Rank groups by accuracy ascending to prioritize interventions for worst-performing groups.
+      ranked = sorted(
+        groups.items(),
+        key=lambda kv: (kv[1].get('accuracy') if kv[1].get('accuracy') is not None else 1.0)
+      )
+      lines.append("- Ranked groups (worst accuracy first):")
+      for g, stats in ranked:
+        acc = stats.get('accuracy')
+        cnt = stats.get('count')
+        lines.append(f"  - {g}: accuracy={acc}, count={cnt}")
+
+      # Decision thresholds for group action.
+      lines.append("")
+      lines.append("- Suggested thresholds and quick policy:")
+      lines.append("  * Disparity >= 0.10: Immediate action. Prioritize data collection and label QA for worst groups.")
+      lines.append(
+        "  * Disparity 0.05-0.10: Investigate and apply "
+        "calibration/augmentation; schedule remediation work."
+      )
+      lines.append("  * Disparity < 0.05: Monitor and collect more data for small groups before making large changes.")
+
+      # Prioritization checklist for remediation.
+      lines.append("")
+      lines.append("- Prioritization checklist:")
+      lines.append(
+        "  1) Audit labels for the top 1-3 worst-performing groups (check for label noise or mapping issues)."
+      )
+      lines.append("  2) If counts <30 for a group, collect at least 30-50 additional labeled examples before acting.")
+      lines.append("  3) Try subgroup-specific augmentation or reweighting and re-evaluate on a held-out split.")
+      lines.append("  4) Consider fairness-aware loss weighting or post-hoc calibration for critical applications.")
+    else:
+      lines.append("- No group data to rank.")
+  except Exception:
+    pass
 
   # Save interpretation text file.
   with open(interpTxt, "w", encoding="utf-8") as f:
@@ -139,7 +179,7 @@ def main():
         interpJson["recommendedActions"].extend([
           "Apply calibration and subgroup-specific augmentation.",
           "Run spot-check audits and increase evaluation dataset size for low-count groups.",
-          "Consider monitoring metrics closely after any deployment in a phased manner.",
+          "Consider monitoring closely after any deployment in a phased manner.",
         ])
       else:
         interpJson["judgment"] = "Low disparity: acceptable currently, continue monitoring."
@@ -190,6 +230,17 @@ def main():
       recLines.append(
         "Disparity is low. Continue routine monitoring and extend evaluation when more data is available."
       )
+    # Also append the prioritization checklist when groups exist.
+    try:
+      if groups:
+        recLines.append("")
+        recLines.append("Prioritization checklist:")
+        recLines.append("1) Audit labels for top worst-performing groups.")
+        recLines.append("2) Collect additional labeled samples for groups with count <30.")
+        recLines.append("3) Run subgroup-specific augmentation experiments on a small validation set.")
+    except Exception:
+      pass
+
     with open(recOut, "w", encoding="utf-8") as f:
       f.write("\n".join(recLines))
     print(f"Fairness recommendations written to: {recOut}")
