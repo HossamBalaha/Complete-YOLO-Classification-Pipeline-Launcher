@@ -189,8 +189,23 @@ def main():
       continue
     print(f"Active learning run for model: {weights}")
 
-    stepDir = projectDir / f"Step8" / run.name
-    stepDir.mkdir(parents=True, exist_ok=True)
+    # Store under Step8 and name of the run.
+    if (modelPath is None):
+      storeDir = projectDir / "Step8" / run.name
+    elif (modelPath.is_file()):
+      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
+      # We want: yolov8s-cls_VeryLowLR
+      # Another example:
+      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
+      # We want: Trial_009
+      temp = run
+      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
+        temp = temp.parent
+      storeDir = projectDir / "Step5" / temp.name
+    else:
+      storeDir = projectDir / "Step8" / run.name
+    storeDir.mkdir(parents=True, exist_ok=True)
+    print(f"Output directory for this run: {storeDir}", flush=True)
 
     pool = list(allImages)
     totalPool = len(allImages)
@@ -208,8 +223,8 @@ def main():
     diversitySampling = getattr(args, "diversitySampling", False)
     clusterCount = getattr(args, "clusterCount", 10)
     autoIngest = getattr(args, "autoIngest", False)
-    ingestSignalPath = Path(getattr(args, "ingestSignalPath", str(stepDir / "ingest.signal")))
-    ingestLabeledFolder = Path(getattr(args, "ingestLabeledFolder", str(stepDir / "IngestedLabels")))
+    ingestSignalPath = Path(getattr(args, "ingestSignalPath", str(storeDir / "ingest.signal")))
+    ingestLabeledFolder = Path(getattr(args, "ingestLabeledFolder", str(storeDir / "IngestedLabels")))
     ingestTimeout = int(getattr(args, "ingestTimeout", 86400))
     continueOnPartial = getattr(args, "continueOnPartial", False)
 
@@ -298,7 +313,7 @@ def main():
         finalSelected = initialCandidates[: args.batch]
 
       # Save the list of selected image paths for human labeling, rather than simulating labels.
-      selectedOut = stepDir / f"Iteration_{it + 1}_Selected.json"
+      selectedOut = storeDir / f"Iteration_{it + 1}_Selected.json"
       selectedList = [str(p) for p in finalSelected]
       try:
         with open(selectedOut, "w", encoding="utf-8") as f:
@@ -308,7 +323,7 @@ def main():
         print(f"ERROR: Failed to write selected file: {e}")
 
       # Also write a simple CSV to ease use with labeling tools where needed.
-      csvOut = stepDir / f"Iteration_{it + 1}_Selected.csv"
+      csvOut = storeDir / f"Iteration_{it + 1}_Selected.csv"
       try:
         with open(csvOut, "w", encoding="utf-8") as f:
           f.write("imagePath\n")
@@ -389,7 +404,7 @@ def main():
             )
 
         # Record ingested labels to a file for traceability.
-        ingestedOut = stepDir / f"Iteration_{it + 1}_Ingested.json"
+        ingestedOut = storeDir / f"Iteration_{it + 1}_Ingested.json"
         try:
           with open(ingestedOut, "w", encoding="utf-8") as f:
             json.dump({p: labelMap.get(p, None) for p in selectedList}, f, indent=2)
@@ -520,7 +535,7 @@ def main():
       )
 
     # Write interpretation. Include per-iteration analysis and judgment.
-    interpTxt = stepDir / "Interpretation.txt"
+    interpTxt = storeDir / "Interpretation.txt"
     lines = [f"Active Learning run. iterations={args.iterations}, batch={args.batch}"]
     totalPool = len(allImages)
     cumulative = 0
@@ -776,7 +791,7 @@ def main():
 
     # Add usedConfig to the machine-readable summary as well.
     try:
-      interpJson = stepDir / "Interpretation.json"
+      interpJson = storeDir / "Interpretation.json"
       summary = {
         "iterations"         : int(args.iterations),
         "batch"              : int(args.batch),
@@ -796,7 +811,7 @@ def main():
       pass
 
     try:
-      figPath = stepDir / "Interpretation.png"
+      figPath = storeDir / "Interpretation.png"
       plt.figure(figsize=(6, 3))
       plt.bar([f"it{i + 1}" for i in range(len(labeledCounts))], labeledCounts, color="tab:green")
       plt.title("Labeled samples per iteration")
@@ -854,7 +869,7 @@ def main():
       except Exception:
         pass
 
-      recOut = stepDir / "Recommendations.txt"
+      recOut = storeDir / "Recommendations.txt"
       with open(recOut, "w", encoding="utf-8") as f:
         f.write("\n".join(recLines))
       print(f"Recommendations written to: {recOut}")

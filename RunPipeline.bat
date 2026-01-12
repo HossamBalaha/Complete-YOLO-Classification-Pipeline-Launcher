@@ -260,7 +260,7 @@ set "EXPL_OUTPUT="
 set "EXPL_INPUT_DIR=\Lung Cancer Dataset YOLO\test"
 set "EXPL_CAM_TYPE=gradcam"
 set "EXPL_FIGSIZE=14x12"
-set "EXPL_DPI=300"
+set "EXPL_DPI=720"
 set "EXPL_FONTSIZE=16"
 set "EXPL_ALPHA=0.45"
 set "EXPL_TOPN=20"
@@ -269,86 +269,186 @@ set "EXPL_CONTRAST=0"
 REM ========================================================================
 REM STEP 6 CONFIGURATION - Robustness (perturbation testing).
 REM ========================================================================
+REM Description: Runs the model across a set of perturbations and multiple levels.
+REM Path to prepared dataset for robustness testing (default: OUTPUT_DIR).
+REM Example: "PreparedDataset-YOLO"
 set "ROBUST_DATASET=%OUTPUT_DIR%"
+
+REM Optional: specific model/run to evaluate for robustness (path or project-run name).
+REM Example: "Experiments/Step1/Tuning/yolo11n-cls_Default"
 set "ROBUST_MODEL="
+
+REM Comma-separated perturbations to apply (supported by Step_6_Robustness.py).
+REM Example: "gaussian,brightness,blur,jpeg"
 set "ROBUST_PERTURBATIONS=gaussian,brightness,blur"
+
+REM Comma-separated levels for the perturbations above (scale/strength values or discrete levels).
+REM Example: "5,10,20"
 set "ROBUST_LEVELS=5,10,20"
+
+REM Batch size used during robustness evaluation.
 set "ROBUST_BATCH=8"
+
+REM Maximum number of samples to evaluate (useful to limit runtime for large datasets).
 set "ROBUST_MAXSAMPLES=200"
-set "ROBUST_DPI=300"
+
+REM DPI for any generated figures (higher -> larger image resolution).
+set "ROBUST_DPI=720"
 
 REM ========================================================================
 REM STEP 7 CONFIGURATION - Compression and latency benchmarking.
 REM ========================================================================
+REM Optional: specific model to compress/evaluate (path or run); leave empty to use selected project model.
+REM Example: "Experiments/Step1/Tuning/yolo11n-cls_Default/weights/best.pt"
 set "COMP_MODEL="
+
+REM Compression method to test (e.g. quantize, prune). Use 'all' to run all supported methods.
+REM Examples: quantize, prune, all
 set "COMP_METHOD=quantize"
+
+REM Comma-separated compression levels or ratios to test.
+REM Example: "0.25,0.5,0.75"
 set "COMP_LEVELS=0.25,0.5,0.75"
+
+REM Number of runs/repeats for latency benchmarking (higher -> more stable timing).
 set "COMP_RUNS=20"
-set "COMP_DPI=300"
+
+REM DPI for any figures produced by compression/latency analyses.
+set "COMP_DPI=720"
 
 REM ========================================================================
 REM STEP 8 CONFIGURATION - Active Learning (simulation).
 REM ========================================================================
+REM Path to unlabeled pool used for active learning. Leave empty to disable unlabeled pool override.
+REM Example: "%~dp0unlabeled"
 set "AL_UNLABELED="
+
+REM Model to use for scoring/selecting candidates during active learning.
+REM Example: "Experiments/Step1/BestModel/weights/best.pt"
 set "AL_MODEL="
+
+REM Number of active learning iterations to simulate.
 set "AL_ITERATIONS=3"
+
+REM Batch size of labeled samples to add per iteration.
 set "AL_BATCH=10"
+
+REM Number of samples to select each active-learning selection step.
 set "AL_SELECTBATCH=8"
+
+REM Number of classes in the dataset (used for certain selection heuristics).
 set "AL_NUMCLASSES=3"
-set "AL_DPI=300"
+
+REM DPI for visual outputs produced by active learning scripts.
+set "AL_DPI=720"
+
+REM Candidate multiplier controls how many candidate samples are scored per selection (larger -> more diversity).
 set "AL_CANDIDATE_MULTIPLIER=5"
+
+REM Enable diversity sampling heuristics (0 = disabled, 1 = enabled).
 set "AL_DIVERSITY_SAMPLING=0"
+
+REM Number of clusters to use for diversity-based selection (if clustering enabled).
 set "AL_CLUSTER_COUNT=10"
+
+REM Auto ingest labeled results after selection? 1 = yes, 0 = no.
 set "AL_AUTO_INGEST=0"
+
+REM Path to a signal file used to trigger ingestion (used with auto-ingest flows).
 set "AL_INGEST_SIGNAL_PATH=%~dp0ingest.signal"
+
+REM Folder where ingested labeled samples are saved (used by ingestion workflows).
 set "AL_INGEST_LABELED_FOLDER=%~dp0IngestedLabels"
+
+REM Timeout (seconds) to wait for ingestion signals or processes.
 set "AL_INGEST_TIMEOUT=86400"
+
+REM Continue on partial ingestion? 1 = yes (proceed even if some items failed ingestion), 0 = no.
 set "AL_CONTINUE_ON_PARTIAL=0"
+
+REM Thresholds and weights for simulated benefit calculations (used by some AL strategies).
 set "AL_BENEFIT_THRESHOLD=0.4"
 set "AL_BENEFIT_WEIGHT_CLUSTER=0.4"
 
 REM ========================================================================
 REM STEP 9 CONFIGURATION - Domain Adaptation.
 REM ========================================================================
+REM Source model path (optional) used as a starting point for domain adaptation.
+REM Example: "Experiments/Step1/BestModel/weights/best.pt"
 set "DA_SOURCE_MODEL="
+
+REM Source dataset path (optional) if adaptation involves reusing source data.
 set "DA_SOURCE_DATA="
+
+REM Target dataset path for adaptation (required for adaptation runs).
 set "DA_TARGET_DATA="
+
+REM Number of epochs to run when fine-tuning for domain adaptation.
 set "DA_EPOCHS=5"
+
+REM Batch size for adaptation training.
 set "DA_BATCH=8"
+
+REM Image size for adaptation training/validation.
 set "DA_IMGSZ=224"
-set "DA_DPI=300"
+
+REM DPI for any adaptation plots.
+set "DA_DPI=720"
 
 REM ========================================================================
 REM STEP 10 CONFIGURATION - Fairness and subgroup analysis.
 REM ========================================================================
+REM Predictions CSV to use for fairness analysis (defaults to project's Step1 predictions if empty).
+REM Example: "Experiments/Step1/Predictions.csv"
 set "FAIR_PREDICTIONS="
-set "FAIR_DPI=300"
+
+REM DPI for fairness analysis plots.
+set "FAIR_DPI=720"
 
 REM ========================================================================
 REM STEP 11 CONFIGURATION - Drift Detection.
 REM ========================================================================
 REM Path to predictions CSV used as the current dataset for drift detection.
+REM Example: "%PROJECT_DIR%/Step1/Predictions.csv"
 set "DRIFT_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
+
 REM Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
+REM Example: "baseline/Predictions.csv"
 set "DRIFT_BASELINE="
-REM Drift metric: psi | jsd | kl.
+
+REM Drift metric to use. Options: psi | jsd | kl.
+REM psi = population stability index, jsd = Jensen-Shannon divergence, kl = Kullback-Leibler.
 set "DRIFT_METRIC=psi"
-REM Action threshold (watch will be derived as half unless defaults used by metric).
+
+REM Action threshold for the selected metric (float). If exceeded, the step will flag drift.
+REM Example: 0.1 (10% change threshold)
 set "DRIFT_THRESHOLD=0.1"
+
+REM Maximum number of samples to use when computing drift metrics (limits runtime/memory).
 set "DRIFT_MAXSAMPLES=1000"
-set "DRIFT_DPI=300"
+
+REM DPI for any figures produced by the drift detection step.
+set "DRIFT_DPI=720"
 
 REM ========================================================================
 REM STEP 12 CONFIGURATION - Model Calibration.
 REM ========================================================================
-REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
+REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv if empty.
+REM Example: "%PROJECT_DIR%/Step1/Predictions.csv"
 set "CALIB_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
-REM Method: temperature | platt | isotonic | all.
+
+REM Calibration method: temperature | platt | isotonic | all. Use 'all' to run all methods.
 set "CALIB_METHOD=all"
+
 REM Fraction to hold out for validation when fitting calibrators (0.0-1.0).
+REM Example: 0.2 (20% held out)
 set "CALIB_VALFRACTION=0.2"
+
+REM Maximum number of prediction samples to use when fitting calibrators.
 set "CALIB_MAXSAMPLES=10000"
-set "CALIB_DPI=300"
+
+REM DPI for any calibration figures.
+set "CALIB_DPI=720"
 
 REM ========================================================================
 REM CONFIGURATION & MAINTENANCE NOTES
@@ -691,10 +791,26 @@ if !RUN_STEP_5! equ 1 (
     echo.
 
     set "CMD=python Step_5_Explainability.py"
-    if not "!EXPL_WEIGHTS!"=="" set "CMD=!CMD! --weights \"!EXPL_WEIGHTS!\""
-    if not "!EXPL_RUN!"=="" set "CMD=!CMD! --project \"!ACTUAL_PROJECT_DIR!\" --model \"!ACTUAL_PROJECT_DIR!\\Step1\\!EXPL_RUN!\""
+    REM If explicit weights provided, prefer weights path (keep project arg)
+    if not "!EXPL_WEIGHTS!"=="" (
+        set "CMD=!CMD! --project \"!ACTUAL_PROJECT_DIR!\" --weights \"!EXPL_WEIGHTS!\""
+    )
+    REM If an EXPL_RUN is provided, choose the model path based on ENABLE_TUNING (match the .sh behavior)
+    if not "!EXPL_RUN!"=="" (
+        if "!ENABLE_TUNING!"=="1" (
+            set "CMD=!CMD! --project \"!ACTUAL_PROJECT_DIR!\" --model \"!ACTUAL_PROJECT_DIR!\\Step1\\Tuning\\!EXPL_RUN!\""
+        ) else (
+            set "CMD=!CMD! --project \"!ACTUAL_PROJECT_DIR!\" --model \"!ACTUAL_PROJECT_DIR!\\Step1\\!EXPL_RUN!\""
+        )
+    )
+    REM Core explainability args
     set "CMD=!CMD! --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
-    if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir \"!EXPL_INPUT_DIR!\"" else set "CMD=!CMD! --split test"
+    REM Input selection: prefer explicit input dir, otherwise use split=test (mirror the .sh logic)
+    if not "!EXPL_INPUT_DIR!"=="" (
+        set "CMD=!CMD! --inputDir \"!EXPL_INPUT_DIR!\""
+    ) else (
+        set "CMD=!CMD! --split test"
+    )
     if not "!EXPL_OUTPUT!"=="" set "CMD=!CMD! --outputDir \"!EXPL_OUTPUT!\""
     if !EXPL_BALANCED! equ 1 set "CMD=!CMD! --balanced"
     if not "!EXPL_IMG_SIZE!"=="" set "CMD=!CMD! --imgSize !EXPL_IMG_SIZE!"
@@ -711,18 +827,136 @@ if !RUN_STEP_5! equ 1 (
     )
 )
 
+REM ========================================================================
+REM STEP 6: Robustness testing execution.
+REM ========================================================================
+
 if "%RUN_STEP_6%"=="1" (
-        echo.
-        echo "[STEP 6] Robustness testing..."
-        "%PYTHON_CMD%" Step_6_Robustness.py --dataset "!ROBUST_DATASET!" --model "!ROBUST_MODEL!" --project "!ACTUAL_PROJECT_DIR!" --perturbations "!ROBUST_PERTURBATIONS!" --levels "!ROBUST_LEVELS!" --batch !ROBUST_BATCH! --maxSamples !ROBUST_MAXSAMPLES! --dpi !ROBUST_DPI!
-        if errorlevel 1 (
-            echo "ERROR: Step 6 failed!"
-            if "%PAUSE_ON_ERROR%"=="1" (
-                set /p CONTINUE="Press Enter to continue..."
-            )
-            exit /b 1
+    echo.
+    echo "[STEP 6] Robustness testing..."
+    set "CMD=%PYTHON_CMD% Step_6_Robustness.py --dataset \"!ROBUST_DATASET!\" --project \"!ACTUAL_PROJECT_DIR!\" --perturbations \"!ROBUST_PERTURBATIONS!\" --levels \"!ROBUST_LEVELS!\""
+    if not "!ROBUST_MODEL!"=="" set "CMD=!CMD! --model \"!ROBUST_MODEL!\""
+    if not "!ROBUST_BATCH!"=="" set "CMD=!CMD! --batch !ROBUST_BATCH!"
+    if not "!ROBUST_MAXSAMPLES!"=="" set "CMD=!CMD! --maxSamples !ROBUST_MAXSAMPLES!"
+    set "CMD=!CMD! --dpi !ROBUST_DPI!"
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 6 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
         )
+        exit /b 1
     )
+)
+
+REM ========================================================================
+REM STEP 7: Compression & latency benchmarking execution.
+REM ========================================================================
+
+if "%RUN_STEP_7%"=="1" (
+    echo.
+    echo "[STEP 7] Compression & latency benchmarking..."
+    set "CMD=%PYTHON_CMD% Step_7_Compression.py --project \"!ACTUAL_PROJECT_DIR!\" --method \"!COMP_METHOD!\" --levels \"!COMP_LEVELS!\""
+    if not "!COMP_MODEL!"=="" set "CMD=!CMD! --model \"!COMP_MODEL!\""
+    if not "!COMP_RUNS!"=="" set "CMD=!CMD! --runs !COMP_RUNS!"
+    set "CMD=!CMD! --dpi !COMP_DPI!"
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 7 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
+
+REM ========================================================================
+REM STEP 8: Active Learning execution.
+REM ========================================================================
+
+if "%RUN_STEP_8%"=="1" (
+    echo.
+    echo "[STEP 8] Active Learning..."
+    set "CMD=%PYTHON_CMD% Step_8_ActiveLearning.py --project "!ACTUAL_PROJECT_DIR!""
+    if not "!AL_UNLABELED!"=="" set "CMD=!CMD! --unlabeled "!AL_UNLABELED!""
+    if not "!AL_MODEL!"=="" set "CMD=!CMD! --model "!AL_MODEL!""
+    if not "!AL_ITERATIONS!"=="" set "CMD=!CMD! --iterations !AL_ITERATIONS!"
+    if not "!AL_BATCH!"=="" set "CMD=!CMD! --batch !AL_BATCH!"
+    REM Args.py expects --selectBatchSize (not --selectBatch)
+    if not "!AL_SELECTBATCH!"=="" set "CMD=!CMD! --selectBatchSize !AL_SELECTBATCH!"
+    if not "!AL_NUMCLASSES!"=="" set "CMD=!CMD! --numClasses !AL_NUMCLASSES!"
+    if not "!AL_CANDIDATE_MULTIPLIER!"=="" set "CMD=!CMD! --candidateMultiplier !AL_CANDIDATE_MULTIPLIER!"
+    if "!AL_DIVERSITY_SAMPLING!"=="1" set "CMD=!CMD! --diversitySampling" & if not "!AL_CLUSTER_COUNT!"=="" set "CMD=!CMD! --clusterCount !AL_CLUSTER_COUNT!"
+    if "!AL_AUTO_INGEST!"=="1" (
+        set "CMD=!CMD! --autoIngest"
+        if "!AL_CONTINUE_ON_PARTIAL!"=="1" set "CMD=!CMD! --continueOnPartial"
+    )
+    if not "!AL_INGEST_SIGNAL_PATH!"=="" set "CMD=!CMD! --ingestSignalPath "!AL_INGEST_SIGNAL_PATH!""
+    if not "!AL_INGEST_LABELED_FOLDER!"=="" set "CMD=!CMD! --ingestLabeledFolder "!AL_INGEST_LABELED_FOLDER!""
+    if not "!AL_INGEST_TIMEOUT!"=="" set "CMD=!CMD! --ingestTimeout !AL_INGEST_TIMEOUT!"
+    if not "!AL_BENEFIT_THRESHOLD!"=="" set "CMD=!CMD! --benefitThreshold !AL_BENEFIT_THRESHOLD!"
+    if not "!AL_BENEFIT_WEIGHT_CLUSTER!"=="" set "CMD=!CMD! --benefitWeightCluster !AL_BENEFIT_WEIGHT_CLUSTER!"
+    set "CMD=!CMD! --dpi !AL_DPI!"
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 8 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
+
+REM ========================================================================
+REM STEP 9: Domain Adaptation execution.
+REM ========================================================================
+
+if "%RUN_STEP_9%"=="1" (
+    echo.
+    echo "[STEP 9] Domain Adaptation..."
+    set "CMD=%PYTHON_CMD% Step_9_DomainAdaptation.py --project \"!ACTUAL_PROJECT_DIR!\" --epochs !DA_EPOCHS! --batch !DA_BATCH! --imgsz !DA_IMGSZ!"
+    if not "!DA_SOURCE_MODEL!"=="" set "CMD=!CMD! --sourceModel \"!DA_SOURCE_MODEL!\""
+    if not "!DA_SOURCE_DATA!"=="" set "CMD=!CMD! --sourceData \"!DA_SOURCE_DATA!\""
+    if not "!DA_TARGET_DATA!"=="" set "CMD=!CMD! --targetData \"!DA_TARGET_DATA!\""
+    set "CMD=!CMD! --dpi !DA_DPI!"
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 9 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
+
+REM ========================================================================
+REM STEP 10: Fairness and subgroup analysis execution.
+REM ========================================================================
+
+if "%RUN_STEP_10%"=="1" (
+    echo.
+    echo "[STEP 10] Fairness and subgroup analysis..."
+    if not "!FAIR_PREDICTIONS!"=="" (
+        set "FAIR_PRED_CSV=!FAIR_PREDICTIONS!"
+    ) else (
+        set "FAIR_PRED_CSV=!ACTUAL_PROJECT_DIR!/Step1/Predictions.csv"
+    )
+    set "CMD=%PYTHON_CMD% Step_10_Fairness.py --project "!ACTUAL_PROJECT_DIR!" --predictions "!FAIR_PRED_CSV!""
+    set "CMD=!CMD! --dpi !FAIR_DPI!"
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 10 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
 
 REM ========================================================================
 REM STEP 11: Drift Detection execution.
@@ -769,25 +1003,32 @@ if "%RUN_STEP_12%"=="1" (
 )
 
 echo.
-echo "========================================================================"
-echo "All steps completed successfully!"
-echo "========================================================================"
-echo.
+echo "======================================================================="
+echo "Pipeline finished."
+REM Show which steps were enabled (1 = enabled)
+echo "Steps enabled: RUN1=!RUN_STEP_1! RUN2=!RUN_STEP_2! RUN3=!RUN_STEP_3! RUN4=!RUN_STEP_4! RUN5=!RUN_STEP_5! RUN6=!RUN_STEP_6! RUN7=!RUN_STEP_7! RUN8=!RUN_STEP_8! RUN9=!RUN_STEP_9! RUN10=!RUN_STEP_10! RUN11=!RUN_STEP_11! RUN12=!RUN_STEP_12!"
 echo "Results saved to: !ACTUAL_PROJECT_DIR!"
+echo "======================================================================="
 echo.
-echo "Generated files:"
-echo "  - EvaluationResults.csv - Metrics for all experiments."
-echo "  - BubblePlot.png - Visualization of model vs config performance."
-echo "  - Step4/ - Robust validation results."
-echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
+echo "Generated files (if corresponding steps were run):"
+echo "  - Step2/EvaluationResults.csv - Metrics for evaluated experiments."
+echo "  - BubblePlot.png - Visualization of model vs config performance (Step 3)."
+echo "  - Step4/ - Multi-trial robustness results."
+echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs."
+echo "  - Step6/ - Robustness sweep outputs."
+echo "  - Step7/ - Compression & latency reports."
+echo "  - Step8/ - Active learning logs and selected samples."
+echo "  - Step9/ - Domain adaptation outputs."
+echo "  - Step10/ - Fairness & subgroup analysis reports."
+echo "  - Step11/ - Drift detection reports."
+echo "  - Step12/ - Calibration outputs and updated predictions."
 echo.
 echo "Next steps:"
-echo "  1. Review EvaluationResults.csv for best model."
-echo "  2. View BubblePlot.png for visual performance comparison."
-echo "  3. Analyze Step4 for robustness."
-echo "  4. Inspect Experiments\Step5\ for interpretation overlays and CSVs."
+echo "  1. Review !ACTUAL_PROJECT_DIR!/Step2/!EVAL_OUTPUT! for best model."
+echo "  2. View !ACTUAL_PROJECT_DIR!/BubblePlot.png for visual performance comparison (if generated)."
+echo "  3. Analyze !ACTUAL_PROJECT_DIR!/Step4/ for robustness (if Step 4 was run)."
+echo "  4. Inspect !ACTUAL_PROJECT_DIR!/Step5/ for interpretation overlays and CSVs (if run)."
 echo.
-
 echo "Helpful tips:"
 echo "  - To re-run only explainability, set RUN_STEP_5=1 and all other RUN_STEP_* to 0."
 echo "  - If you want timestamped outputs (separate directories for each run), set TIMESTAMP_POSTFIX=1."

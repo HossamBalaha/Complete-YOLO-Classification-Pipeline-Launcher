@@ -1330,6 +1330,8 @@ def PerformMultiTrialEvaluation(
     outputDir = Path(datasetPath).parent / "Step4"
   else:
     outputDir = Path(outputDir)
+
+  # Try to infer model architecture from the model path when not provided.
   if (modelArch is None):
     try:
       runPath = modelPath.parent.parent.parent
@@ -1355,11 +1357,17 @@ def PerformMultiTrialEvaluation(
       print(f"  Warning: Could not auto-detect model architecture: {error}", flush=True)
       print("  Using default: yolo11s-cls.pt", flush=True)
       modelArch = "yolo11s-cls.pt"
+
+  # Ensure a sensible default batch size when not provided.
   if (batchSize is None):
     batchSize = 32
-  print(f"\n{'=' * 80}", flush=True)
+
+  # Print human-friendly header for the multi-trial stage.
+  print("\n" + "=" * 80, flush=True)
   print("MULTI-TRIAL EVALUATION WITH SEPARATE TRAINING AND TESTING", flush=True)
-  print(f"{'=' * 80}\n", flush=True)
+  print("=" * 80 + "\n", flush=True)
+
+  # Print configuration summary for the run.
   print(f"Reference Model: {modelPath}", flush=True)
   print(f"Dataset: {datasetPath}", flush=True)
   print(f"Number of trials: {numTrials}", flush=True)
@@ -1367,10 +1375,14 @@ def PerformMultiTrialEvaluation(
   print(f"Epochs per trial: {epochs}", flush=True)
   print(f"Batch size: {batchSize}", flush=True)
   print(f"Model architecture: {modelArch}", flush=True)
+
+  # Ensure output directory exists and inform the user.
   if (outputDir is None):
     outputDir = Path(datasetPath).parent / "MultiTrialResults_WithTraining"
   outputDir.mkdir(parents=True, exist_ok=True)
   print(f"Results will be saved to: {outputDir}\n", flush=True)
+
+  # Announce image collection step.
   print("Collecting all images for multi-trial cross-validation...", flush=True)
   allImages = []
   allLabels = []
@@ -1585,6 +1597,99 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     print(f"Predictions shape: {trialPreds.shape}", flush=True)
     print(f"Ground truths shape: {trialGts.shape}", flush=True)
     print(f"Probabilities shape: {trialProbs.shape}", flush=True)
+
+    # Save per-trial Predictions.csv (image-level records) to allow downstream steps.
+    try:
+      trialPredsRecords = []
+
+      # Iterate over the test images for this trial and build CSV records.
+      for localIdx, imagePath in enumerate(trialTestImages):
+        # Start building a single record for the image.
+        rec = {"image": str(imagePath)}
+
+        # Compute and add the true class index if available.
+        try:
+          trueIdx = int(trialTestLabels[localIdx])
+        except Exception:
+          trueIdx = None
+        rec["trueClassIndex"] = (int(trueIdx) if (trueIdx is not None) else None)
+
+        # Compute and add the true class name when available.
+        rec["trueClassName"] = (
+          classNames[trueIdx]
+          if ((trueIdx is not None) and (trueIdx < len(classNames)))
+          else None
+        )
+
+        # Compute and add predicted class index if present.
+        try:
+          predIdx = int(trialPreds[localIdx])
+        except Exception:
+          predIdx = None
+        rec["predictedClassIndex"] = (int(predIdx) if (predIdx is not None) else None)
+
+        # Compute and add the predicted class name when applicable.
+        rec["predictedClassName"] = (
+          classNames[predIdx]
+          if (predIdx is not None and predIdx < len(classNames))
+          else None
+        )
+
+        # Prepare probabilities JSON and predicted confidence when available.
+        probsJson = None
+        predConf = None
+        try:
+          probs = trialProbs[localIdx]
+          if (probs is not None and len(probs) > 0):
+            try:
+              clean = [float(x) for x in probs]
+              probsJson = json.dumps(clean)
+              if (predIdx is not None and predIdx < len(clean)):
+                predConf = float(clean[predIdx])
+            except Exception:
+              probsJson = None
+        except Exception:
+          probsJson = None
+
+        # Add predicted confidence to the record.
+        rec["predictedConfidence"] = (float(predConf) if (predConf is not None) else None)
+
+        # Add serialized probability vector to the record.
+        rec["probabilities"] = probsJson
+
+        # Append the record for this image into the trial list.
+        trialPredsRecords.append(rec)
+
+      # If records were collected, save them to CSV under the trial folder.
+      if (len(trialPredsRecords) > 0):
+        try:
+          trialPredsDF = pd.DataFrame(trialPredsRecords)
+
+          # Determine the output CSV path for this trial.
+          trialPredsCsv = outputDir / f"Trial_{trialIdx + 1:03d}" / "Predictions.csv"
+
+          # Ensure parent directory exists, then write the CSV.
+          trialPredsCsv.parent.mkdir(parents=True, exist_ok=True)
+          trialPredsDF.to_csv(trialPredsCsv, index=False)
+
+          # Print confirmation that the trial predictions CSV was saved.
+          print(
+            "\u2713 Trial predictions CSV saved: {}".format(trialPredsCsv),
+            flush=True,
+          )
+        except Exception as writeErr:
+          # Print a warning if the CSV could not be written.
+          print(
+            "Warning: Could not save trial predictions CSV: {}".format(writeErr),
+            flush=True,
+          )
+    except Exception as predsSaveError:
+      # Print a warning if preparing the trial CSV failed.
+      print(
+        "Warning: Error while preparing trial predictions CSV: {}".format(predsSaveError),
+        flush=True,
+      )
+
     trialAccuracy = accuracy_score(trialGts, trialPreds)
     trialCM = confusion_matrix(trialGts, trialPreds)
     try:
@@ -1607,6 +1712,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     allTrialPredictions.append(trialPreds)
     allTrialGroundTruths.append(trialGts)
     allTrialProbabilities.append(trialProbs)
+
   print(f"\n{'=' * 80}", flush=True)
   print("SUMMARY STATISTICS ACROSS ALL TRIALS", flush=True)
   print(f"{'=' * 80}\n", flush=True)
@@ -2442,7 +2548,7 @@ def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None):
       columnMap[colName] = "true"
     elif (lc in ("pred", "predicted", "predictedclassindex", "predictedlabel")):
       columnMap[colName] = "pred"
-    elif (lc in ("probabilities", "probs", "probs_json", "probs_json_str")):
+    elif (lc in ("probabilities", "probs", "probsJson", "probs_json_str")):
       columnMap[colName] = "probs"
   dataFrame = dataFrame.rename(columns=columnMap)
 

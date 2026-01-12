@@ -44,8 +44,11 @@ def main():
     print("Attempting to work on all runs under the project directory instead.")
     runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
     print(f"Found {len(runs)} run(s) under project directory.")
-  else:
+  elif (modelPath.is_file()):
     print(f"Using specified model weights file: {modelPath}")
+    runs = [modelPath]
+  else:
+    print(f"Using specified run directory: {modelPath}")
     runs = [modelPath]
 
   for run in runs:
@@ -60,14 +63,30 @@ def main():
       print(f"Skipping run (no weights found): {run}")
       continue
     print(f"Evaluating robustness for run: {run}")
-    modelPath = str(weights)
+    runModelPath = str(weights)
+
     # Store under Step6 and name of the run.
-    storeDir = projectDir / "Step6" / run.name
+    if (modelPath is None):
+      storeDir = projectDir / "Step6" / run.name
+    elif (modelPath.is_file()):
+      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
+      # We want: yolov8s-cls_VeryLowLR
+      # Another example:
+      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
+      # We want: Trial_009
+      temp = run
+      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
+        temp = temp.parent
+      storeDir = projectDir / "Step5" / temp.name
+    else:
+      storeDir = projectDir / "Step6" / run.name
     storeDir.mkdir(parents=True, exist_ok=True)
+    print(f"Output directory for this run: {storeDir}", flush=True)
+
     try:
       reportPath = EvaluateOnPerturbations(
         datasetDir,
-        modelPath,
+        runModelPath,
         projectDir,
         storeDir,
         perturbations,
@@ -86,7 +105,7 @@ def main():
       lines.append("Robustness Interpretation")
       lines.append(f"Generated: {datetime.now(timezone.utc).isoformat()}")
       lines.append(f"Dataset: {report.get('dataset')}")
-      lines.append(f"Model run: {run.name} | Weights: {modelPath}")
+      lines.append(f"Model run: {run.name} | Weights: {runModelPath}")
       lines.append("")
 
       # Collect overall and per-perturbation stats.

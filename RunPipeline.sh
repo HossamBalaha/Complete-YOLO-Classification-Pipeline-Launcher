@@ -361,7 +361,7 @@ EXPL_CAM_TYPE="gradcam"
 # Figure parameters for explainability outputs.
 # Size in inches WxH (e.g., 14x12). DPI controls resolution. font size controls text scaling.
 EXPL_FIGSIZE="14x12"
-EXPL_DPI=300
+EXPL_DPI=720
 EXPL_FONTSIZE=16
 
 # Additional explainability options mapped to Args.py
@@ -374,43 +374,105 @@ EXPL_CONTRAST=0
 # ========================================================================
 
 # Description: Runs the model across a set of perturbations and multiple levels.
+# Path to prepared dataset for robustness testing (default: OUTPUT_DIR).
+# Example: "PreparedDataset-YOLO"
 ROBUST_DATASET="$OUTPUT_DIR"
+
+# Optional: specific model/run to evaluate for robustness (path or project-run name).
+# Example: "Experiments/Step1/Tuning/yolo11n-cls_Default"
 ROBUST_MODEL=""
+
+# Comma-separated perturbations to apply (supported by Step_6_Robustness.py).
+# Example: "gaussian,brightness,blur,jpeg"
 ROBUST_PERTURBATIONS="gaussian,brightness,blur"
+
+# Comma-separated levels for the perturbations above (scale/strength values or discrete levels).
+# Example: "5,10,20"
 ROBUST_LEVELS="5,10,20"
+
+# Batch size used during robustness evaluation.
 ROBUST_BATCH=8
+
+# Maximum number of samples to evaluate (useful to limit runtime for large datasets).
 ROBUST_MAXSAMPLES=200
-ROBUST_DPI=300
+
+# DPI for any generated figures (higher -> larger image resolution).
+ROBUST_DPI=720
 
 # ========================================================================
 # STEP 7 CONFIGURATION - Compression and latency benchmarking.
 # ========================================================================
 
+# Optional: specific model to compress/evaluate (path or run); leave empty to use selected project model.
+# Example: "Experiments/Step1/Tuning/yolo11n-cls_Default/weights/best.pt"
 COMP_MODEL=""
-COMP_METHOD="quantize"
+
+# Compression method to test (e.g. quantize, prune). Use 'all' to run all supported methods.
+# Examples: quantize, prune, all
+COMP_METHOD="all"
+
+# Comma-separated compression levels or ratios to test.
+# Example: "0.25,0.5,0.75"
 COMP_LEVELS="0.25,0.5,0.75"
+
+# Number of runs/repeats for latency benchmarking (higher -> more stable timing).
 COMP_RUNS=20
-COMP_DPI=300
+
+# DPI for any figures produced by compression/latency analyses.
+COMP_DPI=720
 
 # ========================================================================
 # STEP 8 CONFIGURATION - Active Learning (simulation).
 # ========================================================================
 
+# Path to unlabeled pool used for active learning. Leave empty to disable unlabeled pool override.
+# Example: "/data/unlabeled"
 AL_UNLABELED=""
+
+# Model to use for scoring/selecting candidates during active learning.
+# Example: "Experiments/Step1/BestModel/weights/best.pt"
 AL_MODEL=""
+
+# Number of active learning iterations to simulate.
 AL_ITERATIONS=3
+
+# Batch size of labeled samples to add per iteration.
 AL_BATCH=10
+
+# Number of samples to select each active-learning selection step.
 AL_SELECTBATCH=8
+
+# Number of classes in the dataset (used for certain selection heuristics).
 AL_NUMCLASSES=3
-AL_DPI=300
+
+# DPI for visual outputs produced by active learning scripts.
+AL_DPI=720
+
+# Candidate multiplier controls how many candidate samples are scored per selection (larger -> more diversity).
 AL_CANDIDATE_MULTIPLIER=5
+
+# Enable diversity sampling heuristics (0 = disabled, 1 = enabled).
 AL_DIVERSITY_SAMPLING=0
+
+# Number of clusters to use for diversity-based selection (if clustering enabled).
 AL_CLUSTER_COUNT=10
+
+# Auto ingest labeled results after selection? 1 = yes, 0 = no.
 AL_AUTO_INGEST=0
+
+# Path to a signal file used to trigger ingestion (used with auto-ingest flows).
 AL_INGEST_SIGNAL_PATH="$(pwd)/ingest.signal"
+
+# Folder where ingested labeled samples are saved (used by ingestion workflows).
 AL_INGEST_LABELED_FOLDER="$(pwd)/IngestedLabels"
+
+# Timeout (seconds) to wait for ingestion signals or processes.
 AL_INGEST_TIMEOUT=86400
+
+# Continue on partial ingestion? 1 = yes (proceed even if some items failed ingestion), 0 = no.
 AL_CONTINUE_ON_PARTIAL=0
+
+# Thresholds and weights for simulated benefit calculations (used by some AL strategies).
 AL_BENEFIT_THRESHOLD=0.4
 AL_BENEFIT_WEIGHT_CLUSTER=0.4
 
@@ -418,24 +480,43 @@ AL_BENEFIT_WEIGHT_CLUSTER=0.4
 # STEP 9 CONFIGURATION - Domain Adaptation.
 # ========================================================================
 
+# Source model path (optional) used as a starting point for domain adaptation.
+# Example: "Experiments/Step1/BestModel/weights/best.pt"
 DA_SOURCE_MODEL=""
+
+# Source dataset path (optional) if adaptation involves reusing source data.
 DA_SOURCE_DATA=""
+
+# Target dataset path for adaptation (required for adaptation runs).
 DA_TARGET_DATA=""
+
+# Number of epochs to run when fine-tuning for domain adaptation.
 DA_EPOCHS=5
+
+# Batch size for adaptation training.
 DA_BATCH=8
+
+# Image size for adaptation training/validation.
 DA_IMGSZ=224
-DA_DPI=300
+
+# DPI for any adaptation plots.
+DA_DPI=720
 
 # ========================================================================
 # STEP 10 CONFIGURATION - Fairness and subgroup analysis.
 # ========================================================================
 
+# Predictions CSV to use for fairness analysis (defaults to project's Step1 predictions if empty).
+# Example: "Experiments/Step1/Predictions.csv"
 FAIR_PREDICTIONS=""
-FAIR_DPI=300
+
+# DPI for fairness analysis plots.
+FAIR_DPI=720
 
 # ========================================================================
 # STEP 11 CONFIGURATION - Drift Detection.
 # ========================================================================
+
 # Path to predictions CSV used as the current dataset for drift detection.
 DRIFT_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
 # Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
@@ -444,20 +525,25 @@ DRIFT_BASELINE=""
 DRIFT_METRIC="psi"
 # Action threshold (watch will be derived as half unless defaults used by metric).
 DRIFT_THRESHOLD=0.1
+# Maximum number of samples to use when computing drift metrics (limits runtime/memory).
 DRIFT_MAXSAMPLES=1000
-DRIFT_DPI=300
+# DPI for any figures produced by the drift detection step.
+DRIFT_DPI=720
 
 # ========================================================================
 # STEP 12 CONFIGURATION - Model Calibration.
 # ========================================================================
+
 # Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
 CALIB_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
 # Method: temperature | platt | isotonic | all.
 CALIB_METHOD="all"
 # Fraction to hold out for validation when fitting calibrators (0.0-1.0).
 CALIB_VALFRACTION=0.2
+# Maximum number of prediction samples to use when fitting calibrators.
 CALIB_MAXSAMPLES=10000
-CALIB_DPI=300
+# DPI for any calibration figures.
+CALIB_DPI=720
 
 # ========================================================================
 # CONFIGURATION & MAINTENANCE NOTES
@@ -799,13 +885,18 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
 
     # Single invocation: pass the cam type to the explainability script (script handles 'all' internally)
     if [[ -n "$EXPL_WEIGHTS" ]]; then
-        CMD=("$PYTHON_CMD" Step_5_Explainability.py --weights "$EXPL_WEIGHTS" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+        CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --weights "$EXPL_WEIGHTS" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
         if [[ -n "$EXPL_INPUT_DIR" ]]; then
             CMD+=(--inputDir "$EXPL_INPUT_DIR")
         fi
     else
         if [[ -n "$EXPL_RUN" ]]; then
-            CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+            # Check for tuning.
+            if [[ "$ENABLE_TUNING" -eq 1 ]]; then
+                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/Tuning/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+            else
+                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$EXPL_RUN" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+            fi
             if [[ -n "$EXPL_INPUT_DIR" ]]; then
                 CMD+=(--inputDir "$EXPL_INPUT_DIR")
             else
@@ -845,10 +936,196 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
     fi
 fi
 
-if [[ $RUN_STEP_6 -eq 1 ]]; then
+# ========================================================================
+# STEP 6: Robustness execution.
+# ========================================================================
+if [[ "$RUN_STEP_6" -eq 1 ]]; then
     echo
     echo "[STEP 6] Robustness testing..."
-    "$PYTHON_CMD" Step_6_Robustness.py --dataset "$ROBUST_DATASET" --model "$ROBUST_MODEL" --project "$ACTUAL_PROJECT_DIR" --perturbations "$ROBUST_PERTURBATIONS" --levels "$ROBUST_LEVELS" --batch $ROBUST_BATCH --maxSamples $ROBUST_MAXSAMPLES --dpi $ROBUST_DPI
+    CMD=("$PYTHON_CMD" "Step_6_Robustness.py" "--dataset" "$ROBUST_DATASET" "--project" "$ACTUAL_PROJECT_DIR" "--perturbations" "$ROBUST_PERTURBATIONS" "--levels" "$ROBUST_LEVELS")
+    if [[ -n "$ROBUST_MODEL" ]]; then
+        CMD+=("--model" "$ROBUST_MODEL")
+    fi
+    if [[ -n "$ROBUST_BATCH" ]]; then
+        CMD+=("--batch" "$ROBUST_BATCH")
+    fi
+    if [[ -n "$ROBUST_MAXSAMPLES" ]]; then
+        CMD+=("--maxSamples" "$ROBUST_MAXSAMPLES")
+    fi
+    CMD+=("--dpi" "$ROBUST_DPI")
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 6 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
+# ========================================================================
+# STEP 7: Compression & latency benchmarking execution.
+# ========================================================================
+if [[ "$RUN_STEP_7" -eq 1 ]]; then
+    echo
+    echo "[STEP 7] Compression & latency benchmarking..."
+    CMD=("$PYTHON_CMD" "Step_7_Compression.py" "--project" "$ACTUAL_PROJECT_DIR" "--method" "$COMP_METHOD" "--levels" "$COMP_LEVELS")
+    if [[ -n "$COMP_MODEL" ]]; then
+        CMD+=("--model" "$COMP_MODEL")
+    fi
+    if [[ -n "$COMP_RUNS" ]]; then
+        CMD+=("--runs" "$COMP_RUNS")
+    fi
+    CMD+=("--dpi" "$COMP_DPI")
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 7 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
+# ========================================================================
+# STEP 8: Active Learning execution.
+# ========================================================================
+if [[ "$RUN_STEP_8" -eq 1 ]]; then
+    # Args.py requires --unlabeled for Step 8. Ensure AL_UNLABELED is set.
+    if [[ -z "$AL_UNLABELED" ]]; then
+        echo
+        echo "ERROR: Step 8 (Active Learning) requires AL_UNLABELED to be set in this launcher."
+        echo "Please set AL_UNLABELED to the path of the unlabeled images folder (matches --unlabeled in Args.py)."
+        echo "Example: AL_UNLABELED=\"/data/unlabeled\""
+        exit 1
+    fi
+
+    echo
+    echo "[STEP 8] Active Learning..."
+    CMD=("$PYTHON_CMD" "Step_8_ActiveLearning.py" "--project" "$ACTUAL_PROJECT_DIR")
+    if [[ -n "$AL_UNLABELED" ]]; then
+        CMD+=("--unlabeled" "$AL_UNLABELED")
+    fi
+    if [[ -n "$AL_MODEL" ]]; then
+        CMD+=("--model" "$AL_MODEL")
+    fi
+    if [[ -n "$AL_ITERATIONS" ]]; then
+        CMD+=("--iterations" "$AL_ITERATIONS")
+    fi
+    if [[ -n "$AL_BATCH" ]]; then
+        CMD+=("--batch" "$AL_BATCH")
+    fi
+    if [[ -n "$AL_SELECTBATCH" ]]; then
+        CMD+=("--selectBatchSize" "$AL_SELECTBATCH")
+    fi
+    if [[ -n "$AL_NUMCLASSES" ]]; then
+        CMD+=("--numClasses" "$AL_NUMCLASSES")
+    fi
+    if [[ -n "$AL_CANDIDATE_MULTIPLIER" ]]; then
+        CMD+=("--candidateMultiplier" "$AL_CANDIDATE_MULTIPLIER")
+    fi
+    if [[ "$AL_DIVERSITY_SAMPLING" -eq 1 ]] 2>/dev/null; then
+        CMD+=("--diversitySampling")
+        if [[ -n "$AL_CLUSTER_COUNT" ]]; then
+            CMD+=("--clusterCount" "$AL_CLUSTER_COUNT")
+        fi
+    fi
+    if [[ "$AL_AUTO_INGEST" -eq 1 ]] 2>/dev/null; then
+        CMD+=("--autoIngest")
+        if [[ "$AL_CONTINUE_ON_PARTIAL" -eq 1 ]] 2>/dev/null; then
+            CMD+=("--continueOnPartial")
+        fi
+    fi
+    if [[ -n "$AL_INGEST_SIGNAL_PATH" ]]; then
+        CMD+=("--ingestSignalPath" "$AL_INGEST_SIGNAL_PATH")
+    fi
+    if [[ -n "$AL_INGEST_LABELED_FOLDER" ]]; then
+        CMD+=("--ingestLabeledFolder" "$AL_INGEST_LABELED_FOLDER")
+    fi
+    if [[ -n "$AL_INGEST_TIMEOUT" ]]; then
+        CMD+=("--ingestTimeout" "$AL_INGEST_TIMEOUT")
+    fi
+    if [[ -n "$AL_BENEFIT_THRESHOLD" ]]; then
+        CMD+=("--benefitThreshold" "$AL_BENEFIT_THRESHOLD")
+    fi
+    if [[ -n "$AL_BENEFIT_WEIGHT_CLUSTER" ]]; then
+        CMD+=("--benefitWeightCluster" "$AL_BENEFIT_WEIGHT_CLUSTER")
+    fi
+    CMD+=("--dpi" "$AL_DPI")
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 8 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
+# ========================================================================
+# STEP 9: Domain Adaptation execution.
+# ========================================================================
+if [[ "$RUN_STEP_9" -eq 1 ]]; then
+    # Args.py requires --targetData and --sourceData for Step 9. Ensure they are set.
+    if [[ -z "$DA_TARGET_DATA" ]] || [[ -z "$DA_SOURCE_DATA" ]]; then
+        echo
+        echo "ERROR: Step 9 (Domain Adaptation) requires DA_SOURCE_DATA and DA_TARGET_DATA to be set in this launcher."
+        echo "Please set DA_SOURCE_DATA and DA_TARGET_DATA to the respective dataset paths."
+        echo "Example: DA_SOURCE_DATA=\"/data/source\" DA_TARGET_DATA=\"/data/target\""
+        exit 1
+    fi
+
+    echo
+    echo "[STEP 9] Domain Adaptation..."
+    CMD=("$PYTHON_CMD" "Step_9_DomainAdaptation.py" "--project" "$ACTUAL_PROJECT_DIR" "--epochs" "$DA_EPOCHS" "--batch" "$DA_BATCH" "--imgsz" "$DA_IMGSZ")
+    if [[ -n "$DA_SOURCE_MODEL" ]]; then
+        CMD+=("--sourceModel" "$DA_SOURCE_MODEL")
+    fi
+    if [[ -n "$DA_SOURCE_DATA" ]]; then
+        CMD+=("--sourceData" "$DA_SOURCE_DATA")
+    fi
+    if [[ -n "$DA_TARGET_DATA" ]]; then
+        CMD+=("--targetData" "$DA_TARGET_DATA")
+    fi
+    CMD+=("--dpi" "$DA_DPI")
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 9 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
+# ========================================================================
+# STEP 10: Fairness execution.
+# ========================================================================
+if [[ "$RUN_STEP_10" -eq 1 ]]; then
+    echo
+    echo "[STEP 10] Fairness and subgroup analysis..."
+    # Determine predictions CSV to use (Args.py requires --predictions)
+    FAIR_PRED_CSV="${FAIR_PREDICTIONS:-$ACTUAL_PROJECT_DIR/Step1/Predictions.csv}"
+    CMD=("$PYTHON_CMD" "Step_10_Fairness.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$FAIR_PRED_CSV")
+    CMD+=("--dpi" "$FAIR_DPI")
+
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 10 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
 fi
 
 # ========================================================================
@@ -864,8 +1141,10 @@ if [[ "$RUN_STEP_11" -eq 1 ]]; then
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
     if [[ $? -ne 0 ]]; then
-        echo "ERROR: Step 11 failed."
-        pauseIfInteractive
+        echo "ERROR: Step 11 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
         exit 1
     fi
 fi
@@ -880,24 +1159,34 @@ if [[ "$RUN_STEP_12" -eq 1 ]]; then
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
     if [[ $? -ne 0 ]]; then
-        echo "ERROR: Step 12 failed."
-        pauseIfInteractive
+        echo "ERROR: Step 12 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
         exit 1
     fi
 fi
 
 echo
 echo "======================================================================="
-echo "All steps completed successfully!"
+echo "Pipeline finished."
+# Show which steps were enabled (1 = enabled)
+echo "Steps enabled: RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12"
+echo "Results saved to: $ACTUAL_PROJECT_DIR"
 echo "======================================================================="
 echo
-echo "Results saved to: $ACTUAL_PROJECT_DIR"
-echo
-echo "Generated files:"
-echo "  - EvaluationResults.csv - Metrics for all experiments."
-echo "  - BubblePlot.png - Visualization of model vs config performance."
-echo "  - Step4/ - Robust validation results."
-echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs (if run)."
+echo "Generated files (if corresponding steps were run):"
+echo "  - Step2/EvaluationResults.csv - Metrics for evaluated experiments."
+echo "  - BubblePlot.png - Visualization of model vs config performance (Step 3)."
+echo "  - Step4/ - Multi-trial robustness results."
+echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs."
+echo "  - Step6/ - Robustness sweep outputs."
+echo "  - Step7/ - Compression & latency reports."
+echo "  - Step8/ - Active learning logs and selected samples."
+echo "  - Step9/ - Domain adaptation outputs."
+echo "  - Step10/ - Fairness & subgroup analysis reports."
+echo "  - Step11/ - Drift detection reports."
+echo "  - Step12/ - Calibration outputs and updated predictions."
 echo
 echo "Next steps:"
 echo "  1. Review $ACTUAL_PROJECT_DIR/Step2/$EVAL_OUTPUT for best model."

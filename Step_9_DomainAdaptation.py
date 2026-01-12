@@ -21,7 +21,7 @@ def main():
     print(f"ERROR: Specified project directory does not exist: {projectDir}")
     return
 
-  sourceModelPath = Path(args.sourceModel) if args.sourceModel else None
+  sourceModelPath = Path(args.sourceModel) if (args.sourceModel) else None
   if (sourceModelPath is None or not sourceModelPath.exists()):
     print(f"Warning: Specified source model does not exist: {sourceModelPath}")
     print("Attempting to work on all runs under the project directory instead.")
@@ -38,19 +38,33 @@ def main():
     if (run.is_file()):
       print(f"Processing specified model file: {run}", flush=True)
       weights = run
-      runName = Path(run).stem
     else:
       print(f"Processing run directory: {run}", flush=True)
       weights = SelectWeights(run)
-      runName = run.name
 
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue
     print(f"Domain adaptation using source model: {weights}")
 
-    stepDir = projectDir / f"Step9" / runName
-    stepDir.mkdir(parents=True, exist_ok=True)
+    # Store under Step9 and name of the run.
+    if (sourceModelPath is None):
+      storeDir = projectDir / "Step9" / run.name
+    elif (sourceModelPath.is_file()):
+      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
+      # We want: yolov8s-cls_VeryLowLR
+      # Another example:
+      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
+      # We want: Trial_009
+      temp = run
+      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
+        temp = temp.parent
+      storeDir = projectDir / "Step5" / temp.name
+    else:
+      storeDir = projectDir / "Step9" / run.name
+    storeDir.mkdir(parents=True, exist_ok=True)
+    print(f"Output directory for this run: {storeDir}", flush=True)
+
     testDir = targetData / "test"
     beforeAcc = None
     afterAcc = None
@@ -69,7 +83,7 @@ def main():
             epochs=args.epochs,
             imgsz=args.imgsz,
             batch=args.batch,
-            project=str(stepDir),
+            project=str(storeDir),
             name="DomainAdapt",
             verbose=False,
           )
@@ -103,13 +117,13 @@ def main():
       "beforeACC"  : (beforeAcc if (beforeAcc is not None) else None),
       "afterACC"   : (afterAcc if (afterAcc is not None) else None),
     }
-    out = stepDir / "AdaptationReport.json"
+    out = storeDir / "AdaptationReport.json"
     with open(out, "w", encoding="utf-8") as f:
       json.dump(result, f, indent=2)
     print(f"Domain adaptation report written: {out}")
 
     # Interpretation and recommendations.
-    interpTxt = stepDir / "Interpretation.txt"
+    interpTxt = storeDir / "Interpretation.txt"
     lines = []
     lines.append(f"Domain adaptation experiment summary for target: {result.get('targetData')}")
     lines.append("Used configuration:")
@@ -190,7 +204,7 @@ def main():
         for rrun in runs:
           rname = rrun.name if hasattr(rrun, "name") else str(rrun)
           # Read existing AdaptationReport.json if present to extract delta.
-          jr = stepDir.parent / rname / "AdaptationReport.json"
+          jr = storeDir.parent / rname / "AdaptationReport.json"
           try:
             if jr.exists():
               with open(jr, "r", encoding="utf-8") as jf:
@@ -277,7 +291,7 @@ def main():
       )
 
       # Persist machine-readable interpretation.
-      interpJsonPath = stepDir / "Interpretation.json"
+      interpJsonPath = storeDir / "Interpretation.json"
       with open(interpJsonPath, "w", encoding="utf-8") as f:
         json.dump(interpJson, f, indent=2)
       print(f"Interpretation JSON written to: {interpJsonPath}")
@@ -287,7 +301,7 @@ def main():
     # Save a small interpretation figure if matplotlib is available.
     try:
       if (plt is not None):
-        figPath = stepDir / "Interpretation.png"
+        figPath = storeDir / "Interpretation.png"
         plt.figure(figsize=(4, 3))
         plt.bar(
           ["before", "after"],

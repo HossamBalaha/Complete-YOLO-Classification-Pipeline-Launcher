@@ -89,9 +89,21 @@ def main():
       continue
     print(f"Processing explainability for run: {run}")
 
-    # Store under Step7 and name of the run.
-    outputDir = projectDir / "Step5" / run.name
+    # Store under Step5 and name of the run.
+    if (modelPath is None and weightsPath is None):
+      outputDir = projectDir / "Step5" / run.name
+    else:
+      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
+      # We want: yolov8s-cls_VeryLowLR
+      # Another example:
+      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
+      # We want: Trial_009
+      temp = run
+      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
+        temp = temp.parent
+      outputDir = projectDir / "Step5" / temp.name
     outputDir.mkdir(parents=True, exist_ok=True)
+    print(f"Output directory for this run: {outputDir}", flush=True)
 
     # Create YOLO model once per run and load class names.
     try:

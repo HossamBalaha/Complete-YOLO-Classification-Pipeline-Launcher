@@ -21,6 +21,11 @@ def main():
   if (args.predictions is None):
     print("ERROR: --predictions path is required for fairness analysis.")
     return
+
+  if (not Path(args.predictions).is_file()):
+    print(f"ERROR: Predictions CSV file not found: {args.predictions}")
+    return
+
   predPath = Path(args.predictions)
   if (not predPath.exists()):
     print(f"ERROR: Specified predictions CSV does not exist: {predPath}")

@@ -28,6 +28,11 @@ def main():
   if (args.predictions is None):
     print("ERROR: --predictions path is required for calibration.")
     return
+
+  if (not Path(args.predictions).is_file()):
+    print(f"ERROR: Predictions CSV file not found: {args.predictions}")
+    return
+
   df = LoadPredictionsCSV(args.predictions, maxSamples=args.maxSamples)
   if (df is None):
     print(f"ERROR: Failed to load predictions CSV: {args.predictions}")

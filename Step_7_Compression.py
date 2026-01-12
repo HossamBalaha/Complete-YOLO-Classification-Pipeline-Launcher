@@ -28,8 +28,11 @@ def main():
     print("Attempting to work on all runs under the project directory instead.")
     runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
     print(f"Found {len(runs)} run(s) under project directory.")
-  else:
+  elif (modelPath.is_file()):
     print(f"Using specified model weights file: {modelPath}")
+    runs = [modelPath]
+  else:
+    print(f"Using specified run directory: {modelPath}")
     runs = [modelPath]
 
   for run in runs:
@@ -46,14 +49,33 @@ def main():
     print(f"Processing compression for run: {run}")
 
     # Store under Step7 and name of the run.
-    outputDir = projectDir / "Step7" / run.name
-    outputDir.mkdir(parents=True, exist_ok=True)
+    if (modelPath is None):
+      storeDir = projectDir / "Step7" / run.name
+    elif (modelPath.is_file()):
+      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
+      # We want: yolov8s-cls_VeryLowLR
+      # Another example:
+      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
+      # We want: Trial_009
+      temp = run
+      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
+        temp = temp.parent
+      storeDir = projectDir / "Step5" / temp.name
+    else:
+      storeDir = projectDir / "Step7" / run.name
+    storeDir.mkdir(parents=True, exist_ok=True)
+    print(f"Output directory for this run: {storeDir}", flush=True)
 
     # Use args.levels (fix bug where "levels" was referenced before assignment)
-    if (args.levels == "all"):
+    if (args.levels == "all" or len(args.levels.strip()) == 0):
       levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
     else:
-      levels = [float(x) for x in args.levels.split(",")]
+      try:
+        levels = [float(x) for x in args.levels.split(",")]
+      except Exception as e:
+        print(f"ERROR: Unable to parse levels from input '{args.levels}': {e}")
+        print("Will use default levels instead.")
+        levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
     results = []
     reportEntries = []
 
@@ -69,7 +91,7 @@ def main():
         selectedMethods = [args.method]
       for selectedMethod in selectedMethods:
         print(f"  Applying compression method: {selectedMethod}...")
-        artDir = outputDir / f"Artifacts_{selectedMethod}_{int(lvl * 100)}"
+        artDir = storeDir / f"Artifacts_{selectedMethod}_{int(lvl * 100)}"
         artDir.mkdir(parents=True, exist_ok=True)
 
         try:
@@ -93,7 +115,7 @@ def main():
             quantizedPath = None
             print("Applying dynamic quantization via PyTorch...")
             try:
-              qOut = outputDir / (Path(weights).stem + "_Quantized.pt")
+              qOut = storeDir / (Path(weights).stem + "_Quantized.pt")
               applied = ApplyDynamicQuantizationTorch(str(weights), str(qOut))
               if (applied):
                 quantizedPath = str(qOut)
@@ -132,7 +154,7 @@ def main():
           print(f"  Warning: method {selectedMethod} failed for level {lvl}: {e}")
 
     # Write a small interpretation.
-    interpTxt = outputDir / "Interpretation.txt"
+    interpTxt = storeDir / "Interpretation.txt"
     lines = [f"Compression report for model: {weights}"]
     # Compute summary stats.
     sizePairs = []
@@ -300,7 +322,7 @@ def main():
       labels = [str(int(r.get("level") * 100)) for r in reportEntries]
       origs = [r.get("originalSizeMB") or 0 for r in reportEntries]
       comps = [r.get("compressedSizeMB") or 0 for r in reportEntries]
-      figPath = outputDir / "Interpretation.png"
+      figPath = storeDir / "Interpretation.png"
       plt.figure(figsize=(8, 4))
       x = range(len(labels))
       plt.bar([i - 0.15 for i in x], origs, width=0.3, label="Original (MB)")
