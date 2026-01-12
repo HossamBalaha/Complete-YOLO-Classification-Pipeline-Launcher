@@ -25,10 +25,16 @@ def main():
     stepDir = evalCsvPath.parent
     # Check if the parent is named Step2 and adjust accordingly.
     if (evalCsvPath.parent.name in ("Step2",)):
-      stepDir = evalCsvPath.parent.parent
+      stepDir = evalCsvPath.parent
     outputDir = stepDir
+  # else:
+  #   outputDir = outputDir.parent
+  # Check if the output directory is the parent of Step2.
+  if (evalCsvPath.parent.name == "Step2" and outputDir == evalCsvPath.parent.parent):
+    outputDir = outputDir / "Step4"
+    print(f"Adjusted output directory to: {outputDir}", flush=True)
   else:
-    outputDir = outputDir.parent
+    print(f"Using output directory: {outputDir}", flush=True)
   outputDir.mkdir(parents=True, exist_ok=True)
   print(f"Output directory: {outputDir}", flush=True)
 

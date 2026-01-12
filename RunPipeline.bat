@@ -257,7 +257,6 @@ set "EXPL_MAX_IMAGES=5"
 set "EXPL_IMG_SIZE=640"
 set "EXPL_BALANCED=1"
 set "EXPL_OUTPUT="
-set "EXPL_DEBUG=0"
 set "EXPL_INPUT_DIR=\Lung Cancer Dataset YOLO\test"
 set "EXPL_CAM_TYPE=gradcam"
 set "EXPL_FIGSIZE=14x12"
@@ -683,7 +682,6 @@ if !RUN_STEP_5! equ 1 (
     echo "Max Images:  !EXPL_MAX_IMAGES!"
     echo "CAM Type:    !EXPL_CAM_TYPE!"
     echo "Balanced:    !EXPL_BALANCED!"
-    echo "Debug:       !EXPL_DEBUG!"
     if not "!EXPL_WEIGHTS!"=="" (
         echo "Weights:     !EXPL_WEIGHTS!"
     ) else (
@@ -697,7 +695,6 @@ if !RUN_STEP_5! equ 1 (
     if not "!EXPL_RUN!"=="" set "CMD=!CMD! --project \"!ACTUAL_PROJECT_DIR!\" --model \"!ACTUAL_PROJECT_DIR!\\Step1\\!EXPL_RUN!\""
     set "CMD=!CMD! --device !EXPL_DEVICE! --maxImages !EXPL_MAX_IMAGES! --camType !EXPL_CAM_TYPE! --figsize !EXPL_FIGSIZE! --dpi !EXPL_DPI! --fontSize !EXPL_FONTSIZE!"
     if not "!EXPL_INPUT_DIR!"=="" set "CMD=!CMD! --inputDir \"!EXPL_INPUT_DIR!\"" else set "CMD=!CMD! --split test"
-    if !EXPL_DEBUG! equ 1 set "CMD=!CMD! --debug"
     if not "!EXPL_OUTPUT!"=="" set "CMD=!CMD! --outputDir \"!EXPL_OUTPUT!\""
     if !EXPL_BALANCED! equ 1 set "CMD=!CMD! --balanced"
     if not "!EXPL_IMG_SIZE!"=="" set "CMD=!CMD! --imgSize !EXPL_IMG_SIZE!"

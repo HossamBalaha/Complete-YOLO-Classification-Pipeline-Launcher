@@ -348,9 +348,6 @@ EXPL_BALANCED=1
 # Optional output directory for explainability outputs (defaults under Experiments/Step5).
 EXPL_OUTPUT=""
 
-# Debug mode for explainability. 1 = verbose logging, 0 = normal.
-EXPL_DEBUG=0
-
 # Input directory for explainability (contains class subdirectories).
 # Leave empty to use dataset path from run args.yaml.
 # Example: "Lung Cancer Dataset YOLO/test" or full path.
@@ -792,7 +789,6 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
     echo "Max Images:  $EXPL_MAX_IMAGES"
     echo "CAM Type:    $EXPL_CAM_TYPE"
     echo "Balanced:    $EXPL_BALANCED"
-    echo "Debug:       $EXPL_DEBUG"
     if [[ -n "$EXPL_WEIGHTS" ]]; then
         echo "Weights:     $EXPL_WEIGHTS"
     else
@@ -816,12 +812,13 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
                 CMD+=(--split test)
             fi
         else
-            echo "Skipping Step 5: set EXPL_RUN or EXPL_WEIGHTS in the script to run explainability."
-            return 0
+            CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --device "$EXPL_DEVICE" --maxImages "$EXPL_MAX_IMAGES" --camType "$EXPL_CAM_TYPE" --figsize "$EXPL_FIGSIZE" --dpi "$EXPL_DPI" --fontSize "$EXPL_FONTSIZE")
+            if [[ -n "$EXPL_INPUT_DIR" ]]; then
+                CMD+=(--inputDir "$EXPL_INPUT_DIR")
+            else
+                CMD+=(--split test)
+            fi
         fi
-    fi
-    if [[ $EXPL_DEBUG -eq 1 ]] 2>/dev/null; then
-        CMD+=(--debug)
     fi
     if [[ -n "$EXPL_OUTPUT" ]]; then
         CMD+=("--outputDir" "$EXPL_OUTPUT")

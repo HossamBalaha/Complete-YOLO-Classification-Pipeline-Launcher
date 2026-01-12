@@ -781,7 +781,7 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
       #   return True
       if (p.joinpath("weights").exists() and any(p.joinpath("weights").iterdir())):
         return True
-      # any top-level .pt files (best.pt/last.pt) directly in the folder
+      # Any top-level .pt files (best.pt/last.pt) directly in the folder
       for _ in p.glob("*.pt"):
         return True
       return False
@@ -795,16 +795,16 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
   if (subset in ("tuning", "all")):
     # direct Tuning folder
     tuningRoot = projectDir / "Tuning"
-    if tuningRoot.exists():
+    if (tuningRoot.exists()):
       for entry in sorted(tuningRoot.iterdir()):
-        if IsRunDir(entry):
+        if (IsRunDir(entry)):
           runSet.append(entry)
     # Tuning folders nested inside Step* subfolders
     for stepFolder in sorted([d for d in projectDir.iterdir() if d.is_dir() and d.name.startswith("Step")]):
       tuning_in_step = stepFolder / "Tuning"
       if tuning_in_step.exists():
         for entry in sorted(tuning_in_step.iterdir()):
-          if IsRunDir(entry):
+          if (IsRunDir(entry)):
             runSet.append(entry)
 
   # 2) If subset includes runs, check immediate children and Step* children
@@ -815,15 +815,15 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
       if (IsRunDir(entry)):
         runSet.append(entry)
       # if this is a Step folder, consider its children as potential runs
-      if entry.is_dir() and entry.name.startswith("Step"):
+      if (entry.is_dir() and entry.name.startswith("Step")):
         for child in sorted(entry.iterdir()):
-          if IsRunDir(child):
+          if (IsRunDir(child)):
             runSet.append(child)
 
   # 3) Fallback: if none found yet, do a shallow recursive search for run dirs
   if (not runSet):
     for p in sorted(projectDir.rglob("*")):
-      if IsRunDir(p):
+      if (IsRunDir(p)):
         runSet.append(p)
 
   # Deduplicate while preserving order
@@ -1329,7 +1329,7 @@ def PerformMultiTrialEvaluation(
   if (outputDir is None):
     outputDir = Path(datasetPath).parent / "Step4"
   else:
-    outputDir = Path(outputDir) / "Step4"
+    outputDir = Path(outputDir)
   if (modelArch is None):
     try:
       runPath = modelPath.parent.parent.parent

@@ -58,13 +58,22 @@ def main():
 
   # Determine runs to operate on. If a specific model file was provided and exists, use it.
   modelPath = Path(args.model) if (args.model) else None
-  if (modelPath is None or not modelPath.exists()):
-    print(f"Warning: Specified model weights file does not exist: {modelPath}")
+  weightsPath = Path(args.weights) if (args.weights) else None
+
+  if (modelPath is None and weightsPath is None):
+    print("No specific model or weights file provided; discovering all runs under project directory.")
     print("Attempting to work on all runs under the project directory instead.")
     runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
     print(f"Found {len(runs)} run(s) under project directory.")
-  else:
+  elif (modelPath is None and weightsPath is not None):
+    print(f"Using specified weights directory to discover runs: {weightsPath}")
+    runs = [weightsPath]
+    print(f"Found {len(runs)} run(s) under specified weights directory.")
+  elif (modelPath is not None and weightsPath is None):
     print(f"Using specified model weights file: {modelPath}")
+    runs = [modelPath]
+  else:
+    print(f"Using specified model weights file: {modelPath} (weights arg ignored)")
     runs = [modelPath]
 
   for run in runs:
