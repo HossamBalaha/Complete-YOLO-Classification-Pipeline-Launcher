@@ -59,7 +59,7 @@ def main():
       temp = run
       while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
         temp = temp.parent
-      storeDir = projectDir / "Step5" / temp.name
+      storeDir = projectDir / "Step9" / temp.name
     else:
       storeDir = projectDir / "Step9" / run.name
     storeDir.mkdir(parents=True, exist_ok=True)

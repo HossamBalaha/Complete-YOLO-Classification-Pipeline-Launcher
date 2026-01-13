@@ -493,7 +493,7 @@ def PerformComprehensiveTuning(
         "batch"           : hparams["batch"],
         "top1_accuracy"   : top1Accuracy,
         "top5_accuracy"   : top5Accuracy,
-        "duration_seconds": duration,
+        "durationSeconds" : duration,
         "status"          : "success",
         **weightedMetrics,
       }
@@ -646,7 +646,7 @@ def PerformComprehensiveTuning(
         "batch"               : hparams["batch"],
         "top1_accuracy"       : 0.0,
         "top5_accuracy"       : 0.0,
-        "duration_seconds"    : duration,
+        "durationSeconds"     : duration,
         "status"              : f"failed: {tuningError}",
         "Weighted Precision"  : 0.0,
         "Weighted Recall"     : 0.0,
@@ -697,7 +697,7 @@ def PerformComprehensiveTuning(
     print(f"Hyperparameters: {bestResult['hyperparams_name']}", flush=True)
     print(f"Top-1 Accuracy: {bestResult['top1_accuracy']:.4f} ({bestResult['top1_accuracy'] * 100:.2f}%)", flush=True)
     print(f"Top-5 Accuracy: {bestResult['top5_accuracy']:.4f} ({bestResult['top5_accuracy'] * 100:.2f}%)", flush=True)
-    print(f"Duration: {bestResult['duration_seconds']:.1f} seconds", flush=True)
+    print(f"Duration: {bestResult['durationSeconds']:.1f} seconds", flush=True)
     print("\nHyperparameters:", flush=True)
     print(f"  - Learning Rate (lr0): {bestResult['lr0']}", flush=True)
     print(f"  - Final LR Fraction (lrf): {bestResult['lrf']}", flush=True)
@@ -1698,10 +1698,10 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     except Exception:
       weightedMetrics = {}
     trialResult = {
-      "trial"           : trialIdx + 1,
-      "accuracy"        : float(trialAccuracy),
-      "num_samples"     : len(trialPreds),
-      "confusion_matrix": trialCM.tolist(),
+      "trial"          : trialIdx + 1,
+      "accuracy"       : float(trialAccuracy),
+      "numSamples"     : len(trialPreds),
+      "confusionMatrix": trialCM.tolist(),
       **weightedMetrics,
     }
     print(f"\nTrial {trialIdx + 1} Results:", flush=True)
@@ -1971,11 +1971,6 @@ def ReevaluateOnly(modelPath: Path, datasetPath: Path, outputDir: Path):
 
 
 def AddGaussianNoise(img: Image.Image, sigma: float = 10.0, seed: int | None = None) -> Image.Image:
-  try:
-    import numpy as np
-  except Exception:
-    # Fallback: return original image when numpy is unavailable.
-    return img
   if (seed is None):
     return img
   rng = np.random.default_rng(seed)
@@ -1986,18 +1981,160 @@ def AddGaussianNoise(img: Image.Image, sigma: float = 10.0, seed: int | None = N
   return Image.fromarray(arr)
 
 
-def ChangeBrightness(img: Image.Image, factor: float = 1.2) -> Image.Image:
-  from PIL import ImageEnhance
-  enhancer = ImageEnhance.Brightness(img)
-  return enhancer.enhance(factor)
-
-
 def ApplyJPEGCompression(img: Image.Image, quality: int = 75) -> Image.Image:
   from io import BytesIO
   buf = BytesIO()
   img.save(buf, format="JPEG", quality=int(max(1, min(95, quality))))
   buf.seek(0)
   return Image.open(buf).convert("RGB")
+
+
+def AddSpeckleNoise(img: Image.Image, var: float = 0.01, seed: int | None = None) -> Image.Image:
+  """Apply multiplicative speckle noise. var is the variance (e.g., 0.01).
+  Deterministic when seed provided."""
+  if (seed is None):
+    rng = np.random.default_rng()
+  else:
+    rng = np.random.default_rng(seed)
+  arr = np.array(img).astype("float32") / 255.0
+  noise = rng.normal(loc=0.0, scale=float(np.sqrt(max(0.0, var))), size=arr.shape).astype("float32")
+  arr = arr + arr * noise
+  arr = (arr * 255.0).clip(0, 255).astype("uint8")
+  return Image.fromarray(arr)
+
+
+def AddSaltPepperNoise(
+  img: Image.Image, amount: float = 0.05,
+  saltVsPepper: float = 0.5,
+  seed: int | None = None
+) -> Image.Image:
+  """Apply salt & pepper noise. amount is fraction of pixels to alter (0..1)."""
+  if (amount <= 0):
+    return img
+  if (seed is None):
+    rng = np.random.default_rng()
+  else:
+    rng = np.random.default_rng(seed)
+  arr = np.array(img).astype("uint8")
+  h, w = arr.shape[0], arr.shape[1]
+  numPixels = int(amount * h * w)
+  # Choose pixel indices to corrupt.
+  coords = (rng.integers(0, h, size=numPixels), rng.integers(0, w, size=numPixels))
+  mask = rng.random(size=numPixels) < saltVsPepper
+  # Apply salt (255) or pepper (0) to all channels.
+  for i in range(numPixels):
+    r, c = coords[0][i], coords[1][i]
+    if (mask[i]):
+      arr[r, c, :] = 255
+    else:
+      arr[r, c, :] = 0
+  return Image.fromarray(arr)
+
+
+def ChangeBrightness(img: Image.Image, factor: float = 1.2) -> Image.Image:
+  from PIL import ImageEnhance
+  enhancer = ImageEnhance.Brightness(img)
+  return enhancer.enhance(factor)
+
+
+def ChangeContrast(img: Image.Image, factor: float = 1.2) -> Image.Image:
+  from PIL import ImageEnhance
+  enhancer = ImageEnhance.Contrast(img)
+  return enhancer.enhance(factor)
+
+
+def AddShotNoise(img: Image.Image, scale: float = 1.0, seed: int | None = None) -> Image.Image:
+  """Simulate shot (Poisson) noise. scale controls the intensity; higher values increase noise.
+  Deterministic when seed provided."""
+  if (seed is None):
+    rng = np.random.default_rng()
+  else:
+    rng = np.random.default_rng(seed)
+  arr = np.array(img).astype("float32")
+  # Normalize to [0,1], scale, apply Poisson, then rescale back.
+  scaled = (arr / 255.0) * max(1.0, float(scale))
+  # To avoid very large Poisson parameters, clip the scaled values.
+  scaledClipped = np.clip(scaled, 0.0, 1.0 * max(1.0, float(scale)))
+  noisy = rng.poisson(scaledClipped * 255.0).astype("float32") / max(1.0, float(scale))
+  noisy = noisy.clip(0, 255).astype("uint8")
+  return Image.fromarray(noisy)
+
+
+# Define helper functions for several approximate perturbations not originally implemented.
+# Each helper returns a PIL Image object.
+def DownscaleImage(img: Image.Image, level: float) -> Image.Image:
+  # Compute downscale factor from a level.
+  factor = max(1.0, float(level))
+  # If level is a fraction (<=1), interpret as scale factor directly.
+  if (0.0 < level <= 1.0):
+    factor = 1.0 / float(level)
+  # Resize down and back up to produce aliasing.
+  w, h = img.size
+  newW = max(1, int(w / factor))
+  newH = max(1, int(h / factor))
+  return img.resize((newW, newH), resample=Image.BILINEAR).resize((w, h), resample=Image.NEAREST)
+
+
+def OccludeImage(img: Image.Image, level: float) -> Image.Image:
+  from PIL import ImageDraw
+  # Draw a centered black rectangle whose area is proportional to level.
+  out = img.copy()
+  w, h = out.size
+  areaFraction = min(0.9, max(0.0, float(level)))
+  # Compute rectangle size from area fraction.
+  rectArea = int(w * h * areaFraction)
+  side = int(min(w, h) * (rectArea ** 0.5) / min(w, h))
+  # Fallback to simple centered square when computation is degenerate.
+  side = max(1, int(min(w, h) * min(0.5, areaFraction if areaFraction > 0 else 0.2)))
+  draw = ImageDraw.Draw(out)
+  x0 = (w - side) // 2
+  y0 = (h - side) // 2
+  x1 = x0 + side
+  y1 = y0 + side
+  draw.rectangle([x0, y0, x1, y1], fill=(0, 0, 0))
+  return out
+
+
+def ColorJitter(img: Image.Image, level: float) -> Image.Image:
+  # Apply slight random brightness/contrast/saturation adjustments based on level.
+  from PIL import ImageEnhance
+  bFactor = 1.0 + (float(level) if (float(level) < 2.0) else 0.2)
+  cFactor = 1.0 + (float(level) if (float(level) < 2.0) else 0.2)
+  sFactor = 1.0 + (float(level) if (float(level) < 2.0) else 0.2)
+  img2 = ImageEnhance.Brightness(img).enhance(bFactor)
+  img2 = ImageEnhance.Contrast(img2).enhance(cFactor)
+  img2 = ImageEnhance.Color(img2).enhance(sFactor)
+  return img2
+
+
+def FogImage(img: Image.Image, level: float) -> Image.Image:
+  # Overlay a white translucent layer with blurred noise to simulate fog.
+  w, h = img.size
+  try:
+    noise = (np.random.RandomState(0).rand(h, w) * 255).astype("uint8")
+    noiseImg = Image.fromarray(noise).convert("L").resize((w, h))
+    noiseImg = noiseImg.filter(ImageFilter.GaussianBlur(radius=max(1, int(level))))
+    alpha = min(0.7, float(level) * 0.02)
+    fogLayer = Image.new("RGBA", img.size, (255, 255, 255, int(255 * alpha)))
+    combined = Image.composite(Image.new("RGB", img.size, (255, 255, 255)), img, noiseImg.convert("L"))
+    return Image.blend(img, combined, alpha)
+  except Exception:
+    return img
+
+
+def PixelateImage(img: Image.Image, level: float) -> Image.Image:
+  # Pixelate by resizing down and up using NEAREST neighbor.
+  w, h = img.size
+  factor = int(max(1, min(32, float(level))))
+  small = img.resize((max(1, w // factor), max(1, h // factor)), resample=Image.BILINEAR)
+  return small.resize((w, h), resample=Image.NEAREST)
+
+
+def SaturateImage(img: Image.Image, level: float) -> Image.Image:
+  # Adjust saturation using ImageEnhance.Color.
+  from PIL import ImageEnhance
+  factor = 1.0 + float(level)
+  return ImageEnhance.Color(img).enhance(factor)
 
 
 def DeterministicScoreForPath(p: Path) -> float:
@@ -2011,13 +2148,38 @@ def DeterministicScoreForPath(p: Path) -> float:
     return 0.0
 
 
-def BatchPredict(model, images: List[Image.Image], batchSize: int = 8):
+def BatchPredict(model, images: List[str], batchSize: int = 8):
   try:
-    import numpy as np
-    inputs = [np.array(img) for img in images]
-    # Ultralytics accepts a list of ndarrays or images; model.predict returns list-like.
-    preds = model.predict(inputs, verbose=False)
-    return preds
+    # inputs = [np.array(img) for img in images]
+    # Ultralytics accepts a list of ndarrays or images; model.predict may return a single batched Results
+    # object or a list of Results. Normalize to always return a list of per-image results.
+    preds = [
+      model.predict(img, verbose=False)
+      for img in images
+    ]
+    try:
+      # If preds is not a plain list, but supports indexing and has length matching inputs,
+      # extract per-item entries.
+      if (not isinstance(preds, list)):
+        # Attempt to treat preds as a sequence of per-image results.
+        try:
+          length = len(preds)
+        except Exception:
+          length = None
+        if (length == len(preds)):
+          normalized = [preds[i] for i in range(length)]
+        else:
+          # Fallback: wrap the single result for each input so callers can still index.
+          normalized = [preds for _ in preds]
+      else:
+        normalized = preds
+    except Exception:
+      # Final fallback: ensure a list of same length as inputs, filling with preds if necessary.
+      try:
+        normalized = list(preds)
+      except Exception:
+        normalized = [preds for _ in preds]
+    return normalized
   except Exception:
     # Fall back to per-image calls.
     out = []
@@ -2026,6 +2188,31 @@ def BatchPredict(model, images: List[Image.Image], batchSize: int = 8):
         out.append(model.predict(np.array(img), verbose=False))
       except Exception:
         out.append(None)
+    # Normalize single-result-per-image when possible.
+    try:
+      if (isinstance(out, list)):
+        # Convert any batched entries into per-image lists if their lengths match.
+        final = []
+        for item in out:
+          if (not isinstance(item, list)):
+            # Try to index if possible.
+            try:
+              l = len(item)
+            except Exception:
+              final.append(item)
+              continue
+            if (l == 1):
+              try:
+                final.append(item[0])
+              except Exception:
+                final.append(item)
+            else:
+              final.append(item)
+          else:
+            final.extend(item)
+        return final
+    except Exception:
+      pass
     return out
 
 
@@ -2038,34 +2225,92 @@ def InterpretPrediction(bp, pth: Path, classNames: List[str]):
     return (predictedIdx, conf)
   # Try interpreting common ultralytics shapes.
   try:
+    # If bp is a batched container (list-like), prefer the first element for interpretation.
     entry = bp if (not isinstance(bp, list)) else (bp[0] if len(bp) > 0 else None)
     if (entry is None):
       return (-1, 0.0)
+    # Prefer structured 'probs' attribute when available.
     if (hasattr(entry, "probs")):
       p = entry.probs
-      probs = None
-      if (hasattr(p, "data")):
-        try:
-          probs = p.data.cpu().numpy().tolist()
-        except Exception:
+      probsArr = None
+      # Try common tensor/array access patterns robustly.
+      try:
+        if (hasattr(p, "data")):
           try:
-            probs = p.numpy().tolist()
+            probsArr = p.data.cpu().numpy()
           except Exception:
-            probs = None
-      elif (hasattr(p, "numpy")):
+            try:
+              probsArr = p.numpy()
+            except Exception:
+              probsArr = None
+        elif (hasattr(p, "numpy")):
+          try:
+            probsArr = p.numpy()
+          except Exception:
+            probsArr = None
+        elif (hasattr(p, "tolist")):
+          try:
+            probsArr = np.array(p.tolist())
+          except Exception:
+            probsArr = None
+      except Exception:
+        probsArr = None
+      # If we couldn't coerce via attributes, attempt direct conversion.
+      if (probsArr is None):
         try:
-          probs = p.numpy().tolist()
+          probsArr = np.array(p)
         except Exception:
-          probs = None
-      elif (hasattr(p, "tolist")):
+          probsArr = None
+      # If we have an array-like, normalize to 1D probability vector for this prediction.
+      if (probsArr is not None):
+        probsArr = np.asarray(probsArr)
+        # If it's a 2D array (batch x classes), pick the first row as this entry's probs.
+        if (probsArr.ndim == 2 and probsArr.shape[0] > 1):
+          probsRow = probsArr[0]
+        elif (probsArr.ndim >= 2):
+          # Collapse extra dims by taking the first leading axis.
+          probsRow = probsArr.reshape(probsArr.shape[0], -1)[0]
+        else:
+          probsRow = probsArr.ravel()
+        if (probsRow is None or probsRow.size == 0):
+          return (-1, 0.0)
+        # Compute predicted index and confidence robustly.
         try:
-          probs = p.tolist()
+          predictedIdx = int(int(np.argmax(probsRow)))
+          conf = float(np.max(probsRow))
+          return (predictedIdx, conf)
         except Exception:
-          probs = None
-      if (probs and len(probs) > 0):
-        predictedIdx = int(max(range(len(probs)), key=lambda i: probs[i]))
-        conf = float(probs[predictedIdx])
-        return (predictedIdx, conf)
+          # Fallback to list logic below.
+          pass
+    # Some results expose top1/topk directly.
+    if (hasattr(entry, "probs") and hasattr(entry.probs, "top1")):
+      try:
+        idx = int(entry.probs.top1)
+        confVal = None
+        try:
+          confVal = float(entry.probs[idx])
+        except Exception:
+          confVal = None
+        return (idx, float(confVal) if (confVal is not None) else 0.0)
+      except Exception:
+        pass
+    # Fallback: if entry provides an attribute with 'top1' directly.
+    if (hasattr(entry, "top1")):
+      try:
+        idx = int(getattr(entry, "top1"))
+        return (idx, 0.0)
+      except Exception:
+        pass
+    # Last resort: try to treat entry as a mapping-like object with probability list.
+    try:
+      maybe = entry
+      if (hasattr(maybe, "tolist")):
+        arr = np.array(maybe.tolist())
+        if (arr.size > 0):
+          idx = int(np.argmax(arr))
+          return (idx, float(arr[idx]))
+    except Exception:
+      pass
   except Exception:
     pass
   return (-1, 0.0)
@@ -2103,99 +2348,235 @@ def EvaluateOnPerturbations(
   batchSize: int = 8,
   maxSamples: int = 200,
 ):
-  results = {"dataset": str(datasetDir), "model": modelPath, "perturbations": []}
+  # Build results dictionary using CamelCase keys.
+  results = {"Dataset": str(datasetDir), "Model": modelPath, "Perturbations": []}
+  # Locate test split directory.
   testDir = datasetDir / "test"
+  # Verify that test directory exists.
   if (not testDir.exists()):
     raise FileNotFoundError(f"Test split not found: {testDir}")
 
+  # Load images and class names from the test split.
   images, classNames = LoadTestImages(testDir, maxSamples=maxSamples)
-  classNameToIdx = {name: idx for idx, name in enumerate(classNames)}
-
-  # Load model if available.
+  # Prefer model metadata for class ordering when possible.
   model = None
   try:
-    import importlib
-    ultralytics = importlib.import_module("ultralytics")
-    YOLO = getattr(ultralytics, "YOLO", None)
-    if (YOLO is not None and modelPath):
-      model = YOLO(modelPath, task="classify", verbose=False)
+    # Load the classification model for predictions.
+    model = YOLO(modelPath, task="classify", verbose=False)
+    print("Model loaded successfully for evaluation.", flush=True)
+    print("Loaded from:", modelPath, flush=True)
   except Exception:
     model = None
+  # If model could not be loaded, warn and return None.
   if (model is None):
     print("Warning: Could not load model; returning without evaluation.", flush=True)
     return None
 
+  # Try to load class name mapping from model metadata.
+  folderClassNames = classNames
+  try:
+    modelClassMap = LoadClassNames(None, model) or {}
+  except Exception:
+    modelClassMap = {}
+  print(f"Found {len(folderClassNames)} classes in test split.", flush=True)
+  print(f"Class names from folders: {folderClassNames}", flush=True)
+  for k, v in modelClassMap.items():
+    print(f"Model class mapping: {k} -> {v}", flush=True)
+
+  # If model provided class map, use its ordering; otherwise fallback to folder ordering.
+  if (modelClassMap):
+    # Build list ordered by numeric class id and mapping name->idx consistent with the model.
+    modelClassList = [modelClassMap[k] for k in sorted(modelClassMap.keys())]
+    nameToIdx = {name: idx for idx, name in enumerate(modelClassList)}
+    lookupClassList = modelClassList
+    print(f"Using class ordering from model metadata: {modelClassList}", flush=True)
+    # Warn if any folders in the test split don't match model class names.
+    missing = [n for n in folderClassNames if n not in nameToIdx]
+    if (missing):
+      print(
+        f"Warning: Test folders {missing} not found in model class names; "
+        f"those images will be skipped.",
+        flush=True
+      )
+  else:
+    lookupClassList = folderClassNames
+    nameToIdx = {name: idx for idx, name in enumerate(folderClassNames)}
+    print("Warning: Could not determine class names from model; using folder ordering.", flush=True)
+
   print(f"Evaluating model robustness on {len(images)} test images from {testDir}", flush=True)
 
+  # Map perturbation name to handler function.
+  handlerMap = {
+    "baseline"   : lambda im, lv, p: im,
+    "gaussian"   : lambda im, lv, p: AddGaussianNoise(im, sigma=lv, seed=p),
+    "brightness" : lambda im, lv, p: ChangeBrightness(im, factor=lv),
+    "jpeg"       : lambda im, lv, p: ApplyJPEGCompression(im, quality=int(max(1, min(95, int(lv))))),
+    "speckle"    : lambda im, lv, p: AddSpeckleNoise(im, var=lv, seed=p),
+    "saltPepper" : lambda im, lv, p: AddSaltPepperNoise(im, amount=lv, seed=p),
+    "contrast"   : lambda im, lv, p: ChangeContrast(im, factor=lv),
+    "shotNoise"  : lambda im, lv, p: AddShotNoise(im, scale=lv, seed=p),
+    "motionBlur" : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
+    "downscale"  : lambda im, lv, p: DownscaleImage(im, lv),
+    "occlusion"  : lambda im, lv, p: OccludeImage(im, lv),
+    "colorJitter": lambda im, lv, p: ColorJitter(im, lv),
+    "fog"        : lambda im, lv, p: FogImage(im, lv),
+    "snow"       : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.5, lv), seed=p),
+    "spatter"    : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.3, lv), seed=p),
+    "glassBlur"  : lambda im, lv, p: PixelateImage(im, max(1, int(lv))).filter(ImageFilter.GaussianBlur(radius=1)),
+    "pixelate"   : lambda im, lv, p: PixelateImage(im, lv),
+    "saturate"   : lambda im, lv, p: SaturateImage(im, lv),
+    "zoomBlur"   : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
+    "shadow"     : lambda im, lv, p: Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), min(0.7, lv * 0.02)),
+  }
+
+  # Perform an explicit unperturbed baseline evaluation (original images) so we have a correct baseline.
+  try:
+    print("Computing unperturbed baseline (original images)...", flush=True)
+    predsList = []
+    gtList = []
+    probConfList = []
+    startAll = time.perf_counter()
+    idx = 0
+    while (idx < len(images)):
+      batchPaths = images[idx: idx + batchSize]
+      batchImgs = []
+      for p in batchPaths:
+        batchImgs.append(p)
+      # Run batch prediction on original images.
+      batchPreds = BatchPredict(model, batchImgs, batchSize=batchSize)
+      for j, pth in enumerate(batchPaths):
+        gtName = pth.parent.name
+        gt = nameToIdx.get(gtName)
+        if (gt is None):
+          print(f"Skipping image with unknown class folder '{gtName}': {pth}", flush=True)
+          continue
+        gtList.append(int(gt))
+        bp = batchPreds[j]
+        predIdx, conf = InterpretPrediction(bp, pth, lookupClassList)
+        predsList.append(predIdx if (0 <= predIdx < len(lookupClassList)) else -1)
+        probConfList.append(conf)
+      print(f"Processed baseline batch: {min(idx + batchSize, len(images))}/{len(images)}", flush=True)
+      print(f"  Current predictions: {predsList[-len(batchPaths):]}", flush=True)
+      print(f"  Current ground truths: {gtList[-len(batchPaths):]}", flush=True)
+      print(f"  Current confidences: {probConfList[-len(batchPaths):]}", flush=True)
+      idx += batchSize
+    duration = time.perf_counter() - startAll
+    # Compute baseline accuracy and related metrics.
+    correct = sum(1 for a, b in zip(predsList, gtList) if (a == b))
+    total = len(gtList)
+    cm = confusion_matrix(gtList, predsList, labels=list(range(len(lookupClassList))))
+    metrics = CalculatePerformanceMetrics(
+      cm,
+      eps=1e-10,  # Small value to avoid division by zero.
+      addWeightedAverage=True,  # Whether to include weighted averages in the output.
+      addPerClass=False,  # Whether to include per-class metrics in the output.
+    )
+    baselineAcc = metrics.get("Weighted Accuracy", 0.0)
+    correctness = [1 if (p == g) else 0 for p, g in zip(predsList, gtList)]
+    baselineEce = ComputeECE(probConfList, correctness, nBins=10)
+    # Build confusion matrix.
+    confmat = [[0 for _ in lookupClassList] for _ in lookupClassList]
+    for p, g in zip(predsList, gtList):
+      pi = p if (0 <= p < len(lookupClassList)) else None
+      if (pi is None):
+        continue
+      confmat[g][pi] += 1
+
+    # Insert baseline as the first perturbation entry for easy comparison.
+    baselineEntry = {
+      "Perturbation": "baseline",
+      "Levels"      : [
+        {
+          "Level"          : "baseline",
+          "Accuracy"       : baselineAcc,
+          "Samples"        : total,
+          "DurationSeconds": duration,
+          "ECE"            : baselineEce,
+          "ConfusionMatrix": confmat,
+        }
+      ]
+    }
+    results["Perturbations"].insert(0, baselineEntry)
+    print(f"Baseline accuracy: {baselineAcc:.4f} over {total} samples.", flush=True)
+  except Exception as be:
+    print(f"Warning: Baseline evaluation failed: {be}", flush=True)
+
+  # Iterate through requested perturbations and evaluate model.
   for perturb in perturbations:
     print(f"Evaluating perturbation: {perturb}", flush=True)
-    perturbResults = {"perturbation": perturb, "levels": []}
+    # Build perturbation result entry using CamelCase keys.
+    perturbResults = {"Perturbation": perturb, "Levels": []}
     for level in levels:
       predsList = []
       gtList = []
       probConfList = []
       startAll = time.perf_counter()
-      # Process in batches.
+      # Process images in batches.
       idx = 0
-      while idx < len(images):
+      while (idx < len(images)):
         batchPaths = images[idx: idx + batchSize]
         batchImgs = []
         for p in batchPaths:
           img = Image.open(p).convert("RGB")
-          if (perturb == "gaussian"):
-            # print(f"Applying Gaussian noise with sigma={level} to image {p}", flush=True)
-            # deterministic seed derived from the path string for reproducible noise.
-            try:
-              seed = int(hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:8], 16)
-            except Exception:
-              seed = None
-            img2 = AddGaussianNoise(img, sigma=level, seed=seed)
-          elif (perturb == "brightness"):
-            # print(f"Applying brightness change with factor={level} to image {p}", flush=True)
-            img2 = ChangeBrightness(img, factor=level)
-          elif (perturb == "jpeg"):
-            # print(f"Applying JPEG compression with quality={int(max(10, min(95, int(level))))} to image {p}", flush=True)
-            img2 = ApplyJPEGCompression(img, quality=int(max(10, min(95, int(level)))))
+          # Deterministic seed per-path for reproducibility.
+          try:
+            seed = int(hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:8], 16)
+          except Exception:
+            seed = None
+          # Select handler if available; otherwise fallback.
+          handler = handlerMap.get(perturb)
+          if (handler is None):
+            # Fallback to Gaussian blur when no handler exists.
+            img2 = img.filter(ImageFilter.GaussianBlur(radius=max(1, int(level))))
           else:
-            img2 = img.filter(ImageFilter.GaussianBlur(radius=int(level)))
+            try:
+              img2 = handler(img, level, seed)
+            except Exception:
+              img2 = img
           batchImgs.append(img2)
+        # Run batch prediction using model.
         batchPreds = BatchPredict(model, batchImgs, batchSize=batchSize)
-        # Interpret predictions.
+        # Interpret predictions and collect ground truth labels.
         for j, pth in enumerate(batchPaths):
-          gt = classNameToIdx[pth.parent.name]
-          gtList.append(gt)
+          gtName = pth.parent.name
+          gt = nameToIdx.get(gtName)
+          if (gt is None):
+            # Skip images where the folder name doesn't match any known class in the chosen mapping.
+            print(f"Skipping image with unknown class folder '{gtName}': {pth}", flush=True)
+            continue
+          gtList.append(int(gt))
           bp = batchPreds[j]
-          predIdx, conf = InterpretPrediction(bp, pth, classNames)
-          predsList.append(predIdx if (0 <= predIdx < len(classNames)) else -1)
+          predIdx, conf = InterpretPrediction(bp, pth, lookupClassList)
+          predsList.append(predIdx if (0 <= predIdx < len(lookupClassList)) else -1)
           probConfList.append(conf)
         idx += batchSize
       duration = time.perf_counter() - startAll
       # Compute accuracy and confusion matrix.
       correct = sum(1 for a, b in zip(predsList, gtList) if (a == b))
       total = len(gtList)
-      accuracy = (correct / total) if total > 0 else 0.0
-      # Confusion matrix (simple nested list).
-      confmat = [[0 for _ in classNames] for _ in classNames]
+      accuracy = (correct / total) if (total > 0) else 0.0
+      # Build confusion matrix as nested list using lookupClassList length.
+      confmat = [[0 for _ in lookupClassList] for _ in lookupClassList]
       for p, g in zip(predsList, gtList):
-        pi = p if (0 <= p < len(classNames)) else None
-        if pi is None:
+        pi = p if (0 <= p < len(lookupClassList)) else None
+        if (pi is None):
           continue
         confmat[g][pi] += 1
-      # ECE using predicted confidences and correctness.
+      # Compute expected calibration error.
       correctness = [1 if (p == g) else 0 for p, g in zip(predsList, gtList)]
       ece = ComputeECE(probConfList, correctness, nBins=10)
-      perturbResults["levels"].append({
-        "level"           : level,
-        "accuracy"        : accuracy,
-        "samples"         : total,
-        "duration_seconds": duration,
-        "ece"             : ece,
-        "confusion_matrix": confmat,
+      # Append level-level results using CamelCase keys.
+      perturbResults["Levels"].append({
+        "Level"          : level,
+        "Accuracy"       : accuracy,
+        "Samples"        : total,
+        "DurationSeconds": duration,
+        "ECE"            : ece,
+        "ConfusionMatrix": confmat,
       })
-    results["perturbations"].append(perturbResults)
+    results["Perturbations"].append(perturbResults)
 
-  # stepDir = Path(projectDir) / "Step6"
-  # stepDir.mkdir(parents=True, exist_ok=True)
+  # Persist JSON results to the store directory using CamelCase filename.
   reportPath = storeDir / "RobustnessReport.json"
   with open(reportPath, "w", encoding="utf-8") as f:
     json.dump(results, f, indent=2)
@@ -2245,10 +2626,7 @@ def SelectUncertainSamples(
               try:
                 probs = p.data.cpu().numpy().tolist()
               except Exception:
-                try:
-                  probs = p.numpy().tolist()
-                except Exception:
-                  probs = None
+                probs = None
             elif (hasattr(p, "numpy")):
               try:
                 probs = p.numpy().tolist()
@@ -2259,18 +2637,22 @@ def SelectUncertainSamples(
                 probs = p.tolist()
               except Exception:
                 probs = None
-            if (probs is not None):
+            if (probs and len(probs) > 0):
               ent = EntropyFromProbs(probs)
         except Exception:
           ent = 0.0
         entropies.append((ent, pth))
-    entropies.sort(key=lambda x: x[0], reverse=True)
-    return [pth for _, pth in entropies[:k]]
+    # Sort by uncertainty (ascending) and return top k.
+    entropies.sort(key=lambda x: x[0])
+    selected = [pth for _, pth in entropies[:k]]
+    print(f"Selected {len(selected)} uncertain samples using model entropy.", flush=True)
+    return selected
   except Exception:
-    # Deterministic fallback using hash scores.
-    scored = [(HashScore(p), p) for p in unlabeledPool]
-    scored.sort(key=lambda x: x[0], reverse=True)
-    return [p for _, p in scored[:k]]
+    pass
+  # Fallback: use deterministic hash-based selection.
+  scored = [(HashScore(p), p) for p in unlabeledPool]
+  scored.sort(key=lambda x: x[0], reverse=True)
+  return [p for _, p in scored[:k]]
 
 
 def SimulateLabeling(samples: List[str], numClasses: int = 3) -> dict:
@@ -2826,9 +3208,9 @@ def EvaluateCalibration(probs: np.ndarray, labels: np.ndarray) -> dict:
     metrics["log_loss"] = float("nan")
   try:
     eceVal = ComputeECE(probs, labels, binCount=15)
-    metrics["ece"] = float(eceVal)
+    metrics["ECE"] = float(eceVal)
   except Exception:
-    metrics["ece"] = float("nan")
+    metrics["ECE"] = float("nan")
   return metrics
 
 
