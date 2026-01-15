@@ -1,19 +1,30 @@
+import numpy as np
 from utils.LoggerConfigurator import ConfigureLogger
-from HMB.DatasetsHelper import GenericImagesDatasetHandler
 from utils.Utils import *
 from Args import Step0Args
+from HMB.DatasetsHelper import GenericImagesDatasetHandler
+from HMB.Initializations import SeedEverything
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
 
 
 def main():
+  randomNumber = np.random.randint(0, 10000)
+  SeedEverything(seed=randomNumber)
   args = Step0Args()
 
   # Verify dataset path exists.
   datasetPath = Path(args.dataset)
   if (not datasetPath.exists()):
-    raise SystemExit(f"Dataset path does not exist: {datasetPath}")
+    print(f"ERROR: Dataset directory does not exist: {datasetPath}", flush=True)
+    sys.exit(1)
+
+  # Determine output path for config file.
+  if (args.output):
+    outPath = Path(args.output)
+  else:
+    outPath = datasetPath / "DatasetConfig.json"
 
   # Instantiate handler which auto-detects structure and class mappings.
   handler = GenericImagesDatasetHandler(datasetPath)
@@ -21,11 +32,19 @@ def main():
   handler.PrintSummary()
 
   splits = ParseSplits(args.splits) if (args.splits) else None
+  if (splits is None):
+    print("No splits provided, will use default splitting strategy.")
+    splits = {
+      "train": 0.70,
+      "val"  : 0.15,
+      "test" : 0.15,
+    }
 
-  if (args.output):
-    outPath = Path(args.output)
-  else:
-    outPath = datasetPath / "DatasetConfig.json"
+  # Validate splits sum to 1.0.
+  total = sum(splits.values())
+  if (not np.isclose(total, 1.0)):
+    print(f"ERROR: Provided splits do not sum to 1.0 (sum={total}). Provided splits: {splits}", flush=True)
+    sys.exit(1)
 
   configPath = handler.CreateConfigFile(
     outputPath=outPath,  # Path to write config file to.
@@ -39,16 +58,32 @@ def main():
   try:
     interpPath = Path(configPath).parent / "Interpretation.txt"
     report = {
-      "dataset": str(datasetPath),
-      "config" : str(configPath)
+      "dataset"           : str(datasetPath),
+      "config"            : str(configPath),
+      "splits"            : splits,
+      "minSamplesPerClass": args.minSamples,
+      "description"       : args.description,
+      **handler.CollectSummary(),
     }
     lines = [
       f"DatasetConfig generated for: {report['dataset']}",
       f"ConfigFile: {report['config']}",
+      f"Description: {report['description']}",
+      f"Splits:",
+      f"  " + ", ".join([f"{k}: {v:.2f}" for k, v in report['splits'].items()]),
     ]
-    with open(interpPath, "w", encoding="utf-8") as f:
-      f.write("\n".join(lines))
+    WriteTextFile(str(interpPath), "\n".join(lines))
     print(f"Interpretation written to: {interpPath}")
+
+    handler.PlotClassDistribution(
+      fileName=str(Path(configPath).parent / "ClassDistribution.png"),
+      title="Class Distribution",
+      save=True,
+      display=False,
+      fontSize=12,
+      dpi=720,
+    )
+    print(f"Class distribution plot saved.")
   except Exception:
     pass
 

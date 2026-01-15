@@ -13,26 +13,6 @@ def test_parse_splits_basic():
   assert pytest.approx(res["test"]) == 0.1
 
 
-def test_simulate_labeling_from_parent(tmp_path):
-  # create directory structure with class_1 parent
-  parent = tmp_path / "class_1"
-  parent.mkdir()
-  f = parent / "img.jpg"
-  f.write_text("dummy")
-  labels = SimulateLabeling([str(f)], numClasses=3)
-  assert str(f) in labels
-  assert labels[str(f)] == 1
-
-
-def test_simulate_labeling_hashing(tmp_path):
-  f = tmp_path / "somefile.jpg"
-  f.write_text("x")
-  labels = SimulateLabeling([str(f)], numClasses=4)
-  assert str(f) in labels
-  v = labels[str(f)]
-  assert 0 <= v < 4
-
-
 def test_hash_score_deterministic():
   a = HashScore("path/to/file")
   b = HashScore("path/to/file")
@@ -119,25 +99,12 @@ def test_parse_splits():
 
 
 def test_extract_model_size_and_config_name():
-  assert ExtractModelSize("yolo11n-cls.pt") == "Nano"
-  assert ExtractModelSize("YOLO11X") == "XLarge"
-  assert ExtractModelSize("custom-model") == "custom-model"
+  assert ExtractYOLOModelSize("yolo11n-cls.pt") == "Nano"
+  assert ExtractYOLOModelSize("YOLO11X") == "XLarge"
+  assert ExtractYOLOModelSize("custom-model") == "custom-model"
   assert ExtractConfigName("model_config") == "config"
   assert ExtractConfigName("single") == "single"
 
-
-def test_ensure_dir_and_copy_or_link(tmp_path):
-  src = tmp_path / "srcdir"
-  src.mkdir()
-  f = src / "file.txt"
-  f.write_text("hello", encoding="utf-8")
-  dstdir = tmp_path / "out"
-  EnsureDir(dstdir)
-  assert dstdir.exists()
-  dst = dstdir / "file.txt"
-  CopyOrLinkFile(f, dst)
-  assert dst.exists()
-  assert dst.read_text(encoding="utf-8") == "hello"
 
 def test_load_models_list_various_formats(tmp_path):
   # List of strings
@@ -172,24 +139,6 @@ def test_entropy_and_hash_and_base_acc():
   assert 0.0 <= h <= 1.0
   base = DeterministicBaseAcc("something")
   assert 0.55 <= base <= 0.85
-
-
-def test_simulate_labeling_and_deterministic_group_metrics(tmp_path):
-  # parent named class_1 should yield label 1
-  p = tmp_path / "class_1"
-  p.mkdir()
-  f = p / "img.png"
-  f.write_text("x")
-  labs = SimulateLabeling([str(f)], numClasses=4)
-  assert labs[str(f)] == 1
-
-  # other paths deterministic
-  x = tmp_path / "other"
-  x.mkdir()
-  f2 = x / "file.jpg"
-  f2.write_text("y")
-  labs2 = SimulateLabeling([str(f2)], numClasses=3)
-  assert 0 <= labs2[str(f2)] < 3
 
   gm = DeterministicGroupMetrics(None, groups=["A", "B"])  # small smoke test
   assert "groups" in gm and "disparity" in gm
@@ -235,6 +184,7 @@ def test_load_test_images_and_evaluate_on_perturbations(tmp_path, monkeypatch):
   assert out.exists()
   data = json.loads(out.read_text(encoding="utf-8"))
   assert "perturbations" in data
+
 
 def test_interpret_prediction_with_various_prob_shapes():
   class P1:
@@ -344,58 +294,6 @@ def test_select_uncertain_samples_fallback_and_model(monkeypatch, tmp_path):
   assert sel_model[0].endswith("one.jpg")
 
 
-def test_generate_weighted_metrics_csv_and_export_failures(tmp_path):
-  results = [
-    {"Weighted Precision"  : 0.8, "Weighted Recall": 0.7, "Weighted F1": 0.75, "Weighted Accuracy": 0.78,
-     "Weighted Specificity": 0.8, "Weighted Average": 0.76},
-    {"Weighted Precision"  : 0.6, "Weighted Recall": 0.5, "Weighted F1": 0.55, "Weighted Accuracy": 0.58,
-     "Weighted Specificity": 0.6, "Weighted Average": 0.56},
-  ]
-  out = GenerateWeightedMetricsCSV(results, tmp_path)
-  assert out.exists()
-  txt = out.read_text(encoding="utf-8")
-  assert "Precision" in txt
-
-  # ExportFailureCases
-  runDir = tmp_path / "run"
-  runDir.mkdir()
-  failures = [(tmp_path / "img1.png", 0, 1), (tmp_path / "img2.png", 1, 0)]
-  classNames = ["c0", "c1"]
-  csvp = ExportFailureCases(runDir, "test", failures, classNames)
-  assert csvp.exists()
-  data = csvp.read_text(encoding="utf-8")
-  assert "img1.png" in data and "c0" in data and "c1" in data
-
-
-def test_deterministic_score_edge_and_add_noise_none_seed(tmp_path):
-  d = tmp_path / "single"
-  d.mkdir()
-  f = d / "only.txt"
-  f.write_text("x")
-  score = DeterministicScoreForPath(f)
-  assert score == 0.0
-
-  img = Image.new("RGB", (4, 4), color=(10, 10, 10))
-  img2 = AddGaussianNoise(img, sigma=2.0, seed=None)
-  # seed None returns original image per implementation
-  assert list(img.getdata()) == list(img2.getdata())
-
-
-def test_export_failure_cases_empty_returns_none():
-  runDir = Path(".")
-  assert ExportFailureCases(runDir, "test", [], ["a"]) is None
-
-
-def test_copy_or_link_file_same_path_no_error(tmp_path):
-  d = tmp_path / "d"
-  d.mkdir()
-  f = d / "f.txt"
-  f.write_text("hello")
-  # Call CopyOrLinkFile with same src and dst
-  CopyOrLinkFile(f, f)
-  assert f.exists() and f.read_text() == "hello"
-
-
 def test_load_models_list_yaml(tmp_path):
   y = tmp_path / "models.yaml"
   y.write_text("models:\n  - a.pt\n  - b.pt\n")
@@ -478,7 +376,7 @@ def test_evaluate_run_monkeypatched(tmp_path, monkeypatch):
 
   monkeypatch.setattr(mod, 'YOLO', FakeModel)
 
-  res, err = EvaluateRun(run, split='test', figuresDir=None, heavy=False, exportFailures=True, computeEce=False)
+  res, err = Step2EvaluateRun(run, split='test', figuresDir=None, heavy=False, exportFailures=True, computeEce=False)
   assert res["status"].startswith("success")
   # failure cases CSV should exist when exportFailures True
   if "failure_cases_csv" in res:

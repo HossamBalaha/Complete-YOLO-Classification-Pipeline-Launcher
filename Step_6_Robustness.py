@@ -10,19 +10,6 @@ from utils.Utils import *
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
 
-# Ensure all prints flush by default to make logs appear promptly.
-# Save the original built-in print function for delegation.
-_original_print = print
-
-
-# Define a wrapper that sets flush=True when not explicitly provided.
-def print(*args, **kwargs):
-  # Ensure flush is True by default when not provided.
-  if ("flush" not in kwargs):
-    kwargs["flush"] = True
-  # Delegate to the original print implementation.
-  return _original_print(*args, **kwargs)
-
 
 # Main entry point for robustness evaluation.
 def main():
@@ -34,9 +21,9 @@ def main():
   args = Step6Args()
 
   # Build dataset directory path from arguments.
-  datasetDir = Path(args.dataset)
+  datasetDir = Path(args.dataset.strip())
   # Build project directory path from arguments.
-  projectDir = Path(args.project)
+  projectDir = Path(args.project.strip())
 
   # Define the default list of perturbations to test.
   allPerturbations = [
@@ -47,54 +34,47 @@ def main():
     "zoomBlur", "shadow",
   ]
 
+  allLevels = [0.1, 0.2, 0.3, 10, 20, 30, 40, 50]
+
   # Parse perturbations argument and fallback to all if parsing fails.
   try:
     # Check if the user requested all perturbations.
-    if (args.perturbations.lower().strip() == "all"):
+    if ("all" in args.perturbations.lower().strip()):
       perturbations = allPerturbations
     else:
       perturbations = [p.strip() for p in args.perturbations.split(",") if (p.strip())]
   except Exception:
     # Print an error when perturbation parsing fails.
     # Notify that perturbation parsing failed.
-    print(
-      "ERROR: Unable to parse perturbations argument."
-    )
+    print("ERROR: Unable to parse perturbations argument.")
     # Print the received raw perturbation string for debugging.
     # Show received perturbation input.
-    print(
-      f"Received: {args.perturbations}; will use all perturbations."
-    )
+    print(f"Received: {args.perturbations}; will use all perturbations.")
     # Fallback to the default full list of perturbations.
     perturbations = allPerturbations
   # Announce which perturbations will be used.
   # Show the chosen perturbations.
-  print(
-    f"Using perturbations: {perturbations}"
-  )
-  # Do not prepend a synthetic 'baseline' here; the evaluation utility will compute a proper unperturbed baseline.
+  print(f"Using perturbations: {perturbations}")
+  # Do not prepend a synthetic "baseline" here; the evaluation utility will compute a proper unperturbed baseline.
 
   # Parse severity levels argument into floats and fallback to defaults on error.
   try:
-    levels = [float(x) for x in args.levels.split(",") if (x.strip())]
+    if ("all" in args.levels.lower().strip()):
+      levels = allLevels
+    else:
+      levels = [float(x) for x in args.levels.split(",") if (x.strip())]
   except Exception:
     # Print an error when level parsing fails.
     # Notify that level parsing failed.
-    print(
-      "ERROR: Unable to parse levels argument."
-    )
+    print("ERROR: Unable to parse levels argument.")
     # Print the received raw levels string for debugging.
     # Show received levels input.
-    print(
-      f"Received: {args.levels}; will use all default levels."
-    )
+    print(f"Received: {args.levels}; will use all default levels.")
     # Default severity levels to test.
-    levels = [0.1, 0.2, 0.3, 10, 20, 30, 40, 50]
+    levels = allLevels
   # Announce which levels will be used.
   # Show the chosen levels.
-  print(
-    f"Using levels: {levels}"
-  )
+  print(f"Using levels: {levels}")
 
   # Validate that dataset directory exists.
   if (not datasetDir.exists()):
@@ -103,6 +83,7 @@ def main():
     print(f"ERROR: Specified dataset directory does not exist: {datasetDir}")
     # Exit the step early when dataset folder is missing.
     return
+
   # Validate that project directory exists.
   if (not projectDir.exists()):
     # Print an error when the project directory is missing.
@@ -110,6 +91,7 @@ def main():
     print(f"ERROR: Specified project directory does not exist: {projectDir}")
     # Exit the step early when project folder is missing.
     return
+
   # Validate that perturbations list is not empty.
   if (not perturbations):
     # Print an error when no perturbations are specified.
@@ -117,6 +99,7 @@ def main():
     print("ERROR: No perturbations specified.")
     # Exit the step early when there are no perturbations.
     return
+
   # Validate that levels list is not empty.
   if (not levels):
     # Print an error when no levels are specified.
@@ -142,7 +125,7 @@ def main():
     # Inform that the specified model path does not exist.
     # Warn about missing model path and search all runs.
     print(f"Warning: Specified model weights file does not exist: {modelPath}")
-    # Inform that we'll search all runs under the project's Step1 folder.
+    # Inform that we will search all runs under the project's Step1 folder.
     # Notify the user that all runs will be considered.
     print("Attempting to work on all runs under the project directory instead.")
     # Discover all run directories under the Step1 folder.
@@ -153,9 +136,7 @@ def main():
   elif (modelPath.is_file()):
     # Announce that a specific weights file will be used.
     # Show that a single weights file will be processed.
-    print(
-      f"Using specified model weights file: {modelPath}"
-    )
+    print(f"Using specified model weights file: {modelPath}")
     # Use the single specified weights file as the run list.
     runs = [modelPath]
   else:
@@ -169,9 +150,7 @@ def main():
   for run in runs:
     # Print a visual separator for readability.
     # Output a separator line.
-    print(
-      "\n" + "=" * 60
-    )
+    print("\n" + "=" * 60)
     # Check whether the run entry is a file.
     if (run.is_file()):
       # Announce that a specified model file is being processed.
@@ -222,10 +201,7 @@ def main():
     storeDir.mkdir(parents=True, exist_ok=True)
     # Announce where outputs will be written for this run.
     # Show the output directory.
-    print(
-      f"Output directory for this run: {storeDir}",
-      flush=True
-    )
+    print(f"Output directory for this run: {storeDir}")
 
     # Wrap evaluation per run in a try/except to continue on errors.
     try:
@@ -242,9 +218,7 @@ def main():
       )
       # Announce where the robustness report was saved.
       # Show where the report was saved.
-      print(
-        f"Robustness report saved to: {reportPath}"
-      )
+      print(f"Robustness report saved to: {reportPath}")
       # Build the interpretation text file path.
       interpTxt = storeDir / "Interpretation.txt"
       # Open and load the JSON report generated by the evaluation.
@@ -256,17 +230,11 @@ def main():
       # Append the title to the interpretation lines.
       lines.append("Robustness Interpretation")
       # Append the generation timestamp to the interpretation lines.
-      lines.append(
-        f"Generated: {datetime.now(timezone.utc).isoformat()}"
-      )
+      lines.append(f"Generated: {datetime.now(timezone.utc).isoformat()}")
       # Append dataset information from the report to the interpretation lines.
-      lines.append(
-        f"Dataset: {report.get('dataset') or report.get('Dataset')}"
-      )
+      lines.append(f"Dataset: {report.get('dataset') or report.get('Dataset')}")
       # Append model run and weights information to the interpretation lines.
-      lines.append(
-        f"Model run: {run.name} | Weights: {runModelPath}"
-      )
+      lines.append(f"Model run: {run.name} | Weights: {runModelPath}")
       # Append an empty line for readability.
       lines.append("")
 
@@ -500,9 +468,7 @@ def main():
           json.dump(report, ef, indent=2)
         # Announce that the extended metrics file was saved.
         # Show the extended metrics path.
-        print(
-          f"Extended robustness metrics saved to: {extPath}"
-        )
+        print(f"Extended robustness metrics saved to: {extPath}")
 
         # Export per-perturbation/level results to CSV for easy analysis and Excel consumption.
         # Build list of rows for level-level CSV with canonical columns.
@@ -533,9 +499,7 @@ def main():
             writer.writerow(perLevelHeader)
             for row in perLevelRows:
               writer.writerow(row)
-          print(
-            f"Per-level robustness results CSV saved to: {csvPath}"
-          )
+          print(f"Per-level robustness results CSV saved to: {csvPath}")
 
         # Export per-perturbation summary (using computed extended metrics) to CSV for easy ranking.
         summaryRows = []
@@ -561,9 +525,7 @@ def main():
             writer.writerow(summaryHeader)
             for r in summaryRows:
               writer.writerow(r)
-          print(
-            f"Per-perturbation summary CSV saved to: {summaryCsv}"
-          )
+          print(f"Per-perturbation summary CSV saved to: {summaryCsv}")
 
         # Ensure perturbNames and orderedLevelLabels exist for downstream plots even if heatmap fails.
         perturbNames = [p[0] for p in perturbSummaries] if (perturbSummaries) else [
@@ -618,14 +580,9 @@ def main():
           figHeat.tight_layout()
           figHeat.savefig(str(heatPath), dpi=getattr(args, "dpi", 300), bbox_inches="tight")
           plt.close(figHeat)
-          print(
-            f"Accuracy heatmap saved to: {heatPath}"
-          )
+          print(f"Accuracy heatmap saved to: {heatPath}")
         except Exception as heatErr:
-          print(
-            f"Warning: Failed to generate accuracy heatmap: {heatErr}",
-            flush=True
-          )
+          print(f"Warning: Failed to generate accuracy heatmap: {heatErr}")
 
         # Create a bar chart for mCE-like metric per perturbation to prioritize robustness fixes.
         try:
@@ -643,14 +600,9 @@ def main():
             figMce.tight_layout()
             figMce.savefig(str(mcePath), dpi=getattr(args, "dpi", 300), bbox_inches="tight")
             plt.close(figMce)
-            print(
-              f"mCE bar chart saved to: {mcePath}"
-            )
+            print(f"mCE bar chart saved to: {mcePath}")
         except Exception as mceErr:
-          print(
-            f"Warning: Failed to generate mCE bar chart: {mceErr}",
-            flush=True
-          )
+          print(f"Warning: Failed to generate mCE bar chart: {mceErr}")
 
         # Create a per-class accuracy bar chart when per-class summary is available.
         try:
@@ -671,7 +623,7 @@ def main():
             plt.close(figCls)
             print(f"Per-class accuracy figure saved to: {clsPath}")
         except Exception as clsErr:
-          print(f"Warning: Failed to generate per-class accuracy figure: {clsErr}", flush=True)
+          print(f"Warning: Failed to generate per-class accuracy figure: {clsErr}")
 
         # Create an ECE heatmap analogous to the accuracy heatmap to visualize calibration issues.
         try:
@@ -714,7 +666,7 @@ def main():
             plt.close(figEce)
             print(f"ECE heatmap saved to: {ecePath}")
         except Exception as eceErr:
-          print(f"Warning: Failed to generate ECE heatmap: {eceErr}", flush=True)
+          print(f"Warning: Failed to generate ECE heatmap: {eceErr}")
 
         # Generate per-perturbation, per-level confusion matrices and reliability diagrams when data available.
         try:
@@ -779,7 +731,7 @@ def main():
                     plt.close(figCm)
                   print(f"Confusion matrix saved for {pName} level {lvlLabel}")
                 except Exception as cmEx:
-                  print(f"Warning: Failed to save confusion matrix for {pName} level {lvlLabel}: {cmEx}", flush=True)
+                  print(f"Warning: Failed to save confusion matrix for {pName} level {lvlLabel}: {cmEx}")
 
               # RELIABILITY DIAGRAM: generate if per-level confidences and correctness are available.
               confidences = lvl.get("confidences") or lvl.get("Confidences") or lvl.get("Confid") or None
@@ -792,7 +744,7 @@ def main():
                   corrArr = np.array(correctness, dtype=float)
                   # If correctness looks like labels (not 0/1), attempt to convert to binary correctness by comparing pred vs gt if both provided.
                   if (corrArr.ndim == 1 and set(np.unique(corrArr)) - {0.0, 1.0}):
-                    # Not binary; assume it's predictions or labels - can't compute reliability directly.
+                    # Not binary; assume it is predictions or labels - cannot compute reliability directly.
                     # Skip unless user provides explicit binary correctness vector.
                     pass
                   else:
@@ -836,10 +788,9 @@ def main():
                       plt.close(figRel)
                       print(f"Reliability diagram saved for {pName} level {lvlLabel}")
                 except Exception as relEx:
-                  print(f"Warning: Failed to generate reliability diagram for {pName} level {lvlLabel}: {relEx}",
-                        flush=True)
+                  print(f"Warning: Failed to generate reliability diagram for {pName} level {lvlLabel}: {relEx}")
         except Exception:
-          # Don't fail the rest of the saving process if per-level diagnostics fail.
+          # Do not fail the rest of the saving process if per-level diagnostics fail.
           pass
 
       except Exception:
@@ -849,15 +800,9 @@ def main():
       # Append overall summary lines to the interpretation text.
       lines.append("")
       lines.append("Overall summary:")
-      lines.append(
-        f"- Best observed accuracy (baseline): {baseline:.3f}"
-      )
-      lines.append(
-        f"- Average accuracy across all perturbations/levels: {avg:.3f}"
-      )
-      lines.append(
-        f"- Worst observed accuracy: {worst:.3f}"
-      )
+      lines.append(f"- Best observed accuracy (baseline): {baseline:.3f}")
+      lines.append(f"- Average accuracy across all perturbations/levels: {avg:.3f}")
+      lines.append(f"- Worst observed accuracy: {worst:.3f}")
 
       # If extended metrics available, add a compact summary to interpretation.
       try:
@@ -893,9 +838,7 @@ def main():
           f"worst: {worstAcc:.3f}"
         )
         # Append a line describing the maximum drop from baseline as a percentage.
-        lines.append(
-          f"  - max drop from baseline: {dropFromBaseline * 100:.1f}%"
-        )
+        lines.append(f"  - max drop from baseline: {dropFromBaseline * 100:.1f}%")
         # Level-by-level breakdown when details are present.
         for detail in details:
           # Extract level, accuracy, samples and ECE from the level detail dictionary.
@@ -912,9 +855,7 @@ def main():
             else (f" | ECE={ece}" if (ece is not None) else "")
           )
           # Append a line describing this severity level's accuracy and sample count.
-          lines.append(
-            f"    - Level {levelVal}: acc={acc:.3f}, samples={samples}{sampleNote}{eceNote}"
-          )
+          lines.append(f"    - Level {levelVal}: acc={acc:.3f}, samples={samples}{sampleNote}{eceNote}")
 
         # Add compact per-perturbation metrics if available from extended metrics.
         perpm = next(
@@ -1060,16 +1001,13 @@ def main():
         f.write("\n".join(lines))
       # Announce that the interpretation file was written.
       # Show where the interpretation file was written.
-      print(
-        f"Interpretation written to: {interpTxt}",
-        flush=True
-      )
+      print(f"Interpretation written to: {interpTxt}")
 
       # Bar chart of accuracies if matplotlib is available.
       try:
         # Iterate each perturbation and create a separate figure combining its levels.
         for perturbEntry in perturbList:
-          # Wrap plotting per perturbation so one bad plot won't stop the rest.
+          # Wrap plotting per perturbation so one bad plot will not stop the rest.
           try:
             # Extract the perturbation name.
             pname = perturbEntry.get("perturbation") or perturbEntry.get("Perturbation")
@@ -1110,7 +1048,7 @@ def main():
             # Build figure path using CamelCase perturbation name.
             figPath = storeDir / f"{pertName}_Accuracy.png"
 
-            # Compute a dynamic figure width so many levels don't overlap. Use ints to satisfy type checks.
+            # Compute a dynamic figure width so many levels do not overlap. Use ints to satisfy type checks.
             figWidth = max(6, int(0.6 * len(levelTuples) + 2))
             figHeight = 4
 
@@ -1141,7 +1079,7 @@ def main():
 
             # Annotate each bar with its numeric value for quick interpretation.
             for bar, val in zip(bars, yAccs):
-              # Decide label formatting based on whether we're in percent mode.
+              # Decide label formatting based on whether we are in percent mode.
               if (isPercent):
                 lbl = f"{val:.1f}%"
               else:
@@ -1163,37 +1101,20 @@ def main():
             plt.close(fig)
             # Announce that the per-perturbation figure was written.
             # Show the path to the saved figure.
-            print(
-              f"Interpretation figure written to: {figPath}"
-            )
+            print(f"Interpretation figure written to: {figPath}")
           except Exception as subE:
             # Warn about this perturbation's individual plotting error and continue.
-            print(
-              f"WARNING: Could not create figure for perturbation '{perturbEntry.get('perturbation')}'.",
-              flush=True
-            )
-            print(
-              f"Reason: {subE}",
-              flush=True
-            )
+            print(f"WARNING: Could not create figure for perturbation '{perturbEntry.get('perturbation')}'.")
+            print(f"Reason: {subE}")
       except Exception as e:
         # Warn when plotting fails and include the exception message.
-        print(
-          "WARNING: Unable to generate interpretation figures.",
-          flush=True
-        )
+        print("WARNING: Unable to generate interpretation figures.")
         # Provide the underlying exception reason for debugging.
-        print(
-          f"Reason: {e}",
-          flush=True
-        )
+        print(f"Reason: {e}")
     except Exception as e:
       # Print top-level errors encountered while processing this run.
       # Notify the user about the run-level error.
-      print(
-        f"ERROR: {e}",
-        flush=True
-      )
+      print(f"ERROR: {e}")
 
 
 # Run the main function when executed as a script.

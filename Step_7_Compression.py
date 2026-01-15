@@ -16,6 +16,9 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step7Args()
 
+  allLevels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+  allMethods = ["jit", "onnx", "pruneUnstructured", "dynamic"]
+
   projectDir = Path(args.project)
   if (not projectDir.exists()):
     print(f"ERROR: Specified project directory does not exist: {projectDir}")
@@ -67,15 +70,15 @@ def main():
     print(f"Output directory for this run: {storeDir}", flush=True)
 
     # Use args.levels (fix bug where "levels" was referenced before assignment)
-    if (args.levels == "all" or len(args.levels.strip()) == 0):
-      levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+    if ("all" in args.levels.lower().strip() or len(args.levels.strip()) == 0):
+      levels = allLevels
     else:
       try:
         levels = [float(x) for x in args.levels.split(",")]
       except Exception as e:
         print(f"ERROR: Unable to parse levels from input '{args.levels}': {e}")
         print("Will use default levels instead.")
-        levels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
+        levels = allLevels
     results = []
     reportEntries = []
 
@@ -85,10 +88,11 @@ def main():
         print(f"  Skipping invalid compression level: {lvl} (must be in [0.0, 1.0])")
         continue
 
-      if (args.method == "all"):
-        selectedMethods = ["jit", "onnx", "pruneUnstructured", "dynamic"]
+      if ("all" in args.method.lower().strip()):
+        selectedMethods = allMethods
       else:
         selectedMethods = [args.method]
+
       for selectedMethod in selectedMethods:
         print(f"  Applying compression method: {selectedMethod}...")
         artDir = storeDir / f"Artifacts_{selectedMethod}_{int(lvl * 100)}"

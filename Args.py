@@ -2,6 +2,14 @@ import argparse
 from pathlib import Path
 
 
+def PrintArgs(args):
+  print("\n==============================")
+  print("Parsed arguments:")
+  for arg, value in vars(args).items():
+    print(f"  {arg}: {value}")
+  print("==============================\n")
+
+
 # ---------------------------------------------------------------------
 # STEP 0: Dataset config generation
 # Purpose: Produce a DatasetConfig.json describing dataset layout/splits.
@@ -56,6 +64,7 @@ def Step0Args():
     ),
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -318,6 +327,7 @@ def Step1Args():
     )
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -413,6 +423,7 @@ def Step2Args():
     )
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -471,6 +482,7 @@ def Step3Args():
     )
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -558,6 +570,7 @@ def Step4Args():
     )
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -691,6 +704,7 @@ def Step5Args():
     help="Enable class-contrast CAM (targets highest non-predicted class) when available."
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -764,6 +778,7 @@ def Step6Args():
     help="DPI for any saved figures in robustness reports."
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -818,6 +833,7 @@ def Step7Args():
     help="DPI for saved figures (if any)."
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -970,6 +986,7 @@ def Step8Args():
   )
 
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -1033,6 +1050,7 @@ def Step9Args():
   )
 
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -1068,6 +1086,7 @@ def Step10Args():
   )
 
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -1129,6 +1148,7 @@ def Step11Args():
     help="DPI for any saved figures."
   )
   args = parser.parse_args()
+  PrintArgs(args)
   return args
 
 
@@ -1186,4 +1206,163 @@ def Step12Args():
     help="DPI for calibration plots (reliability diagrams, calibration curves)."
   )
   args = parser.parse_args()
+  PrintArgs(args)
+  return args
+
+
+# ---------------------------------------------------------------------
+# STEP 13: Federated Learning & Privacy
+# Purpose: Simulate federated training across multiple clients and measure privacy leakage.
+# Key args: --project, --clientsDir, --numClients, --rounds, --localEpochs, --model, --dp, --epsilon, --delta, --simulate
+# ---------------------------------------------------------------------
+
+def Step13Args():
+  parser = argparse.ArgumentParser(
+    description="Step 13: Federated learning simulation and privacy accounting scaffold.")
+  parser.add_argument(
+    "--project",
+    type=str,
+    default="Experiments",
+    help="Project folder to store federated training reports and artifacts."
+  )
+  parser.add_argument(
+    "--clientsDir",
+    type=str,
+    default=None,
+    help=(
+      "Path to a directory containing per-client dataset folders. "
+      "Each client folder should contain class subfolders with labeled images. This argument is required for real evaluation."
+    )
+  )
+  parser.add_argument(
+    "--rounds",
+    type=int,
+    default=5,
+    help="Number of federated aggregation rounds to simulate/report (used only for reporting)."
+  )
+  parser.add_argument(
+    "--localEpochs",
+    type=int,
+    default=1,
+    help="Number of local epochs per client per round (informational)."
+  )
+  parser.add_argument(
+    "--model",
+    type=str,
+    default=None,
+    help="Optional path to base model weights used as a seed for federated updates. If omitted the script will try to discover the best model from Step2 outputs."
+  )
+  parser.add_argument(
+    "--dp",
+    action="store_true",
+    help="Enable differential privacy accounting (assumes per-round epsilon provided)."
+  )
+  parser.add_argument(
+    "--epsilon",
+    type=float,
+    default=1.0,
+    help="Per-round epsilon to report when --dp is enabled (simple composition reported)."
+  )
+  parser.add_argument(
+    "--delta",
+    type=float,
+    default=1e-5,
+    help="Delta parameter for differential privacy accounting (reported if --dp is set)."
+  )
+  parser.add_argument(
+    "--maxSamples",
+    type=int,
+    default=500,
+    help=(
+      "Maximum number of samples to evaluate per client. "
+      "Use to bound runtime when clients have many images."
+    )
+  )
+  parser.add_argument(
+    "--output",
+    type=str,
+    default=None,
+    help="Optional output folder override (defaults to <project>/Step13/<run>)."
+  )
+  args = parser.parse_args()
+  PrintArgs(args)
+  return args
+
+
+# ---------------------------------------------------------------------
+# STEP 14: Continual Learning
+# Purpose: Scaffold online/continual update strategies (replay, EWC, fine-tune) and report forgetting metrics
+# Key args: --model, --streamDir, --strategy (fineTune|replay|ewc), --replaySize, --updates, --project, --simulate
+# ---------------------------------------------------------------------
+
+def Step14Args():
+  parser = argparse.ArgumentParser(description="Step 14: Continual learning scaffold and forgetting analysis.")
+  parser.add_argument(
+    "--project",
+    type=str,
+    default="Experiments",
+    help="Project folder to store continual learning artifacts and reports."
+  )
+  parser.add_argument(
+    "--model",
+    type=str,
+    default=None,
+    help="Path to base model weights to continually update. If omitted the step runs in simulation mode."
+  )
+  parser.add_argument(
+    "--streamDir",
+    type=str,
+    default=None,
+    help=(
+      "Optional path to a folder containing sequential batches (subfolders) representing data stream. "
+      "If omitted, a simulated stream will be used based on --streamBatches and --batchSize."
+    )
+  )
+  parser.add_argument(
+    "--strategy",
+    type=str,
+    default="replay",
+    choices=["fineTune", "replay", "ewc"],
+    help="Continual learning strategy to apply: fineTune | replay | ewc."
+  )
+  parser.add_argument(
+    "--replaySize",
+    type=int,
+    default=200,
+    help="Maximum number of examples to retain in the replay buffer when using --strategy replay."
+  )
+  parser.add_argument(
+    "--updates",
+    type=int,
+    default=10,
+    help="Maximum number of incremental updates (batches) to process from the stream."
+  )
+  parser.add_argument(
+    "--streamBatches",
+    type=int,
+    default=10,
+    help="When simulating, number of sequential batches to generate for the synthetic stream."
+  )
+  parser.add_argument(
+    "--batchSize",
+    type=int,
+    default=32,
+    help="When simulating, number of samples per synthetic stream batch."
+  )
+  parser.add_argument(
+    "--simulate",
+    action="store_true",
+    help=(
+      "Run a simulation of continual learning instead of actual model updates. "
+      "Simulation produces forgetting metrics and a representative report."
+    )
+  )
+  parser.add_argument(
+    "--output",
+    type=str,
+    default=None,
+    help="Optional output folder override (defaults to <project>/Step14/<run>)."
+  )
+  args = parser.parse_args()
+  PrintArgs(args)
   return args

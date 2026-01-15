@@ -2,6 +2,7 @@
   {
     "name": "Default",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -23,6 +24,7 @@
   {
     "name": "HighLR",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.02,
     "lrf": 0.1,
     "momentum": 0.95,
@@ -44,6 +46,7 @@
   {
     "name": "LowLR",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.005,
     "lrf": 0.3,
     "momentum": 0.9,
@@ -65,6 +68,7 @@
   {
     "name": "HighMomentum",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.98,
@@ -86,6 +90,7 @@
   {
     "name": "LowWeightDecay",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -107,6 +112,7 @@
   {
     "name": "LargeBatch",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.015,
     "lrf": 0.15,
     "momentum": 0.937,
@@ -128,6 +134,7 @@
   {
     "name": "SmallBatch",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.008,
     "lrf": 0.25,
     "momentum": 0.937,
@@ -149,6 +156,7 @@
   {
     "name": "ExtendedWarmup",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -170,6 +178,7 @@
   {
     "name": "AggressiveAug",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.18,
     "momentum": 0.94,
@@ -191,6 +200,7 @@
   {
     "name": "LightAug",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -212,6 +222,7 @@
   {
     "name": "RegStrong",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.009,
     "lrf": 0.25,
     "momentum": 0.95,
@@ -233,6 +244,7 @@
   {
     "name": "RegLight",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.935,
@@ -254,6 +266,7 @@
   {
     "name": "ColorHeavy",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -275,6 +288,7 @@
   {
     "name": "GeometryHeavy",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.013,
     "lrf": 0.18,
     "momentum": 0.945,
@@ -296,6 +310,7 @@
   {
     "name": "CosineSlow",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.008,
     "lrf": 0.05,
     "momentum": 0.937,
@@ -317,6 +332,7 @@
   {
     "name": "Batch24",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -338,6 +354,7 @@
   {
     "name": "NoMixup",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.011,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -359,6 +376,7 @@
   {
     "name": "FlipLess",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.938,
@@ -380,6 +398,7 @@
   {
     "name": "WarmupZero",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.013,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -401,6 +420,7 @@
   {
     "name": "VeryLowLR",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.002,
     "lrf": 0.4,
     "momentum": 0.93,
@@ -422,6 +442,7 @@
   {
     "name": "VeryHighLR",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.03,
     "lrf": 0.08,
     "momentum": 0.96,
@@ -443,6 +464,7 @@
   {
     "name": "HeavyRegAdamW",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.18,
     "momentum": 0.95,
@@ -464,6 +486,7 @@
   {
     "name": "AugColorOnly",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.011,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -485,6 +508,7 @@
   {
     "name": "AugGeometryOnly",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -506,6 +530,7 @@
   {
     "name": "NoAugBaseline",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.01,
     "lrf": 0.2,
     "momentum": 0.937,
@@ -527,6 +552,7 @@
   {
     "name": "FlipStrong",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -548,6 +574,7 @@
   {
     "name": "Batch20",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -569,6 +596,7 @@
   {
     "name": "Batch12",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.22,
     "momentum": 0.94,
@@ -590,6 +618,7 @@
   {
     "name": "WarmupLong",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.011,
     "lrf": 0.2,
     "momentum": 0.94,
@@ -611,6 +640,7 @@
   {
     "name": "MixupHeavy",
     "active": false,
+    "optimizer": "AdamW",
     "lr0": 0.012,
     "lrf": 0.18,
     "momentum": 0.94,

@@ -36,7 +36,7 @@ def main():
   failures: List[Tuple[str, str]] = []
   for index, runDir in enumerate(runDirs, 1):
     print(f"[{index}/{len(runDirs)}] Evaluating: {runDir}", flush=True)
-    result, error = EvaluateRun(
+    result, error = Step2EvaluateRun(
       runDir,
       split=args.split,  # "val" or "test".
       figuresDir=args.figuresDir,  # If set, save confusion matrix figure under this folder.
