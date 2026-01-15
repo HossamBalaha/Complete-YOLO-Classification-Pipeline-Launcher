@@ -466,21 +466,6 @@ def Step3Args():
     default=720,
     help="DPI (dots per inch) for the saved figure (higher = larger file and better quality)."
   )
-  parser.add_argument(
-    "--calibration",
-    action="store_true",
-    help=(
-      "Plot calibration curves if ECE/probabilities are present in the evaluation CSV. "
-      "Enables publication-quality calibration diagnostics."
-    )
-  )
-  parser.add_argument(
-    "--fast",
-    action="store_true",
-    help=(
-      "Skip heavy plots (such as calibration/PRC) for faster plotting. Use when you want a quick overview."
-    )
-  )
   args = parser.parse_args()
   PrintArgs(args)
   return args
@@ -534,8 +519,10 @@ def Step4Args():
     type=float,
     default=0.8,
     help=(
-      "Fraction of data to use for training inside each trial (e.g., 0.8 = 80% train, 20% test). "
-      "The remaining portion becomes the per-trial test set."
+      "Fraction of data to use for training and validation inside each trial. "
+      "For example, 0.8 = 80% train and validation, 20% test: "
+      "the script further splits the train+val portion internally. The test set is held out. "
+      "Then, within the train+val portion, an 80/20 split is used for training vs. validation."
     )
   )
   parser.add_argument(
@@ -550,15 +537,6 @@ def Step4Args():
     default=None,
     help=(
       "Batch size to use for training each trial. If omitted the batch size is inferred from the best evaluation record or defaults in code."
-    )
-  )
-  parser.add_argument(
-    "--hparams",
-    type=str,
-    default="hyperparameters.json",
-    help=(
-      "Path to hyperparameters.json used to override training kwargs for trials. "
-      "When --configName is provided the corresponding entry from this file is applied."
     )
   )
   parser.add_argument(

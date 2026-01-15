@@ -127,7 +127,7 @@ def PrintModelsList(modelsFile):
   sys.exit(0)
 
 
-def CleanupProjectDirectory(project):
+def CleanupProjectDirectory(project, datasetDir):
   projectPath = Path(project)
   if (projectPath.exists()):
     print(f"\nClean mode enabled. Removing existing project directory: {projectPath}", flush=True)
@@ -138,6 +138,17 @@ def CleanupProjectDirectory(project):
       print(f"Warning: Failed to remove directory: {removalError}", flush=True)
   else:
     print(f"Clean mode enabled, but directory does not exist: {projectPath}", flush=True)
+
+  datasetPath = Path(datasetDir)
+  if (datasetPath.exists()):
+    print(f"\nClean mode enabled. Removing existing dataset directory: {datasetPath}", flush=True)
+    try:
+      shutil.rmtree(datasetPath)
+      print(f"Successfully removed: {datasetPath}", flush=True)
+    except Exception as removalError:
+      print(f"Warning: Failed to remove dataset directory: {removalError}", flush=True)
+  else:
+    print(f"Clean mode enabled, but dataset directory does not exist: {datasetPath}", flush=True)
 
 
 def LoadValidateHyperParams(hparamsFile):
@@ -331,17 +342,62 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
 
 def SelectWeights(runDir: Path) -> Optional[Path]:
   '''Pick best.pt if present, else last.pt, else any .pt under weights/.'''
+  # Construct path to weights directory using CamelCase constant.
   weightsDir = runDir / "weights"
+  # Check if weights directory exists.
   if (not weightsDir.exists()):
+    # Return None if weights directory is missing.
     return None
+  # Construct path to best checkpoint file.
   bestPath = weightsDir / "best.pt"
+  # Check if best checkpoint exists.
   if (bestPath.exists()):
+    # Return best checkpoint path.
     return bestPath
+  # Construct path to last checkpoint file.
   lastPath = weightsDir / "last.pt"
+  # Check if last checkpoint exists.
   if (lastPath.exists()):
+    # Return last checkpoint path.
     return lastPath
+  # Collect all .pt files in weights directory.
   ptFiles = list(weightsDir.glob("*.pt"))
+  # Return first .pt file if any exist, otherwise None.
   return ptFiles[0] if ptFiles else None
+
+
+def FindWeightsForRun(name: str, start: Path, maxAncestors: int = 6) -> Optional[Path]:
+  '''Search upward and in Step* folders for a run directory matching name, then select weights.'''
+  # Initialize current path as start location.
+  current = start
+  # Iterate over current directory and up to maxAncestors parent directories.
+  for ancestor in [current] + list(current.parents)[:maxAncestors]:
+    try:
+      # Build initial candidate run directories using CamelCase constants.
+      candidates = [
+        ancestor / "Tuning" / name,
+        ancestor / name,
+      ]
+      # Discover Step* subdirectories in current ancestor.
+      stepFolders = [d for d in ancestor.iterdir() if d.is_dir() and d.name.startswith("Step")]
+      # Extend candidates with paths inside each Step* folder.
+      for stepFolder in stepFolders:
+        candidates.append(stepFolder / "Tuning" / name)
+        candidates.append(stepFolder / name)
+      # Evaluate each candidate directory.
+      for cand in candidates:
+        # Check if candidate is a valid directory.
+        if (cand.is_dir()):
+          # Delegate weight selection to SelectWeights function.
+          weightPath = SelectWeights(cand)
+          # If valid weight file found, return it immediately.
+          if (weightPath is not None):
+            return weightPath
+    except Exception:
+      # Skip this ancestor on any error (e.g., permission denied).
+      continue
+  # Return None if no valid weights found in any candidate.
+  return None
 
 
 def LoadArgsYaml(runDir: Path) -> Dict:
@@ -383,3 +439,23 @@ def ComputePerClassMetrics(cm: np.ndarray, classNames: List[str]) -> List[Dict[s
     if ("Class" in k):
       result[k] = v
   return result
+
+
+def ExtractConfigName(runName: str) -> str:
+  '''Extract hyperparameter config name from run directory name.'''
+  # Return everything after the first underscore as the config name if present.
+  parts = runName.split("_")
+  if (len(parts) == 1):
+    return runName
+  return "_".join(parts[1:])
+
+
+def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
+  '''Load hyperparameters from hyperparameters.json based on config name.'''
+  with open(hparamsJsonPath, "r") as file:
+    allConfigs = json.load(file)
+  for config in allConfigs:
+    if (config.get("name") == configName):
+      print(f"Loaded hyperparameters for config: {configName}")
+      return config
+  raise ValueError(f"Configuration '{configName}' not found in {hparamsJsonPath}")

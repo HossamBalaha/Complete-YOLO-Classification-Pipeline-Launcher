@@ -302,9 +302,6 @@ STEP3_VIZ_FIGSIZE="14x10"
 # DPI for output image (controls resolution).
 STEP3_VIZ_DPI=720
 
-STEP3_VIZ_CALIBRATION=0
-STEP3_VIZ_FAST=0
-
 # ========================================================================
 # STEP 4 CONFIGURATION - Multi-Trial Evaluation.
 # ========================================================================
@@ -326,9 +323,6 @@ TRIAL_EPOCHS=4
 
 # Batch size for trial training.
 TRIAL_BATCH_SIZE=16
-
-# Optional hyperparameters file for multi-trial experiments.
-MULTITRIAL_HPARAMS="hyperparameters.json"
 
 # Output directory for multi-trial results (defaults to ACTUAL_PROJECT_DIR if empty).
 MULTITRIAL_OUTPUT=""
@@ -631,10 +625,6 @@ maybeHeavy=""
 [[ $STEP2_EVAL_HEAVY -eq 1 ]] && maybeHeavy="$maybeHeavy --heavy"
 [[ $STEP2_EVAL_EXPORT_FAILURES -eq 1 ]] && maybeHeavy="$maybeHeavy --exportFailures"
 [[ $STEP2_EVAL_ECE -eq 1 ]] && maybeHeavy="$maybeHeavy --ece"
-maybeVizCalib=""
-[[ $STEP3_VIZ_CALIBRATION -eq 1 ]] && maybeVizCalib="--calibration"
-maybeVizFast=""
-[[ $STEP3_VIZ_FAST -eq 1 ]] && maybeVizFast="--fast"
 maybeReevalOnly=""
 [[ $STEP2_MULTITRIAL_REEVAL_ONLY -eq 1 ]] && maybeReevalOnly="--reevalOnly"
 
@@ -782,16 +772,6 @@ if [[ $RUN_STEP_3 -eq 1 ]]; then
     if [[ -n "$STEP3_VIZ_OUTPUT" ]]; then
         CMD+=(--output "$STEP3_VIZ_OUTPUT")
     fi
-    if [[ -n "$maybeVizCalib" ]]; then
-        for flag in $maybeVizCalib; do
-            CMD+=("$flag")
-        done
-    fi
-    if [[ -n "$maybeVizFast" ]]; then
-        for flag in $maybeVizFast; do
-            CMD+=("$flag")
-        done
-    fi
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
 fi
@@ -804,9 +784,6 @@ if [[ $RUN_STEP_4 -eq 1 ]]; then
     CMD+=("--trainSplit" "$TRIAL_TRAIN_SPLIT")
     if [[ -n "$TRIAL_BATCH_SIZE" ]]; then
         CMD+=("--batchSize" "$TRIAL_BATCH_SIZE")
-    fi
-    if [[ -n "$MULTITRIAL_HPARAMS" ]]; then
-        CMD+=(--hparams "$MULTITRIAL_HPARAMS")
     fi
     if [[ -n "$maybeReevalOnly" ]]; then
         for flag in $maybeReevalOnly; do

@@ -197,9 +197,9 @@ def Step1PerformComprehensiveTuning(
         "Top5Accuracy"   : top5Accuracy,
         "DurationSeconds": duration,
         "status"         : "success",
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="test", prefix="Test"),
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="train", prefix="Train"),
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="val", prefix="Val"),
+        **EvaluatePredictPlotSubset(datasetDir, model, subset="test", prefix="Test")[1],
+        **EvaluatePredictPlotSubset(datasetDir, model, subset="train", prefix="Train")[1],
+        **EvaluatePredictPlotSubset(datasetDir, model, subset="val", prefix="Val")[1],
       }
 
       # Print the results separator.
@@ -401,7 +401,9 @@ def Step2EvaluateRun(
     top5 = float(getattr(metrics, "top5", 0.0))
     try:
       os.makedirs(runDir / figuresDir, exist_ok=True)
-      weightedMetrics = EvaluatePredictPlotSubset(
+      (storageFilePath, weightedMetrics, allPredsIndices,
+       allGtsIndices, allPredsProbs, allPredsConfidences,
+       predictionsRecords, classNames, cm) = EvaluatePredictPlotSubset(
         dataPath,
         model,
         subset=split,
@@ -431,21 +433,18 @@ def Step2EvaluateRun(
     return resultDict, str(error)
 
 
-def ExtractConfigName(runName: str) -> str:
-  '''Extract hyperparameter config name from run directory name.'''
-  # Return everything after the first underscore as the config name if present.
-  parts = runName.split("_")
-  if (len(parts) == 1):
-    return runName
-  return "_".join(parts[1:])
-
-
-def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize: tuple = (12, 12), dpiValue: int = 300):
+def Step3GenerateBubblePlot(
+  evaluationCsv: Path,
+  outputPath: Path = None,
+  figureSize: tuple = (12, 12),
+  dpiValue: int = 300,
+  targetColumn: str = "Weighted Average",
+):
   '''Generate a bubble plot showing model size vs weighted average with config coloring.'''
   # Load evaluation CSV and validate required columns.
   dataFrame = pd.read_csv(evaluationCsv)
-  if ("Weighted Average" not in dataFrame.columns):
-    print("ERROR: 'Weighted Average' column not found in CSV.")
+  if (targetColumn not in dataFrame.columns):
+    print(f"ERROR: '{targetColumn}' column not found in CSV.")
     print("Available columns:", dataFrame.columns.tolist())
     return False
   dataFrame["ModelSize"] = dataFrame["runName"].apply(ExtractYOLOModelSize)
@@ -458,7 +457,7 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   colors = plt.cm.tab20(np.linspace(0, 1, len(uniqueConfigs)))
   colorMap = {config: colors[index] for index, config in enumerate(uniqueConfigs)}
   for _, row in dataFrame.iterrows():
-    weightedAvg = float(row["Weighted Average"])
+    weightedAvg = float(row[targetColumn])
     modelIndex = uniqueModels.index(row["ModelSize"])
     top1Accuracy = float(row.get("Top1Accuracy", 0.5))
     bubbleSize = 800 + (top1Accuracy * 1700)
@@ -474,7 +473,7 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   axis.axvspan(xMin, lowThreshold, alpha=0.03, color="red", label="Low Performance Zone")
   axis.axvspan(lowThreshold, highThreshold, alpha=0.03, color="yellow", label="Medium Performance Zone")
   axis.axvspan(highThreshold, xMax, alpha=0.03, color="green", label="High Performance Zone")
-  weightedAvgs = dataFrame["Weighted Average"].values
+  weightedAvgs = dataFrame[targetColumn].values
   bins = np.linspace(weightedAvgs.min(), weightedAvgs.max(), 4)
   binCounts = np.histogram(weightedAvgs, bins=bins)[0]
   maxBinIndex = np.argmax(binCounts)
@@ -486,8 +485,8 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   )
   axis.set_yticks(range(len(uniqueModels)))
   axis.set_yticklabels(uniqueModels, fontsize=12, fontweight="bold")
-  minAvg = dataFrame["Weighted Average"].min()
-  maxAvg = dataFrame["Weighted Average"].max()
+  minAvg = dataFrame[targetColumn].min()
+  maxAvg = dataFrame[targetColumn].max()
   padding = (maxAvg - minAvg) * 0.05
   xMin = max(0, minAvg - padding)
   xMax = min(1.0, maxAvg + padding)
@@ -534,62 +533,81 @@ def GenerateBubblePlot(evaluationCsv: Path, outputPath: Path = None, figureSize:
   return True
 
 
-def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
-  '''Load hyperparameters from hyperparameters.json based on config name.'''
-  with open(hparamsJsonPath, "r") as file:
-    allConfigs = json.load(file)
-  for config in allConfigs:
-    if (config.get("name") == configName):
-      print(f"Loaded hyperparameters for config: {configName}")
-      return config
-  raise ValueError(f"Configuration '{configName}' not found in {hparamsJsonPath}")
+def Step4GetTop1ModelFromEvaluation(evaluationCsv: Path, columnsMapping: dict):
+  '''Load evaluation results CSV and extract the top-1 model path, architecture, and batch size.'''
+  print(f"Loading evaluation results from: {evaluationCsv}")
+  dataFrame = pd.read_csv(evaluationCsv)
+  for k, v in columnsMapping.items():
+    if (columnsMapping[k] not in dataFrame.columns):
+      raise ValueError(f"'{columnsMapping[k]}' column not found in evaluation results!")
+
+  successfulRuns = dataFrame[dataFrame["status"] == "success"]
+  if (len(successfulRuns) == 0):
+    raise ValueError("No successful runs found in evaluation results!")
+  bestIdx = successfulRuns[columnsMapping["metric"]].idxmax()
+  bestRun = successfulRuns.loc[bestIdx]
+  bestRunDict = bestRun.to_dict()
+
+  # Attempt to robustly locate the run's weights file. Evaluation CSV may be
+  # stored under a step-specific folder (e.g., Project/Step2/EvaluationResults.csv),
+  # while runs are typically under Step1 or Tuning subfolders. Walk ancestors and
+  # look into Step* folders to find the run.
+  startDir = evaluationCsv.parent
+  runName = bestRunDict[columnsMapping["runName"]]
+  modelPath = FindWeightsForRun(runName, startDir)
+  if (modelPath is None):
+    raise FileNotFoundError(f"Model weights not found for run '{runName}' starting from {startDir}")
+  print(f"  Model Path: {modelPath}\n")
+  return modelPath, bestRunDict
 
 
-def PerformMultiTrialEvaluation(
+def Step4ReevaluateOnly(modelPath: Path, datasetPath: Path, outputDir: Path):
+  '''Skip retraining; just run evaluation on provided weights.'''
+  print("Re-evaluating existing best weights without retraining...")
+  model = YOLO(str(modelPath), task="classify", verbose=False)
+  metrics = model.val(data=str(datasetPath), split="test", verbose=False)
+  top1 = float(getattr(metrics, "top1", 0.0))
+  top5 = float(getattr(metrics, "top5", 0.0))
+  summary = {"top1": top1, "top5": top5}
+  outputDir.mkdir(parents=True, exist_ok=True)
+  DumpJsonFile(str(outputDir / "Reevaluation.json"), summary)
+  print(f"Re-evaluation complete. Top1={top1:.4f}, Top5={top5:.4f}")
+  return summary
+
+
+def Step4PerformMultiTrialEvaluation(
   modelPath: Path,
   datasetPath: Path,
   numTrials: int = 10,
   outputDir: Path = None,
   trainSplitRatio: float = 0.8,
   epochs: int = 50,
-  batchSize: int = None,
-  modelArch: str = None,
-  configName: str = None,
-  hparamsJsonPath: Path = None,
+  params: dict = None,
+  # batchSize: int = None,
+  # modelArch: str = None,
+  # configName: str = None,
+  # hparamsJsonPath: Path = None,
 ):
   '''Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split.'''
+
+  # Try to infer model architecture from the model path when not provided.
+  if (params is None):
+    print("Model parameters not provided; will stop...")
+    raise ValueError("Model parameters must be provided for multi-trial evaluation.")
+
+  modelArch = params.get("model")
+  batchSize = params.get("batch")
+
+  if (modelArch is None):
+    print("Model architecture not provided; will stop...")
+    raise ValueError("Model architecture must be provided for multi-trial evaluation.")
+
   # Ensure outputs are stored in an organized Step_4 subdirectory.
   if (outputDir is None):
     outputDir = Path(datasetPath).parent / "Step4"
   else:
     outputDir = Path(outputDir)
-
-  # Try to infer model architecture from the model path when not provided.
-  if (modelArch is None):
-    try:
-      runPath = modelPath.parent.parent.parent
-      if (runPath.name and "yolo" in runPath.name.lower()):
-        runNameParts = runPath.name.split("_")
-        if (len(runNameParts) > 0):
-          modelNameCandidate = runNameParts[0]
-          if ("yolo" in modelNameCandidate.lower()):
-            modelArch = modelNameCandidate + ".pt"
-      if (modelArch is None):
-        print(f"Detecting model architecture from: {modelPath}")
-        tempModel = YOLO(str(modelPath), verbose=False)
-        modelInfo = str(tempModel.model)
-        if ("11l" in modelInfo or "11l" in modelPath.parent.parent.parent.name):
-          modelArch = "yolo11l-cls.pt"
-        elif ("11m" in modelInfo or "11m" in modelPath.parent.parent.parent.name):
-          modelArch = "yolo11m-cls.pt"
-        elif ("11s" in modelInfo or "11s" in modelPath.parent.parent.parent.name):
-          modelArch = "yolo11s-cls.pt"
-        else:
-          modelArch = "yolo11s-cls.pt"
-    except Exception as error:
-      print(f"  Warning: Could not auto-detect model architecture: {error}")
-      print("  Using default: yolo11s-cls.pt")
-      modelArch = "yolo11s-cls.pt"
+  print(f"Multi-trial evaluation output directory: {outputDir}")
 
   # Ensure a sensible default batch size when not provided.
   if (batchSize is None):
@@ -611,7 +629,7 @@ def PerformMultiTrialEvaluation(
 
   # Ensure output directory exists and inform the user.
   if (outputDir is None):
-    outputDir = Path(datasetPath).parent / "MultiTrialResults_WithTraining"
+    outputDir = Path(datasetPath).parent / "MultiTrialResultsWithTraining"
   outputDir.mkdir(parents=True, exist_ok=True)
   print(f"Results will be saved to: {outputDir}\n")
 
@@ -621,183 +639,162 @@ def PerformMultiTrialEvaluation(
   allLabels = []
   classNames = []
   classNameToIdx = {}
-  datasetPath = Path(datasetPath)
-  trainDir = datasetPath / "train"
-  if (not trainDir.exists()):
-    raise ValueError(f"Train directory not found: {trainDir}")
-  classDirs = sorted([directory for directory in trainDir.iterdir() if directory.is_dir()])
-  for classIdx, classDir in enumerate(classDirs):
-    classNames.append(classDir.name)
-    classNameToIdx[classDir.name] = classIdx
-    # Replace block in `utils/Utils.py` with this:
-    imageFiles = []
-    for suffix in sorted(IMAGE_SUFFIXES):
-      imageFiles.extend(classDir.glob(f"*{suffix}"))
-    # Preserve order and remove duplicates.
-    imageFiles = list(dict.fromkeys(imageFiles))
-    imageFiles = sorted(imageFiles)
-    valDir = datasetPath / "val" / classDir.name
-    testDir = datasetPath / "test" / classDir.name
-    if (valDir.exists()):
-      # Replace block in `utils/Utils.py` with this:
-      imageFilesAlt = []
-      for suffix in sorted(IMAGE_SUFFIXES):
-        imageFilesAlt.extend(valDir.glob(f"*{suffix}"))
-      # Preserve order and remove duplicates.
-      imageFilesAlt = list(dict.fromkeys(imageFilesAlt))
-      imageFilesAlt = sorted(imageFilesAlt)
-      imageFiles.extend(imageFilesAlt)
-    if (testDir.exists()):
-      # Replace block in `utils/Utils.py` with this:
-      imageFilesAlt = []
-      for suffix in sorted(IMAGE_SUFFIXES):
-        imageFilesAlt.extend(testDir.glob(f"*{suffix}"))
-      # Preserve order and remove duplicates.
-      imageFilesAlt = list(dict.fromkeys(imageFilesAlt))
-      imageFilesAlt = sorted(imageFilesAlt)
-      imageFiles.extend(imageFilesAlt)
-    for imagePath in imageFiles:
-      allImages.append(str(imagePath))
-      allLabels.append(classIdx)
+
+  splitDirs = [Path(datasetPath) / split for split in ("train", "val", "test")]
+  for splitDir in splitDirs:
+    if (not splitDir.exists()):
+      print(f"Warning: Split directory does not exist, skipping: {splitDir}")
+      continue
+    classDirs = sorted([directory for directory in splitDir.iterdir() if directory.is_dir()])
+    if (len(classNames) == 0):
+      classNames = [directory.name for directory in classDirs]
+    for trueClassIndex, classDir in enumerate(classDirs):
+      imageFiles = [
+        p
+        for p in classDir.iterdir()
+        if (p.is_file() and (p.suffix.lower() in IMAGE_SUFFIXES))
+      ]
+      if (len(imageFiles) == 0):
+        print(f"Warning: No image files found in class directory, skipping: {classDir}")
+        continue
+      classIdx = classNames.index(classDir.name)
+      classNameToIdx[classDir.name] = classIdx
+      for imagePath in imageFiles:
+        allImages.append(str(imagePath))
+        allLabels.append(classIdx)
   allImages = np.array(allImages)
   allLabels = np.array(allLabels)
   print(f"Found {len(allImages)} total images across {len(classNames)} classes")
   print(f"Classes: {classNames}")
+  print(f"Class to index mapping: {classNameToIdx}")
   print(f"Class distribution: {np.bincount(allLabels)}\n")
+
   allTrialResults = []
   allTrialPredictions = []
   allTrialGroundTruths = []
   allTrialProbabilities = []
   trialModelPaths = []
+
   for trialIdx in range(numTrials):
     print(f"\n{'-' * 80}")
     print(f"TRIAL {trialIdx + 1}/{numTrials}")
     print(f"{'-' * 80}\n")
-    trainIndices, testIndices = train_test_split(
+
+    testSplitRatio = 1.0 - trainSplitRatio  # Example: 0.2 for an 80/20 train/test split.
+    valSplitRatio = testSplitRatio * trainSplitRatio  # Example: 0.16 for an 80/20 train/test split.
+    effectiveTrainSplit = trainSplitRatio - valSplitRatio  # Example: 0.64 for an 80/20 train/test split.
+    print(f"Splitting dataset: {effectiveTrainSplit:.2f} train, {valSplitRatio:.2f} val, {testSplitRatio:.2f} test")
+
+    remainingIndices, testIndices = train_test_split(
       np.arange(len(allImages)),
-      test_size=1 - trainSplitRatio,
+      test_size=testSplitRatio,
       stratify=allLabels,
-      random_state=trialIdx + np.random.randint(0, 10000)
+      random_state=trialIdx + np.random.randint(0, 10000),
     )
-    trialTrainImages = allImages[trainIndices]
-    trialTrainLabels = allLabels[trainIndices]
+    trialRemainingImages = allImages[remainingIndices]
+    trialRemainingLabels = allLabels[remainingIndices]
     trialTestImages = allImages[testIndices]
     trialTestLabels = allLabels[testIndices]
+
+    trainIndices, valIndices = train_test_split(
+      np.arange(len(trialRemainingImages)),
+      test_size=valSplitRatio / (valSplitRatio + effectiveTrainSplit),
+      stratify=trialRemainingLabels,
+      random_state=trialIdx + np.random.randint(0, 10000),
+    )
+    trialTrainImages = trialRemainingImages[trainIndices]
+    trialTrainLabels = trialRemainingLabels[trainIndices]
+    trialValImages = trialRemainingImages[valIndices]
+    trialValLabels = trialRemainingLabels[valIndices]
+
     print(f"Train set: {len(trialTrainImages)} images, {np.bincount(trialTrainLabels)}")
     print(f"Test set: {len(trialTestImages)} images, {np.bincount(trialTestLabels)}")
-    trialDataDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "dataset"
-    trialDataDir.mkdir(parents=True, exist_ok=True)
+    print(f"Validation set: {len(trialValImages)} images, {np.bincount(trialValLabels)}\n")
+
+    # Prepare dataset directory structure for this trial.
+    datasetDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "Dataset"
+    if (datasetDir.exists()):
+      shutil.rmtree(datasetDir)
+    datasetDir.mkdir(parents=True, exist_ok=True)
+    print(f"Preparing dataset directories for trial {trialIdx + 1} at: {datasetDir}")
+
+    # Create train, val, and test subdirectories with class subfolders.
     for splitName in ["train", "val", "test"]:
       for className in classNames:
-        (trialDataDir / splitName / className).mkdir(parents=True, exist_ok=True)
-    print("\nPreparing training dataset for this trial...")
-    for imgIdx, (imagePath, label) in enumerate(zip(trialTrainImages, trialTrainLabels)):
-      className = classNames[label]
-      destination = trialDataDir / "train" / className / Path(imagePath).name
-      try:
-        shutil.copy(imagePath, destination)
-      except Exception as error:
-        print(f"  Warning: Could not copy {imagePath}: {error}")
-    print("Preparing testing dataset for this trial...")
-    for imgIdx, (imagePath, label) in enumerate(zip(trialTestImages, trialTestLabels)):
-      className = classNames[label]
-      destination = trialDataDir / "test" / className / Path(imagePath).name
-      try:
-        shutil.copy(imagePath, destination)
-      except Exception as error:
-        print(f"  Warning: Could not copy {imagePath}: {error}")
-    print("Creating validation dataset (copy of train)...")
-    for className in classNames:
-      valSrcDir = trialDataDir / "train" / className
-      valDstDir = trialDataDir / "val" / className
-      for imageFile in valSrcDir.glob("*"):
+        (datasetDir / splitName / className).mkdir(parents=True, exist_ok=True)
+        print(f"  Created directory: {datasetDir / splitName / className}")
+
+      if (splitName == "val"):
+        X, y = trialValImages, trialValLabels
+      elif (splitName == "test"):
+        X, y = trialTestImages, trialTestLabels
+      else:  # train
+        X, y = trialTrainImages, trialTrainLabels
+
+      for imgIdx, (imagePath, label) in enumerate(zip(X, y)):
+        className = classNames[label]
+        destination = datasetDir / splitName / className / Path(imagePath).name
         try:
-          destination = valDstDir / imageFile.name
-          shutil.copy(imageFile, destination)
+          shutil.copy(imagePath, destination)
         except Exception as error:
-          print(f"  Warning: Could not copy {imageFile}: {error}")
-    trialYamlPath = trialDataDir / "dataset.yaml"
-    trialYamlContent = f'''path: {trialDataDir}
+          print(f"  Warning: Could not copy {imagePath}: {error}")
+    print(f"Dataset prepared for trial {trialIdx + 1}")
+
+    trialYamlPath = datasetDir / "Dataset.yaml"
+    trialYamlContent = f'''path: {datasetDir}
 train: train
 val: val
 test: test
 nc: {len(classNames)}
-names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)])}}}
-'''
-    with open(trialYamlPath, "w") as file:
-      file.write(trialYamlContent)
+names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)])}}}'''
+
+    SaveYaml(str(trialYamlPath), trialYamlContent)
     print(f"Dataset YAML created: {trialYamlPath}")
+
     print(f"\nTraining model for trial {trialIdx + 1}...")
     trialModel = YOLO(modelArch, task="classify", verbose=False)
 
-    hparams = {}
+    # Clean previous training outputs if they exist.
+    nameDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "Training"
+    if (nameDir.exists()):
+      shutil.rmtree(nameDir)
 
-    if (configName and hparamsJsonPath):
-      try:
-        print(f"Loading hyperparameters for config: {configName}")
-        hparams = LoadHyperparameters(hparamsJsonPath, configName)
-        # Remove metadata keys that are not valid arguments for Ultralytics' `train` API.
-        # Hyperparameter entries in the JSON may contain fields like "name" and "active" used by the
-        # pipeline for bookkeeping; these must not be forwarded to `YOLO.train` via **kwargs.
-        for _k in ("name", "active", "description"):
-          hparams.pop(_k, None)
-        print(f"Hyperparameters loaded: {list(hparams.keys())}")
-      except Exception as error:
-        print(f"  Warning: Could not load hyperparameters: {error}")
-        print("  Using default hyperparameters")
-    if (hparams):
-      trainKwargs = {
-        "data"     : str(trialDataDir),
-        "epochs"   : epochs,
-        "imgsz"    : 224,
-        "project"  : str(outputDir / f"Trial_{trialIdx + 1:03d}"),
-        "name"     : "training",
-        "verbose"  : False,
-        "augment"  : True,
-        "optimizer": "AdamW",
-        "cache"    : "ram",
-        "workers"  : 4,
-        "patience" : 20,
-        "cos_lr"   : True,
-        **hparams,
-      }
-    else:
-      trainKwargs = {
-        "data"         : str(trialDataDir),
-        "epochs"       : epochs,
-        "imgsz"        : 224,
-        "batch"        : batchSize,
-        "project"      : str(outputDir / f"Trial_{trialIdx + 1:03d}"),
-        "name"         : "training",
-        "verbose"      : False,
-        "augment"      : True,
-        "optimizer"    : "AdamW",
-        "lr0"          : 0.01,
-        "lrf"          : 0.2,
-        "momentum"     : 0.937,
-        "weight_decay" : 0.0005,
-        "warmup_epochs": 3.0,
-        "patience"     : 20,
-        "cos_lr"       : True,
-        "cache"        : "ram",
-        "workers"      : 4,
-        "degrees"      : 7.0,
-        "translate"    : 0.15,
-        "scale"        : 0.15,
-        "shear"        : 1.0,
-        "hsv_h"        : 0.02,
-        "hsv_s"        : 0.7,
-        "hsv_v"        : 0.4,
-        "flipud"       : 0.0,
-        "fliplr"       : 0.5,
-        "mosaic"       : 0.0,
-        "mixup"        : 0.1,
-      }
-    results = trialModel.train(**trainKwargs)
+    results = trialModel.train(
+      data=str(datasetDir),
+      epochs=epochs,
+      imgsz=params["imgsz"],
+      batch=params["batch"],
+      project=str(outputDir / f"Trial_{trialIdx + 1:03d}"),
+      name="Training",
+      verbose=False,
+      augment=True,
+      optimizer=params["optimizer"],
+      lr0=params["lr0"],
+      lrf=params["lrf"],
+      momentum=params["momentum"],
+      weight_decay=params["weight_decay"],
+      warmup_epochs=params["warmup_epochs"],
+      patience=20,
+      cos_lr=True,
+      cache="ram",
+      workers=1,
+      degrees=params.get("degrees", 0.0),
+      translate=params.get("translate", 0.0),
+      scale=params.get("scale", 0.0),
+      shear=params.get("shear", 0.0),
+      hsv_h=params.get("hsv_h", 0.0),
+      hsv_s=params.get("hsv_s", 0.0),
+      hsv_v=params.get("hsv_v", 0.0),
+      flipud=params.get("flipud", 0.0),
+      fliplr=params.get("fliplr", 0.0),
+      mosaic=params.get("mosaic", 0.0),
+      mixup=params.get("mixup", 0.0),
+    )
     print(f"Training completed for trial {trialIdx + 1}")
+
     # Ensure the weights output folder exists where Ultralytics will save training weights.
-    # Ultralytics saves to: <project>/<name>/weights, and we call training with project=outputDir/Trial_XXX and name="training".
-    trialModelWeightsDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "training" / "weights"
+    # Ultralytics saves to: <project>/<name>/weights, and we call training with project=outputDir/Trial_XXX and name="Training".
+    trialModelWeightsDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "Training" / "weights"
     # trialModelWeightsDir.mkdir(parents=True, exist_ok=True)
     trialBestModelPath = trialModelWeightsDir / "best.pt"
     if (not trialBestModelPath.exists()):
@@ -806,164 +803,90 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     print(f"Best model saved: {trialBestModelPath}")
     print(f"\nRunning inference on test set ({len(trialTestImages)} images)...")
     trialModel = YOLO(str(trialBestModelPath), task="classify", verbose=False)
-    trialPreds = []
-    trialGts = []
-    trialProbs = []
-    for imgIdx, imagePath in enumerate(trialTestImages):
-      if ((imgIdx + 1) % 20 == 0 or imgIdx == 0):
-        print(f"  Processing image {imgIdx + 1}/{len(trialTestImages)}...")
-      predictionResults = trialModel.predict(imagePath, verbose=False)
-      if ((len(predictionResults) > 0) and hasattr(predictionResults[0], "probs")):
-        predictedClass = int(predictionResults[0].probs.top1)
-        try:
-          probsData = predictionResults[0].probs.data
-          predictedProbs = probsData.cpu().numpy().tolist()
-        except Exception:
-          predictedProbs = [0.0] * len(classNames)
-        trialPreds.append(predictedClass)
-        trialGts.append(trialTestLabels[imgIdx])
-        trialProbs.append(predictedProbs)
-    trialPreds = np.array(trialPreds)
-    trialGts = np.array(trialGts)
-    trialProbs = np.array(trialProbs)
-    print(f"\nCompleted predictions for trial {trialIdx + 1}")
-    print(f"Predictions shape: {trialPreds.shape}")
-    print(f"Ground truths shape: {trialGts.shape}")
-    print(f"Probabilities shape: {trialProbs.shape}")
 
-    # Save per-trial Predictions.csv (image-level records) to allow downstream steps.
-    try:
-      trialPredsRecords = []
-
-      # Iterate over the test images for this trial and build CSV records.
-      for localIdx, imagePath in enumerate(trialTestImages):
-        # Start building a single record for the image.
-        rec = {"image": str(imagePath)}
-
-        # Compute and add the true class index if available.
-        try:
-          trueIdx = int(trialTestLabels[localIdx])
-        except Exception:
-          trueIdx = None
-        rec["trueClassIndex"] = (int(trueIdx) if (trueIdx is not None) else None)
-
-        # Compute and add the true class name when available.
-        rec["trueClassName"] = (
-          classNames[trueIdx]
-          if ((trueIdx is not None) and (trueIdx < len(classNames)))
-          else None
-        )
-
-        # Compute and add predicted class index if present.
-        try:
-          predIdx = int(trialPreds[localIdx])
-        except Exception:
-          predIdx = None
-        rec["predictedClassIndex"] = (int(predIdx) if (predIdx is not None) else None)
-
-        # Compute and add the predicted class name when applicable.
-        rec["predictedClassName"] = (
-          classNames[predIdx]
-          if (predIdx is not None and predIdx < len(classNames))
-          else None
-        )
-
-        # Prepare probabilities JSON and predicted confidence when available.
-        probsJson = None
-        predConf = None
-        try:
-          probs = trialProbs[localIdx]
-          if (probs is not None and len(probs) > 0):
-            try:
-              clean = [float(x) for x in probs]
-              probsJson = json.dumps(clean)
-              if (predIdx is not None and predIdx < len(clean)):
-                predConf = float(clean[predIdx])
-            except Exception:
-              probsJson = None
-        except Exception:
-          probsJson = None
-
-        # Add predicted confidence to the record.
-        rec["predictedConfidence"] = (float(predConf) if (predConf is not None) else None)
-
-        # Add serialized probability vector to the record.
-        rec["probabilities"] = probsJson
-
-        # Append the record for this image into the trial list.
-        trialPredsRecords.append(rec)
-
-      # If records were collected, save them to CSV under the trial folder.
-      if (len(trialPredsRecords) > 0):
-        try:
-          trialPredsDF = pd.DataFrame(trialPredsRecords)
-
-          # Determine the output CSV path for this trial.
-          trialPredsCsv = outputDir / f"Trial_{trialIdx + 1:03d}" / "Predictions.csv"
-
-          # Ensure parent directory exists, then write the CSV.
-          trialPredsCsv.parent.mkdir(parents=True, exist_ok=True)
-          trialPredsDF.to_csv(trialPredsCsv, index=False)
-
-          # Print confirmation that the trial predictions CSV was saved.
-          print(
-            "\u2713 Trial predictions CSV saved: {}".format(trialPredsCsv),
-            flush=True,
-          )
-        except Exception as writeErr:
-          # Print a warning if the CSV could not be written.
-          print(
-            "Warning: Could not save trial predictions CSV: {}".format(writeErr),
-            flush=True,
-          )
-    except Exception as predsSaveError:
-      # Print a warning if preparing the trial CSV failed.
-      print(
-        "Warning: Error while preparing trial predictions CSV: {}".format(predsSaveError),
-        flush=True,
+    targetResults = None
+    for split in ["test", "val", "train", "all"]:
+      splitCap = split.capitalize()
+      storageDir = outputDir / f"Trial_{trialIdx + 1:03d}" / f"{splitCap}Evaluation"
+      (
+        _storageFilePath, _weightedMetrics, _allPredsIndices,
+        _allGtsIndices, _allPredsProbs, _allPredsConfidences,
+        _predictionsRecords, _classNames, _cm
+      ) = EvaluatePredictPlotSubset(
+        str(datasetDir),
+        trialModel,
+        subset=split,
+        prefix=splitCap,
+        storageDir=str(storageDir),
       )
+      print(f"  {splitCap} evaluation completed and results saved to: {storageDir}")
+      if (split == "all"):
+        targetResults = (
+          _storageFilePath, _weightedMetrics, _allPredsIndices,
+          _allGtsIndices, _allPredsProbs, _allPredsConfidences,
+          _predictionsRecords, _classNames, _cm
+        )
 
-    trialAccuracy = accuracy_score(trialGts, trialPreds)
-    trialCM = confusion_matrix(trialGts, trialPreds)
-    try:
-      trialMetrics = CalculatePerformanceMetrics(trialCM, eps=1e-10, addWeightedAverage=True, addPerClass=False)
-      weightedMetrics = {key: float(value) for key, value in trialMetrics.items() if key.startswith("Weighted")}
-    except Exception:
-      weightedMetrics = {}
-    trialResult = {
-      "trial"          : trialIdx + 1,
-      "accuracy"       : float(trialAccuracy),
-      "numSamples"     : len(trialPreds),
-      "confusionMatrix": trialCM.tolist(),
-      **weightedMetrics,
-    }
-    print(f"\nTrial {trialIdx + 1} Results:")
-    print(f"  Accuracy: {trialAccuracy:.4f} ({trialAccuracy * 100:.2f}%)")
-    if ("Weighted Average" in weightedMetrics):
-      print(f"  Weighted Average: {weightedMetrics['Weighted Average']:.4f}")
-    allTrialResults.append(trialResult)
-    allTrialPredictions.append(trialPreds)
-    allTrialGroundTruths.append(trialGts)
-    allTrialProbabilities.append(trialProbs)
+    # Append trial results and predictions to the overall lists.
+    if (targetResults is not None):
+      (
+        _storageFilePath, _weightedMetrics, _allPredsIndices,
+        _allGtsIndices, _allPredsProbs, _allPredsConfidences,
+        _predictionsRecords, _classNames, _cm
+      ) = targetResults
+      trialResult = {
+        "TrialIndex"       : trialIdx + 1,
+        "ModelArch"        : modelArch,
+        "BatchSize"        : batchSize,
+        "TrainSplit"       : effectiveTrainSplit,
+        "ValSplit"         : valSplitRatio,
+        "TestSplit"        : testSplitRatio,
+        "NumEpochs"        : epochs,
+        "ModelPath"        : str(trialBestModelPath),
+        "Weighted Accuracy": _weightedMetrics.get("AllWeighted Accuracy", 0.0),
+        "Weighted Average" : _weightedMetrics.get("AllWeighted Average", 0.0),
+        **_weightedMetrics,
+      }
+      allTrialResults.append(trialResult)
+      allTrialPredictions.append(_allPredsIndices)
+      allTrialGroundTruths.append(_allGtsIndices)
+      allTrialProbabilities.append(_allPredsProbs)
 
+      # Store artifacts for this trial by dumping predictions and ground truths as NumPy arrays.
+      trialOutputDir = outputDir / f"Trial_{trialIdx + 1:03d}"
+      trialArtifactsDir = trialOutputDir / "Artifacts"
+      trialArtifactsDir.mkdir(parents=True, exist_ok=True)
+      predsPath = trialArtifactsDir / "Predictions.npy"
+      np.save(predsPath, np.array(_allPredsIndices))
+      gtsPath = trialArtifactsDir / "GroundTruths.npy"
+      np.save(gtsPath, np.array(_allGtsIndices))
+      probsPath = trialArtifactsDir / "Probabilities.npy"
+      np.save(probsPath, np.array(_allPredsProbs))
+      confPath = trialArtifactsDir / "Confidences.npy"
+      np.save(confPath, np.array(_allPredsConfidences))
+      print(f"  \u2713 Artifacts saved to: {trialArtifactsDir}")
+    else:
+      print(f"  ERROR: No results found for trial {trialIdx + 1}; skipping artifact storage.")
+
+  # After all trials, compute and display summary statistics.
   print(f"\n{'=' * 80}")
   print("SUMMARY STATISTICS ACROSS ALL TRIALS")
   print(f"{'=' * 80}\n")
-  accuracies = [record["accuracy"] for record in allTrialResults]
+  accuracies = [record["Weighted Accuracy"] for record in allTrialResults]
   weightedAvgs = [record.get("Weighted Average", 0.0) for record in allTrialResults]
   summaryStats = {
-    "num_trials"           : numTrials,
-    "num_samples_per_trial": len(allImages),
-    "num_classes"          : len(classNames),
-    "class_names"          : classNames,
-    "accuracy"             : {
+    "NumTrials"         : numTrials,
+    "NumSamplesPerTrial": len(allImages),
+    "NumClasses"        : len(classNames),
+    "ClassNames"        : classNames,
+    "Weighted Accuracy" : {
       "mean": float(np.mean(accuracies)),
       "std" : float(np.std(accuracies)),
       "min" : float(np.min(accuracies)),
       "max" : float(np.max(accuracies)),
       "all" : accuracies,
     },
-    "weighted_average"     : {
+    "Weighted Average"  : {
       "mean": float(np.mean(weightedAvgs)),
       "std" : float(np.std(weightedAvgs)),
       "min" : float(np.min(weightedAvgs)),
@@ -971,27 +894,31 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
       "all" : weightedAvgs,
     },
   }
-  print("Accuracy:")
-  print(f"  Mean: {summaryStats['accuracy']['mean']:.4f} ({summaryStats['accuracy']['mean'] * 100:.2f}%)")
-  print(f"  Std:  {summaryStats['accuracy']['std']:.4f}")
-  print(f"  Min:  {summaryStats['accuracy']['min']:.4f}")
-  print(f"  Max:  {summaryStats['accuracy']['max']:.4f}")
+  print("Weighted Accuracy:")
+  print(
+    f"  Mean: {summaryStats['Weighted Accuracy']['mean']:.4f} ({summaryStats['Weighted Accuracy']['mean'] * 100:.2f}%)")
+  print(f"  Std:  {summaryStats['Weighted Accuracy']['std']:.4f}")
+  print(f"  Min:  {summaryStats['Weighted Accuracy']['min']:.4f}")
+  print(f"  Max:  {summaryStats['Weighted Accuracy']['max']:.4f}")
   print("\nWeighted Average:")
-  print(f"  Mean: {summaryStats['weighted_average']['mean']:.4f}")
-  print(f"  Std:  {summaryStats['weighted_average']['std']:.4f}")
-  print(f"  Min:  {summaryStats['weighted_average']['min']:.4f}")
-  print(f"  Max:  {summaryStats['weighted_average']['max']:.4f}")
+  print(f"  Mean: {summaryStats['Weighted Average']['mean']:.4f}")
+  print(f"  Std:  {summaryStats['Weighted Average']['std']:.4f}")
+  print(f"  Min:  {summaryStats['Weighted Average']['min']:.4f}")
+  print(f"  Max:  {summaryStats['Weighted Average']['max']:.4f}")
   print(f"\n{'=' * 80}")
   print("SAVING RESULTS")
   print(f"{'=' * 80}\n")
   summaryPath = outputDir / "SummaryStatistics.json"
-  with open(summaryPath, "w") as file:
-    json.dump(summaryStats, file, indent=2)
+  # with open(summaryPath, "w") as file:
+  #   json.dump(summaryStats, file, indent=2)
+  DumpJsonFile(str(summaryPath), summaryStats)
   print(f"\u2713 Summary statistics saved: {summaryPath}")
   trialsPath = outputDir / "TrialResults.json"
-  with open(trialsPath, "w") as file:
-    json.dump(allTrialResults, file, indent=2)
+  # with open(trialsPath, "w") as file:
+  #   json.dump(allTrialResults, file, indent=2)
+  DumpJsonFile(str(trialsPath), allTrialResults)
   print(f"\u2713 Trial results saved: {trialsPath}")
+
   predsPath = outputDir / "AllPredictions.npy"
   np.save(predsPath, np.array(allTrialPredictions))
   print(f"\u2713 Predictions saved: {predsPath}")
@@ -1003,29 +930,34 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   print(f"\u2713 Probabilities saved: {probsPath}")
   picklePath = outputDir / "CompleteResults.pkl"
   pickleData = {
-    "summary"      : summaryStats,
-    "trial_results": allTrialResults,
-    "predictions"  : np.array(allTrialPredictions),
-    "ground_truths": np.array(allTrialGroundTruths),
-    "probabilities": np.array(allTrialProbabilities),
-    "model_path"   : str(modelPath),
-    "dataset_path" : str(datasetPath),
+    "Summary"      : summaryStats,
+    "TrialResults" : allTrialResults,
+    "Predictions"  : np.array(allTrialPredictions),
+    "GroundTruths" : np.array(allTrialGroundTruths),
+    "Probabilities": np.array(allTrialProbabilities),
+    "ModelPath"    : str(modelPath),
+    "DatasetPath"  : str(datasetPath),
   }
-  with open(picklePath, "wb") as file:
-    pickle.dump(pickleData, file)
+  # with open(picklePath, "wb") as file:
+  #   pickle.dump(pickleData, file)
+  WritePickleFile(str(picklePath), pickleData)
   print(f"\u2713 Complete results saved: {picklePath}")
+
   summaryDF = pd.DataFrame(allTrialResults)
   csvPath = outputDir / "TrialResults.csv"
   summaryDF.to_csv(csvPath, index=False)
   print(f"\u2713 Trial results CSV saved: {csvPath}")
+
   metricsCSVPath = GenerateWeightedMetricsCSV(allTrialResults, outputDir)
   print(f"\u2713 Weighted metrics CSV saved: {metricsCSVPath}")
+
   dataSah, namesSah, metricsSah = sah.ExtractDataFromSummaryFile(metricsCSVPath)
   print("\nWeighted Metrics Summary Table:")
   print("Names:", namesSah)
   print("Metrics:", metricsSah)
   for record in dataSah:
     print(record)
+
   print("\nGenerating performance plots...")
   sah.PlotMetrics(
     dataSah, namesSah, metricsSah,
@@ -1099,85 +1031,14 @@ def GenerateWeightedMetricsCSV(allTrialResults: list, outputDir: Path):
   return csvPath
 
 
-def GetTop1ModelFromEvaluation(evaluationCsv: Path):
-  '''Load evaluation results CSV and extract the top-1 model path, architecture, and batch size.'''
-  print(f"Loading evaluation results from: {evaluationCsv}")
-  dataFrame = pd.read_csv(evaluationCsv)
-  if ("Weighted Average" not in dataFrame.columns):
-    raise ValueError("'Weighted Average' column not found in evaluation results!")
-  if ("runName" not in dataFrame.columns):
-    raise ValueError("'runName' column not found in evaluation results!")
-  if ("model" not in dataFrame.columns):
-    raise ValueError("'model' column not found in evaluation results!")
-  if ("batch" not in dataFrame.columns):
-    raise ValueError("'batch' column not found in evaluation results!")
-  successfulRuns = dataFrame[dataFrame["status"] == "success"]
-  if (len(successfulRuns) == 0):
-    raise ValueError("No successful runs found in evaluation results!")
-  bestIdx = successfulRuns["Weighted Average"].idxmax()
-  bestRun = successfulRuns.loc[bestIdx]
-  runName = bestRun["runName"]
-  weightedAvg = bestRun["Weighted Average"]
-  top1Acc = bestRun.get("Top1Accuracy", 0.0)
-  modelArch = bestRun["model"]
-  batchSize = int(bestRun["batch"])
-  configName = None
-  if ("_" in runName):
-    configName = runName.split("_", 1)[1]
-  print("\nTop-1 Model Found:")
-  print(f"  Run: {runName}")
-  print(f"  Config: {configName}")
-  print(f"  Weighted Average: {weightedAvg:.4f}")
-  print(f"  Top-1 Accuracy: {top1Acc:.4f}")
-  print(f"  Model Architecture: {modelArch}")
-  print(f"  Batch Size: {batchSize}")
-  # Attempt to robustly locate the run's weights file. Evaluation CSV may be
-  # stored under a step-specific folder (e.g., Project/Step2/EvaluationResults.csv),
-  # while runs are typically under Step1 or Tuning subfolders. Walk ancestors and
-  # look into Step* folders to find the run.
-  startDir = evaluationCsv.parent
-
-  def find_weights_for_run(name: str, start: Path, max_ancestors: int = 6) -> Optional[Path]:
-    # Walk up the directory tree up to max_ancestors ancestors.
-    current = start
-    checked = set()
-    for depth, ancestor in enumerate([current] + list(current.parents)[:max_ancestors]):
-      try:
-        # Common locations: ancestor/Tuning/runName/weights/best.pt
-        candidates = [ancestor / "Tuning" / name, ancestor / name]
-        # Also check Step* subfolders under ancestor
-        for stepFolder in [d for d in ancestor.iterdir() if d.is_dir() and d.name.startswith("Step")]:
-          candidates.append(stepFolder / "Tuning" / name)
-          candidates.append(stepFolder / name)
-        for cand in candidates:
-          if cand.exists() and cand.is_dir():
-            weightsDir = cand / "weights"
-            # Prefer best.pt > last.pt > any .pt
-            if (weightsDir.exists() and weightsDir.is_dir()):
-              best = weightsDir / "best.pt"
-              if best.exists():
-                return best
-              last = weightsDir / "last.pt"
-              if last.exists():
-                return last
-              for p in weightsDir.glob("*.pt"):
-                return p
-      except Exception:
-        continue
-    return None
-
-  modelPath = find_weights_for_run(runName, startDir)
-  if (modelPath is None):
-    raise FileNotFoundError(f"Model weights not found for run '{runName}' starting from {startDir}")
-  print(f"  Model Path: {modelPath}\n")
-  return modelPath, modelArch, batchSize, configName
-
-
-def CopyBestCheckpoint(modelPath: Path, projectDir: Path) -> Optional[Path]:
+def CopyBestCheckpoint(modelPath: Path, projectDir: Path, name: str = None) -> Optional[Path]:
   '''Copy best checkpoint to project root for convenience.'''
   if (not modelPath.exists()):
     return None
-  dest = projectDir / "best.pt"
+  if (name is not None):
+    dest = projectDir / f"{name}_Best.pt"
+  else:
+    dest = projectDir / "Best.pt"
   try:
     dest.parent.mkdir(parents=True, exist_ok=True)
     shutil.copy2(modelPath, dest)
@@ -1186,21 +1047,6 @@ def CopyBestCheckpoint(modelPath: Path, projectDir: Path) -> Optional[Path]:
   except Exception as error:
     print(f"Warning: could not copy best checkpoint: {error}")
     return None
-
-
-def ReevaluateOnly(modelPath: Path, datasetPath: Path, outputDir: Path):
-  '''Skip retraining; just run evaluation on provided weights.'''
-  print("Re-evaluating existing best weights without retraining...")
-  model = YOLO(str(modelPath), task="classify", verbose=False)
-  metrics = model.val(data=str(datasetPath), split="test", verbose=False)
-  top1 = float(getattr(metrics, "top1", 0.0))
-  top5 = float(getattr(metrics, "top5", 0.0))
-  summary = {"top1": top1, "top5": top5}
-  outputDir.mkdir(parents=True, exist_ok=True)
-  with open(outputDir / "Reevaluation.json", "w") as file:
-    json.dump(summary, file, indent=2)
-  print(f"Re-evaluation complete. Top1={top1:.4f}, Top5={top5:.4f}")
-  return summary
 
 
 def DeterministicScoreForPath(p: Path) -> float:

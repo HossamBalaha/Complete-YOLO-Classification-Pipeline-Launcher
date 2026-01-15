@@ -284,9 +284,6 @@ set "STEP3_VIZ_FIGSIZE=14x10"
 REM DPI for output image (controls resolution).
 set "STEP3_VIZ_DPI=720"
 
-set "STEP3_VIZ_CALIBRATION=0"
-set "STEP3_VIZ_FAST=0"
-
 REM ========================================================================
 REM STEP 4 CONFIGURATION - Multi-Trial Evaluation.
 REM ========================================================================
@@ -308,9 +305,6 @@ set "TRIAL_EPOCHS=4"
 
 REM Batch size for trial training.
 set "TRIAL_BATCH_SIZE=16"
-
-REM Optional hyperparameters file for multi-trial experiments.
-set "MULTITRIAL_HPARAMS=hyperparameters.json"
 
 REM Output directory for multi-trial results (defaults to ACTUAL_PROJECT_DIR if empty).
 set "MULTITRIAL_OUTPUT="
@@ -613,10 +607,6 @@ set "maybeHeavy="
 if %STEP2_EVAL_HEAVY%==1 set "maybeHeavy=%maybeHeavy% --heavy"
 if %STEP2_EVAL_EXPORT_FAILURES%==1 set "maybeHeavy=%maybeHeavy% --exportFailures"
 if %STEP2_EVAL_ECE%==1 set "maybeHeavy=%maybeHeavy% --ece"
-set "maybeVizCalib="
-if %STEP3_VIZ_CALIBRATION%==1 set "maybeVizCalib=--calibration"
-set "maybeVizFast="
-if %STEP3_VIZ_FAST%==1 set "maybeVizFast=--fast"
 set "maybeReevalOnly="
 if %STEP2_MULTITRIAL_REEVAL_ONLY%==1 set "maybeReevalOnly=--reevalOnly"
 
@@ -766,8 +756,6 @@ if !RUN_STEP_3! equ 1 (
 
      set "CMD=python Step_3_Visualize.py --csv "!CSV_FILE!" --figsize !STEP3_VIZ_FIGSIZE! --dpi !STEP3_VIZ_DPI!"
      if not "!STEP3_VIZ_OUTPUT!"=="" set "CMD=!CMD! --output "!STEP3_VIZ_OUTPUT!""
-     if !STEP3_VIZ_CALIBRATION! equ 1 set "CMD=!CMD! --calibration"
-     if !STEP3_VIZ_FAST! equ 1 set "CMD=!CMD! --fast"
 
      echo "Running: !CMD!"
      cmd /c !CMD!
@@ -803,7 +791,6 @@ if !RUN_STEP_3! equ 1 (
      ) else (
          set "CMD=!CMD! --output "!ACTUAL_PROJECT_DIR!""
      )
-     if not "!MULTITRIAL_HPARAMS!"=="" set "CMD=!CMD! --hparams "!MULTITRIAL_HPARAMS!""
      if !MULTITRIAL_REEVAL_ONLY! equ 1 set "CMD=!CMD! --reevalOnly"
 
      echo "Running: !CMD!"

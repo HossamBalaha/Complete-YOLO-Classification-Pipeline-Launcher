@@ -27,51 +27,58 @@ def main():
   if (args.listModels):
     PrintModelsList(args.modelsFile)
 
-  if (args.clean):
-    CleanupProjectDirectory(args.project)
-    print("Cleaned existing project directory.", flush=True)
-
-  print(f"\nProject directory: {args.project}", flush=True)
-
   # Prepare dataset if provided.
   if (args.dataset):
-    sourceDir = Path(args.dataset)
-    datasetConfig = Path(args.datasetConfig) if (args.datasetConfig) else None
     # Resolve base output directory for prepared dataset.
     if (args.outputDatasetDir is None):
-      outputDatasetDir = Path(f"{sourceDir.name}-YOLO")
+      outputDatasetDir = Path(f"{Path(args.dataset).name}-YOLO")
     else:
       outputDatasetDir = Path(args.outputDatasetDir)
-    print(f"\nOutput directory for prepared dataset: {outputDatasetDir}", flush=True)
-
-    # Ensure YOLO project outputs also go into a step-specific subdirectory under the project.
-    projectBase = Path(args.project) / "Step1"
-    # Redirect args.project so code and helper functions saving under args.project use the step dir.
-    args.project = str(projectBase)
-    print(f"Preparing dataset from: {sourceDir}", flush=True)
-    print(f"\nUsing generic dataset handler for: {sourceDir}", flush=True)
-
-    try:
-      handler = GenericImagesDatasetHandler(sourceDir, datasetConfig)
-      handler.PrintSummary()
-      datasetYaml = handler.Prepare(
-        outputDatasetDir,
-        valSplit=args.valSplit,
-        testSplit=args.testSplit,
-        balance=getattr(args, "balanceDataset", False),
-        balanceMethod=getattr(args, "balanceMethod", "duplication"),
-        balanceTarget=getattr(args, "balanceTarget", "max"),
-      )
-      print("Dataset prepared successfully using `GenericImagesDatasetHandler`!", flush=True)
-    except Exception as ex:
-      print(f"ERROR: Failed to prepare dataset: {ex}", flush=True)
-      sys.exit(1)
+    print(f"\nOutput directory for prepared dataset: {outputDatasetDir}")
   else:
-    print("ERROR: Please provide --dataset argument", flush=True)
+    print("ERROR: Please provide --dataset argument")
     sys.exit(1)
 
-  print(f"\nDataset prepared successfully!", flush=True)
-  print(f"Training will use: {datasetYaml}", flush=True)
+  if (args.clean):
+    CleanupProjectDirectory(args.project, outputDatasetDir)
+    print("Cleaned existing project directory and prepared dataset directory (if provided).")
+
+  # Prepare dataset if provided.
+  datasetYaml = None
+  if (args.dataset):
+    if (not outputDatasetDir.exists()):
+      sourceDir = Path(args.dataset)
+      datasetConfig = Path(args.datasetConfig) if (args.datasetConfig) else None
+      print(f"Preparing dataset from: {sourceDir}")
+      print(f"\nUsing generic dataset handler for: {sourceDir}")
+
+      try:
+        handler = GenericImagesDatasetHandler(sourceDir, datasetConfig)
+        handler.PrintSummary()
+        datasetYaml = handler.Prepare(
+          outputDatasetDir,
+          valSplit=args.valSplit,
+          testSplit=args.testSplit,
+          balance=getattr(args, "balanceDataset", False),
+          balanceMethod=getattr(args, "balanceMethod", "duplication"),
+          balanceTarget=getattr(args, "balanceTarget", "max"),
+        )
+        print("Dataset prepared successfully using `GenericImagesDatasetHandler`!")
+      except Exception as ex:
+        print(f"ERROR: Failed to prepare dataset: {ex}")
+        sys.exit(1)
+    else:
+      print(f"\nPrepared dataset directory already exists, skipping preparation: {outputDatasetDir}")
+      datasetYaml = str(outputDatasetDir / "Dataset.yaml")
+
+  print(f"\nDataset prepared successfully!")
+  print(f"Training will use: {datasetYaml}")
+
+  # Ensure YOLO project outputs also go into a step-specific subdirectory under the project.
+  projectBase = Path(args.project) / "Step1"
+  # Redirect args.project so code and helper functions saving under args.project use the step dir.
+  args.project = str(projectBase)
+  print(f"\nUsing project base directory: {projectBase}")
 
   # Resolve dataset root directory to pass to YOLO.train. Use the prepared dataset root
   # (the parent folder of the dataset YAML) when available, otherwise fall back to outputDatasetDir.
@@ -79,12 +86,12 @@ def main():
     dataRoot = str(Path(datasetYaml).parent) if (datasetYaml is not None) else str(outputDatasetDir)
   except Exception:
     dataRoot = str(outputDatasetDir)
-  print(f"Using dataset root: {dataRoot}", flush=True)
+  print(f"Using dataset root: {dataRoot}")
 
   try:
     if (args.tune):
-      print("\nHyperparameter tuning requested.", flush=True)
-      print("\nStarting comprehensive model and hyperparameter tuning...", flush=True)
+      print("\nHyperparameter tuning requested.")
+      print("\nStarting comprehensive model and hyperparameter tuning...")
       bestConfig = Step1PerformComprehensiveTuning(
         projectBase,
         dataRoot,
@@ -98,10 +105,10 @@ def main():
         savePredictions=getattr(args, "savePredictions", False),
         defaultModels=DEFAULT_YOLO_MODELS_CLASSIFICATION,
       )
-      print(f"Tuning finished successfully! Best config: {bestConfig}", flush=True)
+      print(f"Tuning finished successfully! Best config: {bestConfig}")
 
     else:
-      print("\nStarting training with Ultralytics YOLO...", flush=True)
+      print("\nStarting training with Ultralytics YOLO...")
       model = YOLO(args.model, task="classify", verbose=False)
 
       model.train(
@@ -136,7 +143,7 @@ def main():
         mosaic=DEFAULT_YOLO_HPARAMS.get("mosaic", 0.0),
         mixup=DEFAULT_YOLO_HPARAMS.get("mixup", 0.0),
       )
-      print("Training finished successfully!", flush=True)
+      print("Training finished successfully!")
 
       # If requested, collect per-image predictions on the validation split and save to CSV.
       if (getattr(args, "savePredictions", False)):
@@ -144,10 +151,10 @@ def main():
         EvaluatePredictPlotSubset(dataRoot, model, subset="all", prefix="All", storageDir=storageDir)
 
   except Exception as trainingError:
-    print(f"ERROR: {trainingError}", flush=True)
+    print(f"ERROR: {trainingError}")
     import traceback
 
-  print("\nAll done!", flush=True)
+  print("\nAll done!")
 
 
 if __name__ == "__main__":

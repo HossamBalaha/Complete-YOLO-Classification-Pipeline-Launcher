@@ -1,8 +1,6 @@
 import numpy as np
 import pandas as pd
 from ultralytics import YOLO
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import confusion_matrix, accuracy_score
 from HMB.Initializations import SeedEverything
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
@@ -17,66 +15,88 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step4Args()
 
-  evalCsvPath = Path(args.evalCsv)
   datasetPath = Path(args.dataset)
 
+  if (not datasetPath.exists()):
+    print(f"ERROR: Dataset path does not exist: {datasetPath}")
+    sys.exit(1)
+
+  evalCsvPath = Path(args.evalCsv)
+  if (args.evalCsv is None):
+    print("ERROR: Evaluation CSV path must be provided via --evalCsv argument.")
+    sys.exit(1)
+
   outputDir = Path(args.output) if (args.output) else None
+
   if (outputDir is None):
     stepDir = evalCsvPath.parent
     # Check if the parent is named Step2 and adjust accordingly.
-    if (evalCsvPath.parent.name in ("Step2",)):
-      stepDir = evalCsvPath.parent
+    if ("Step2" in str(evalCsvPath.parent.name)):
+      stepDir = stepDir.parent
+      print(f"Detected Step2 directory: {stepDir}")
     outputDir = stepDir
   # else:
   #   outputDir = outputDir.parent
+  print(f"Initial output directory: {outputDir}")
+
   # Check if the output directory is the parent of Step2.
   if (evalCsvPath.parent.name == "Step2" and outputDir == evalCsvPath.parent.parent):
     outputDir = outputDir / "Step4"
-    print(f"Adjusted output directory to: {outputDir}", flush=True)
+    print(f"Adjusted output directory to: {outputDir}")
   else:
-    print(f"Using output directory: {outputDir}", flush=True)
+    print(f"Using output directory: {outputDir}")
   outputDir.mkdir(parents=True, exist_ok=True)
-  print(f"Output directory: {outputDir}", flush=True)
+  print(f"Output directory: {outputDir}")
 
-  if (not evalCsvPath.exists()):
-    print(f"ERROR: Evaluation CSV not found: {evalCsvPath}", flush=True)
-    sys.exit(1)
+  columnsMapping = {
+    "metric" : "TestWeighted Average",
+    "runName": "runName",
+    "model"  : "model",
+    "batch"  : "batch",
+    "runPath": "runPath",
+  }
+  modelPath, bestRunDict = Step4GetTop1ModelFromEvaluation(evalCsvPath, columnsMapping)
+  print(f"\nTop-1 model selected for multi-trial evaluation:")
+  print(f"  - Model path       : {modelPath}")
+  for key, value in bestRunDict.items():
+    print(f"  - {key:17}: {value}")
+
+  CopyBestCheckpoint(modelPath, outputDir, bestRunDict["name"])
+  print(f"Best checkpoint copied to evaluation directory: {outputDir}")
+
   if (args.reevalOnly):
-    modelPath, modelArch, batchSize, configName = GetTop1ModelFromEvaluation(evalCsvPath)
-    ReevaluateOnly(modelPath, datasetPath, outputDir / "Step4")
-    CopyBestCheckpoint(modelPath, evalCsvPath.parent)
-    print("\nRe-evaluation completed.", flush=True)
-    return
+    print("\nRe-evaluating only the selected top-1 model...")
+    Step4ReevaluateOnly(modelPath, datasetPath, outputDir)
+    print(f"Re-evaluation completed. Results saved to: {outputDir}")
+    sys.exit(0)  # Exit after re-evaluation. 0 means success.
+
   try:
-    modelPath, modelArch, batchSize, configName = GetTop1ModelFromEvaluation(evalCsvPath)
-    CopyBestCheckpoint(modelPath, evalCsvPath.parent)
     if (args.batchSize is not None):
-      print(f"Overriding batch size: {batchSize} -> {args.batchSize}", flush=True)
       batchSize = args.batchSize
-    results = PerformMultiTrialEvaluation(
+      print(f"Overriding batch size: {batchSize} -> {args.batchSize}")
+
+    results = Step4PerformMultiTrialEvaluation(
       modelPath=modelPath,
       datasetPath=datasetPath,
       numTrials=args.numTrials,
       outputDir=outputDir,
       trainSplitRatio=args.trainSplit,
       epochs=args.epochs,
-      batchSize=batchSize,
-      modelArch=modelArch,
-      configName=configName,
-      hparamsJsonPath=Path(args.hparams),
+      params=bestRunDict,
     )
-    print(f"\nResults saved to: {results['output_dir']}", flush=True)
-    print("\nFiles generated:", flush=True)
-    print("  - SummaryStatistics.json      : Overall statistics across trials", flush=True)
-    print("  - TrialResults.json           : Detailed results per trial", flush=True)
-    print("  - TrialResults.csv            : Results in CSV format", flush=True)
-    print("  - WeightedMetrics.csv         : Weighted metrics per trial (Precision, Recall, F1, etc.)", flush=True)
-    print("  - AllPredictions.npy          : Predictions for all trials (numpy)", flush=True)
-    print("  - AllGroundTruths.npy         : Ground truths for all trials (numpy)", flush=True)
-    print("  - AllProbabilities.npy        : Probabilities for all trials (numpy)", flush=True)
-    print("  - CompleteResults.pkl         : Everything in one pickle file", flush=True)
+    print(f"\nResults saved to: {results['output_dir']}")
+    print("\nFiles generated:")
+    print("  - SummaryStatistics.json      : Overall statistics across trials")
+    print("  - TrialResults.json           : Detailed results per trial")
+    print("  - TrialResults.csv            : Results in CSV format")
+    print("  - WeightedMetrics.csv         : Weighted metrics per trial (Precision, Recall, F1, etc.)")
+    print("  - AllPredictions.npy          : Predictions for all trials (numpy)")
+    print("  - AllGroundTruths.npy         : Ground truths for all trials (numpy)")
+    print("  - AllProbabilities.npy        : Probabilities for all trials (numpy)")
+    print("  - CompleteResults.pkl         : Everything in one pickle file")
+
   except Exception as error:
-    print(f"\nERROR: {error}", flush=True)
+    print(f"\nERROR: {error}")
     import traceback
     traceback.print_exc()
     sys.exit(1)

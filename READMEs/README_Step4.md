@@ -75,7 +75,6 @@ For each of `N` trials:
 | `--trainSplit` | `float` | `0.8`                                 | Train/test ratio (0.0–1.0)             | Match deployment scenario (e.g., `0.9` for small test sets) |
 | `--epochs`     | `int`   | `50`                                  | Epochs per trial (retraining mode)     | Use same as Step 1 tuning; avoid overfitting                |
 | `--batchSize`  | `int`   | *from evalCsv*                        | Override batch size                    | Keep consistent with original training                      |
-| `--hparams`    | `str`   | `"hyperparameters.json"`              | Hyperparameters file path              | Must match architecture used in Step 2                      |
 | `--reevalOnly` | `flag`  | `False`                               | Skip retraining; evaluate only         | ✅ Use for quick checks; ❌ Not for final validation          |
 
 > 📌 **Pro Tip**: Start with `--reevalOnly --numTrials 5` for rapid feedback, then run full `--numTrials 30` for final
