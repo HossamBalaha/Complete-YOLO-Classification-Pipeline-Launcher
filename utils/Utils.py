@@ -17,7 +17,6 @@ from HMB.YOLOHelper import *
 from HMB.ImagesHelper import *
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
-from HMB.Initializations import EnsureCUDAAvailable
 
 
 def Step1PerformComprehensiveTuning(
@@ -90,7 +89,7 @@ def Step1PerformComprehensiveTuning(
         progressData = json.load(file)
       for experiment in progressData.get("experiments", []):
         if (experiment.get("Completed", False)):
-          experimentId = f"{experiment['model']}_{experiment['hyperparams_name']}"
+          experimentId = f"{experiment['model']}_{experiment['HyperparamsName']}"
           completedExperiments.add(experimentId)
           if ("Result" in experiment):
             allResults.append(experiment["Result"])
@@ -183,6 +182,8 @@ def Step1PerformComprehensiveTuning(
       top1Accuracy = float(metrics.top1)
       top5Accuracy = float(metrics.top5)
 
+      storageDir = projectBase / "Tuning" / experimentName
+
       resultDict = {
         "experiment"     : currentExperiment,
         "model"          : modelName,
@@ -197,12 +198,21 @@ def Step1PerformComprehensiveTuning(
         "Top5Accuracy"   : top5Accuracy,
         "DurationSeconds": duration,
         "status"         : "success",
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="test", prefix="Test")[1],
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="train", prefix="Train")[1],
-        **EvaluatePredictPlotSubset(datasetDir, model, subset="val", prefix="Val")[1],
+        **EvaluatePredictPlotSubset(
+          datasetDir, model, subset="test", prefix="Test",
+          storageDir=str(storageDir / "TestFigures")
+        )[1],
+        **EvaluatePredictPlotSubset(
+          datasetDir, model, subset="train", prefix="Train",
+          storageDir=str(storageDir / "TrainFigures")
+        )[1],
+        **EvaluatePredictPlotSubset(
+          datasetDir, model, subset="val", prefix="Val",
+          storageDir=str(storageDir / "ValFigures")
+        )[1],
       }
 
-      # Print the results separator.
+      # Print a result separator.
       print("\n" + "=" * 80)
       print(f"RESULTS - Experiment {currentExperiment}")
       print("=" * 80)
@@ -265,7 +275,7 @@ def Step1PerformComprehensiveTuning(
       }
 
       for result in allResults:
-        experimentId = f"{result['model']}_{result['hyperparams_name']}"
+        experimentId = f"{result['model']}_{result['HyperparamsName']}"
         progressData["experiments"].append({
           "ExperimentID"   : experimentId,
           "model"          : result["model"],
@@ -295,9 +305,9 @@ def Step1PerformComprehensiveTuning(
     print("BEST CONFIGURATION FOUND")
     print("=" * 80)
     print(f"Model: {bestResult['model']}")
-    print(f"Hyperparameters: {bestResult['hyperparams_name']}")
-    print(f"Top-1 Accuracy: {bestResult['top1_accuracy']:.4f} ({bestResult['top1_accuracy'] * 100:.2f}%)")
-    print(f"Top-5 Accuracy: {bestResult['top5_accuracy']:.4f} ({bestResult['top5_accuracy'] * 100:.2f}%)")
+    print(f"Hyperparameters: {bestResult['HyperparamsName']}")
+    print(f"Top-1 Accuracy: {bestResult['Top1Accuracy']:.4f} ({bestResult['Top1Accuracy'] * 100:.2f}%)")
+    print(f"Top-5 Accuracy: {bestResult['Top5Accuracy']:.4f} ({bestResult['Top5Accuracy'] * 100:.2f}%)")
     print(f"Duration: {bestResult['durationSeconds']:.1f} seconds")
     print("\nHyperparameters:")
     print(f"  - Learning Rate (lr0): {bestResult['lr0']}")
@@ -354,9 +364,9 @@ def Step1PerformComprehensiveTuning(
     print(f"{'=' * 80}")
     topResults = successfulResults.nlargest(5, "Top1Accuracy")
     for rank, (_, row) in enumerate(topResults.iterrows(), 1):
-      print(f"\n{rank}. {row['model']} - {row['hyperparams_name']}")
-      print(f"   Top-1 Accuracy: {row['top1_accuracy'] * 100:.2f}%")
-      print(f"   Top-5 Accuracy: {row['top5_accuracy'] * 100:.2f}%")
+      print(f"\n{rank}. {row['model']} - {row['HyperparamsName']}")
+      print(f"   Top-1 Accuracy: {row['Top1Accuracy'] * 100:.2f}%")
+      print(f"   Top-5 Accuracy: {row['Top5Accuracy'] * 100:.2f}%")
     print(f"\n{'=' * 80}\n")
     return bestConfig
   else:

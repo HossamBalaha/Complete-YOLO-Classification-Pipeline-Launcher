@@ -103,58 +103,58 @@ def PrintHyperParamsList(hparamsFile):
         file.seek(0)
         data = yaml.safe_load(file)
     if (not isinstance(data, list)):
-      print(f"ERROR: hyperparameters file does not contain a list: {hparamsPath}", flush=True)
+      print(f"ERROR: hyperparameters file does not contain a list: {hparamsPath}")
       sys.exit(1)
-    print("Hyperparameter sets (name - active):", flush=True)
+    print("Hyperparameter sets (name - active):")
     for idx, hp in enumerate(data, start=1):
       name = hp.get("name", f"unnamed_{idx}") if isinstance(hp, dict) else str(hp)
       active = bool(hp.get("active", False)) if isinstance(hp, dict) else False
-      print(f"  {idx}. {name} - active={active}", flush=True)
+      print(f"  {idx}. {name} - active={active}")
     sys.exit(0)
   except Exception as e:
-    print(f"ERROR: Could not read hyperparameters file for listing: {e}", flush=True)
+    print(f"ERROR: Could not read hyperparameters file for listing: {e}")
     sys.exit(1)
 
 
 def PrintModelsList(modelsFile):
   modelsList = LoadModelsList(modelsFile)
   if (modelsList is None):
-    print(f"No usable models found in: {modelsFile}", flush=True)
+    print(f"No usable models found in: {modelsFile}")
     sys.exit(1)
-  print("Parsed models:", flush=True)
+  print("Parsed models:")
   for idx, modelName in enumerate(modelsList, start=1):
-    print(f"  {idx}. {modelName}", flush=True)
+    print(f"  {idx}. {modelName}")
   sys.exit(0)
 
 
 def CleanupProjectDirectory(project, datasetDir):
   projectPath = Path(project)
   if (projectPath.exists()):
-    print(f"\nClean mode enabled. Removing existing project directory: {projectPath}", flush=True)
+    print(f"\nClean mode enabled. Removing existing project directory: {projectPath}")
     try:
       shutil.rmtree(projectPath)
-      print(f"Successfully removed: {projectPath}", flush=True)
+      print(f"Successfully removed: {projectPath}")
     except Exception as removalError:
-      print(f"Warning: Failed to remove directory: {removalError}", flush=True)
+      print(f"Warning: Failed to remove directory: {removalError}")
   else:
-    print(f"Clean mode enabled, but directory does not exist: {projectPath}", flush=True)
+    print(f"Clean mode enabled, but directory does not exist: {projectPath}")
 
   datasetPath = Path(datasetDir)
   if (datasetPath.exists()):
-    print(f"\nClean mode enabled. Removing existing dataset directory: {datasetPath}", flush=True)
+    print(f"\nClean mode enabled. Removing existing dataset directory: {datasetPath}")
     try:
       shutil.rmtree(datasetPath)
-      print(f"Successfully removed: {datasetPath}", flush=True)
+      print(f"Successfully removed: {datasetPath}")
     except Exception as removalError:
-      print(f"Warning: Failed to remove dataset directory: {removalError}", flush=True)
+      print(f"Warning: Failed to remove dataset directory: {removalError}")
   else:
-    print(f"Clean mode enabled, but dataset directory does not exist: {datasetPath}", flush=True)
+    print(f"Clean mode enabled, but dataset directory does not exist: {datasetPath}")
 
 
 def LoadValidateHyperParams(hparamsFile):
   hparamsPath = Path(hparamsFile)
   if (not hparamsPath.exists()):
-    print(f"ERROR: hyperparameters file not found: {hparamsPath}", flush=True)
+    print(f"ERROR: hyperparameters file not found: {hparamsPath}")
     return None
   try:
     with open(hparamsPath, "r", encoding="utf-8") as file:
@@ -168,12 +168,12 @@ def LoadValidateHyperParams(hparamsFile):
       if (not isinstance(loadedHparams, list)):
         raise ValueError("Hyperparameters YAML must be a list of mappings.")
     except Exception as yamlError:
-      print(f"ERROR: Failed to parse hyperparameters file as JSON or YAML: {jsonError} | {yamlError}", flush=True)
+      print(f"ERROR: Failed to parse hyperparameters file as JSON or YAML: {jsonError} | {yamlError}")
       return None
   for index, hyperparameters in enumerate(loadedHparams):
     missingKeys = [key for key in MAPPING_KEYS if key not in hyperparameters]
     if (missingKeys):
-      print(f"ERROR: Hyperparameters entry #{index} missing required keys: {missingKeys}", flush=True)
+      print(f"ERROR: Hyperparameters entry #{index} missing required keys: {missingKeys}")
       return None
   return loadedHparams
 
@@ -192,7 +192,7 @@ def LoadModelsList(filePath: str):
   filePath = Path(filePath)
   # Warn and return when the file does not exist.
   if (not filePath.exists()):
-    print(f"Warning: models file not found: {filePath}", flush=True)
+    print(f"Warning: models file not found: {filePath}")
     return None
   try:
     with open(filePath, "r", encoding="utf-8") as f:
@@ -204,7 +204,7 @@ def LoadModelsList(filePath: str):
         data = yaml.safe_load(f)
   except Exception as err:
     # Warn on file read failures and return None.
-    print(f"Warning: Failed to read models file {filePath}: {err}", flush=True)
+    print(f"Warning: Failed to read models file {filePath}: {err}")
     return None
 
   # Normalize the parsed content into a simple list of string model paths.
@@ -233,7 +233,7 @@ def LoadModelsList(filePath: str):
       models = list(data.keys())
   # If we still don't have a usable list, warn and return None.
   if (models is None):
-    print(f"Warning: Models file parsed but did not contain a usable list of strings: {filePath}", flush=True)
+    print(f"Warning: Models file parsed but did not contain a usable list of strings: {filePath}")
     return None
   # Deduplicate while preserving order.
   seen = set()

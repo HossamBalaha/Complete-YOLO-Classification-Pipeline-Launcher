@@ -5,6 +5,7 @@ from HMB.DatasetsHelper import GenericImagesDatasetHandler
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
 from Args import Step1Args
+from HMB.Initializations import EnsureCUDAAvailable
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
