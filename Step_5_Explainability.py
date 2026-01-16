@@ -1,4 +1,4 @@
-import cv2, torch, heapq
+import heapq, sys
 import numpy as np
 import pandas as pd
 from ultralytics import YOLO
@@ -17,6 +17,20 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step5Args()
 
+  projectDir = Path(args.project)
+  if (not projectDir.exists()):
+    print(f"ERROR: Specified project directory does not exist: {projectDir}")
+    sys.exit(1)
+
+  inputDir = args.inputDir
+  if (inputDir is None):
+    print("ERROR: No input directory specified for explainability images.")
+    sys.exit(1)
+  inputDir = Path(inputDir)
+  if (not inputDir.exists()):
+    print(f"ERROR: Specified input directory does not exist: {inputDir}")
+    sys.exit(1)
+
   # Determine techniques to apply.
   if (args.camType):
     techArg = args.camType.strip().lower()
@@ -28,17 +42,8 @@ def main():
     techs = [args.camType]
 
   if (not techs):
-    print("ERROR: No explainability techniques specified.", flush=True)
-    return
-
-  inputDir = args.inputDir
-  if (inputDir is None):
-    print("ERROR: No input directory specified for explainability images.", flush=True)
-    return
-  inputDir = Path(inputDir)
-  if (not inputDir.exists()):
-    print(f"ERROR: Specified input directory does not exist: {inputDir}", flush=True)
-    return
+    print("ERROR: No explainability techniques specified.")
+    sys.exit(1)
 
   # Validate requested techniques.
   validatedTechs = []
@@ -46,15 +51,11 @@ def main():
     if (t in SUPPORTED_CAM_TYPES):
       validatedTechs.append(t)
     else:
-      print(f"Warning: requested technique " + str(t) + " is not supported and will be skipped.", flush=True)
-  if (not validatedTechs):
-    print("ERROR: No valid explainability techniques requested.", flush=True)
-    return
+      print(f"Warning: requested technique " + str(t) + " is not supported and will be skipped.")
 
-  projectDir = Path(args.project)
-  if (not projectDir.exists()):
-    print(f"ERROR: Specified project directory does not exist: {projectDir}")
-    return
+  if (not validatedTechs):
+    print("ERROR: No valid explainability techniques requested.")
+    sys.exit(1)
 
   # Determine runs to operate on. If a specific model file was provided and exists, use it.
   modelPath = Path(args.model) if (args.model) else None
@@ -79,10 +80,10 @@ def main():
   for run in runs:
     print("\n" + "=" * 60)
     if (run.is_file()):
-      print(f"Processing specified model file: {run}", flush=True)
+      print(f"Processing specified model file: {run}")
       weights = run
     else:
-      print(f"Processing run directory: {run}", flush=True)
+      print(f"Processing run directory: {run}")
       weights = SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
@@ -103,39 +104,36 @@ def main():
         temp = temp.parent
       outputDir = projectDir / "Step5" / temp.name
     outputDir.mkdir(parents=True, exist_ok=True)
-    print(f"Output directory for this run: {outputDir}", flush=True)
+    print(f"Output directory for this run: {outputDir}")
 
     # Create YOLO model once per run and load class names.
     try:
       yolo = YOLO(str(weights), task="classify", verbose=False)
     except Exception as e:
-      print(f"ERROR: Failed to load YOLO model from {weights}: {e}", flush=True)
+      print(f"ERROR: Failed to load YOLO model from {weights}: {e}")
       continue
 
     # Load class names.
     classNames = LoadClassNames(str(run), yolo)
-    print(f"Loaded {len(classNames)} class names.", flush=True)
+    print(f"Loaded {len(classNames)} class names.")
 
     imageGroups = GroupImagesByClass(args.inputDir)
-    print(
-      f"Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }",
-      flush=True,
-    )
+    print(f"Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }")
     if (args.balanced):
       imageFiles = SelectBalancedImages(imageGroups, args.maxImages)
-      print(f"Selected {len(imageFiles)} balanced images across {len(imageGroups)} classes", flush=True)
+      print(f"Selected {len(imageFiles)} balanced images across {len(imageGroups)} classes")
     else:
       imageFiles = []
       for classImages in imageGroups.values():
         imageFiles.extend(classImages)
       imageFiles = sorted(imageFiles)[: args.maxImages]
-    print(f"Found {len(imageFiles)} images in {inputDir}", flush=True)
+    print(f"Found {len(imageFiles)} images in {inputDir}")
 
     # Apply each technique; create separate output subfolder per technique.
     for tech in validatedTechs:
-      print(f"Applying technique: {tech} (run: {run})", flush=True)
+      print(f"Applying technique: {tech} (run: {run})")
       outputBase = Path(args.outputDir) if (args.outputDir) else outputDir
-      print(f"Output base directory: {outputBase}", flush=True)
+      print(f"Output base directory: {outputBase}")
 
       obj = CAMExplainerPyTorch(
         torchModel=None,
@@ -155,6 +153,7 @@ def main():
       results = []
       uncertaintyHeap = []
       confidenceHeap = []
+
       # Iterate through images and compute saliency maps, overlays, and annotations.
       for idx, imagePath in enumerate(imageFiles, 1):
         try:
@@ -177,9 +176,9 @@ def main():
 
           results.append(result)
           if ((idx % 10) == 0):
-            print(f"Processed {idx}/{len(imageFiles)} images...", flush=True)
+            print(f"Processed {idx}/{len(imageFiles)} images...")
         except Exception as error:
-          print(f"WARNING: Failed to process {imagePath}: {error}", flush=True)
+          print(f"WARNING: Failed to process {imagePath}: {error}")
           if (args.debug):
             import traceback
             traceback.print_exc()
@@ -190,36 +189,17 @@ def main():
       csvPath.parent.mkdir(parents=True, exist_ok=True)
       resultsFrame.to_csv(csvPath, index=False)
       paramsPath = obj.outputBase / "Params.json"
-      with open(paramsPath, "w") as file:
-        json.dump(vars(args), file, indent=2)
+      DumpJsonFile(str(paramsPath), vars(args), indent=2)
 
       if ((len(uncertaintyHeap) > 0) or (len(confidenceHeap) > 0)):
         # Use helper to save Top-N summary.
         topNSummaryFile = obj.outputBase / "TopNSummary.json"
-        try:
-          summaryPath = SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
-          print(f"Top-N uncertainty/confidence summary saved: {summaryPath}", flush=True)
-        except Exception:
-          # Fallback: original inline save logic.
-          uncertaintySorted = sorted(uncertaintyHeap, key=lambda item: item[0])
-          confidenceSorted = sorted(confidenceHeap, key=lambda item: item[0])
-          summaryTop = {
-            "topUncertain": [
-              {"confidence": float(confidenceVal), "image": str(pathVal)}
-              for confidenceVal, pathVal in uncertaintySorted
-            ],
-            "topConfident": [
-              {"confidence": float(-confidenceVal), "image": str(pathVal)}
-              for confidenceVal, pathVal in confidenceSorted
-            ],
-          }
-          with open(topNSummaryFile, "w") as file:
-            json.dump(summaryTop, file, indent=2)
-          print(f"Top-N uncertainty/confidence summary saved: {topNSummaryFile}", flush=True)
+        summaryPath = SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
+        print(f"Top-N uncertainty/confidence summary saved: {summaryPath}")
 
-      print(f"Results for technique '{tech}' saved to: {csvPath}", flush=True)
+      print(f"Results for technique '{tech}' saved to: {csvPath}")
 
-  print("\n✅ All Explainability runs complete!", flush=True)
+  print("\n✅ All Explainability runs complete!")
 
 
 if __name__ == "__main__":

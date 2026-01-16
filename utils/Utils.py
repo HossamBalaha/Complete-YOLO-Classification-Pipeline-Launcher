@@ -593,10 +593,6 @@ def Step4PerformMultiTrialEvaluation(
   trainSplitRatio: float = 0.8,
   epochs: int = 50,
   params: dict = None,
-  # batchSize: int = None,
-  # modelArch: str = None,
-  # configName: str = None,
-  # hparamsJsonPath: Path = None,
 ):
   '''Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split.'''
 
@@ -1014,6 +1010,144 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   }
 
 
+def Step6EvaluateOnPerturbations(
+  datasetDir: Path,
+  modelPath: str,
+  storeDir: Path,
+  perturbations: List[str],
+  levels: List[float],
+  batchSize: int = 8,
+  maxSamples: int = 200,
+):
+  # Build results dictionary using CamelCase keys.
+  results = {"Dataset": str(datasetDir), "Model": modelPath, "Perturbations": []}
+  # Locate test split directory.
+  testDir = datasetDir / "test"
+  # Verify that test directory exists.
+  if (not testDir.exists()):
+    raise FileNotFoundError(f"Test split not found: {testDir}")
+
+  try:
+    # Load the classification model for predictions.
+    model = YOLO(modelPath, task="classify", verbose=False)
+    print("Model loaded successfully for evaluation.")
+    print("Loaded from:", modelPath)
+  except Exception:
+    model = None
+  # If model could not be loaded, warn and return None.
+  if (model is None):
+    print("Warning: Could not load model; returning without evaluation.")
+    return None
+
+  (
+    predsCsvPath,
+    weightedMetrics,
+    allPredsIndices,
+    allGtsIndices,
+    allPredsProbs,
+    allPredsConfs,
+    predictionsRecords,
+    classNames,
+    cm
+  ) = EvaluatePredictPlotSubset(
+    datasetDir=str(testDir.parent),
+    model=model,
+    subset="test",
+    prefix="",
+    storageDir=str(storeDir),
+    heavy=False,
+    computeECE=True,
+    saveArtifacts=False,
+    exportFailureCases=False,
+    eps=1e-10,
+    maxSamples=maxSamples,
+    preprocessFn=None,
+  )
+
+  # Extract baseline accuracy and ECE from returned metrics
+  baselineAcc = weightedMetrics.get("Weighted Accuracy", 0.0)
+  baselineEce = weightedMetrics.get("ECE", None)
+  duration = weightedMetrics.get("Total Evaluation Time (s)", None)
+
+  # Reconstruct confusion matrix in list-of-lists format if needed.
+  confmat = cm.tolist() if isinstance(cm, np.ndarray) else cm
+
+  # Build baseline entry for your results dict.
+  baselineEntry = {
+    "Perturbation": "baseline",
+    "Levels"      : [
+      {
+        "Level"          : "baseline",
+        "Accuracy"       : baselineAcc,
+        "Samples"        : len(allGtsIndices),
+        "DurationSeconds": duration,
+        "ECE"            : baselineEce,
+        "ConfusionMatrix": confmat,
+      }
+    ]
+  }
+  results["Perturbations"].insert(0, baselineEntry)
+  print(f"Baseline accuracy: {baselineAcc:.4f} over {len(allGtsIndices)} samples.")
+
+  # Iterate through requested perturbations and evaluate model.
+  for perturb in perturbations:
+    print(f"Evaluating perturbation: {perturb}")
+    # Build perturbation result entry using CamelCase keys.
+    perturbResults = {"Perturbation": perturb, "Levels": []}
+    for level in levels:
+      print(f"    Level: {level}")
+      handler = PERTURBATION_MAP.get(perturb)
+      seed = int(hashlib.sha1(str(perturb).encode("utf-8")).hexdigest()[:8], 16)
+      print(f"    Using seed: {seed}")
+      preprocessFn = lambda img: (handler(img, level, seed) if (handler is not None) else img)
+      (
+        _predsCsvPath,
+        _weightedMetrics,
+        _allPredsIndices,
+        _allGtsIndices,
+        _allPredsProbs,
+        _allPredsConfs,
+        _predictionsRecords,
+        _classNames,
+        _cm
+      ) = EvaluatePredictPlotSubset(
+        datasetDir=str(testDir.parent),
+        model=model,
+        subset="test",
+        prefix="",
+        storageDir=str(storeDir),
+        heavy=False,
+        computeECE=True,
+        saveArtifacts=False,
+        exportFailureCases=False,
+        eps=1e-10,
+        maxSamples=maxSamples,
+        preprocessFn=preprocessFn,
+      )
+
+      accuracy = _weightedMetrics.get("Weighted Accuracy", 0.0)
+      duration = _weightedMetrics.get("Total Evaluation Time (s)", None)
+      ece = _weightedMetrics.get("ECE", None)
+      confmat = _cm.tolist() if isinstance(_cm, np.ndarray) else _cm
+
+      # Append level-level results using CamelCase keys.
+      perturbResults["Levels"].append({
+        "Level"          : level,
+        "Accuracy"       : accuracy,
+        "Samples"        : len(_allGtsIndices),
+        "DurationSeconds": duration,
+        "ECE"            : ece,
+        "ConfusionMatrix": confmat,
+      })
+    results["Perturbations"].append(perturbResults)
+
+  # Persist JSON results to the store directory using CamelCase filename.
+  reportPath = storeDir / "RobustnessReport.json"
+  with open(reportPath, "w", encoding="utf-8") as f:
+    json.dump(results, f, indent=2)
+  return reportPath
+
+
 def GenerateWeightedMetricsCSV(allTrialResults: list, outputDir: Path):
   '''Generate a CSV file containing weighted metrics from all trials.'''
   metricColumns = [
@@ -1068,74 +1202,6 @@ def DeterministicScoreForPath(p: Path) -> float:
     return float(index) / float(len(siblings))
   except Exception:
     return 0.0
-
-
-def BatchPredict(model, images: List[str], batchSize: int = 8):
-  try:
-    # inputs = [np.array(img) for img in images]
-    # Ultralytics accepts a list of ndarrays or images; model.predict may return a single batched Results
-    # object or a list of Results. Normalize to always return a list of per-image results.
-    preds = [
-      model.predict(img, verbose=False)
-      for img in images
-    ]
-    try:
-      # If preds is not a plain list, but supports indexing and has length matching inputs,
-      # extract per-item entries.
-      if (not isinstance(preds, list)):
-        # Attempt to treat preds as a sequence of per-image results.
-        try:
-          length = len(preds)
-        except Exception:
-          length = None
-        if (length == len(preds)):
-          normalized = [preds[i] for i in range(length)]
-        else:
-          # Fallback: wrap the single result for each input so callers can still index.
-          normalized = [preds for _ in preds]
-      else:
-        normalized = preds
-    except Exception:
-      # Final fallback: ensure a list of same length as inputs, filling with preds if necessary.
-      try:
-        normalized = list(preds)
-      except Exception:
-        normalized = [preds for _ in preds]
-    return normalized
-  except Exception:
-    # Fall back to per-image calls.
-    out = []
-    for img in images:
-      try:
-        out.append(model.predict(np.array(img), verbose=False))
-      except Exception:
-        out.append(None)
-    # Normalize single-result-per-image when possible.
-    try:
-      if (isinstance(out, list)):
-        # Convert any batched entries into per-image lists if their lengths match.
-        final = []
-        for item in out:
-          if (not isinstance(item, list)):
-            # Try to index if possible.
-            try:
-              l = len(item)
-            except Exception:
-              final.append(item)
-              continue
-            if (l == 1):
-              try:
-                final.append(item[0])
-              except Exception:
-                final.append(item)
-            else:
-              final.append(item)
-          else:
-            final.extend(item)
-        return final
-    except Exception:
-      pass
-    return out
 
 
 def InterpretPrediction(bp, pth: Path, classNames: List[str]):
@@ -1236,275 +1302,6 @@ def InterpretPrediction(bp, pth: Path, classNames: List[str]):
   except Exception:
     pass
   return (-1, 0.0)
-
-
-def LoadTestImages(testDir: Path, maxSamples: int = 200):
-  '''Collect test images under class subfolders and return (images, classNames).
-
-  Returns a list of Path objects and the ordered list of class names.
-  '''
-  classDirs = sorted([d for d in testDir.iterdir() if d.is_dir()])
-  if (len(classDirs) == 0):
-    raise FileNotFoundError("No class subdirectories found under test split.")
-  classNames = [d.name for d in classDirs]
-  images = []
-  # Collect image file paths only (EvaluateOnPerturbations expects Path objects).
-  for classDir in classDirs:
-    classImages = sorted([
-      p for p in classDir.iterdir()
-      if (p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES)
-    ])
-    images.extend(classImages)
-
-  if (len(images) == 0):
-    raise FileNotFoundError(f"No images found under test split: {testDir}")
-  images = sorted(images)
-  return images[:maxSamples], classNames
-
-
-def EvaluateOnPerturbations(
-  datasetDir: Path,
-  modelPath: str,
-  projectDir: Path,
-  storeDir: Path,
-  perturbations: List[str],
-  levels: List[float],
-  batchSize: int = 8,
-  maxSamples: int = 200,
-):
-  # Build results dictionary using CamelCase keys.
-  results = {"Dataset": str(datasetDir), "Model": modelPath, "Perturbations": []}
-  # Locate test split directory.
-  testDir = datasetDir / "test"
-  # Verify that test directory exists.
-  if (not testDir.exists()):
-    raise FileNotFoundError(f"Test split not found: {testDir}")
-
-  # Load images and class names from the test split.
-  images, classNames = LoadTestImages(testDir, maxSamples=maxSamples)
-  # Prefer model metadata for class ordering when possible.
-  model = None
-  try:
-    # Load the classification model for predictions.
-    model = YOLO(modelPath, task="classify", verbose=False)
-    print("Model loaded successfully for evaluation.")
-    print("Loaded from:", modelPath)
-  except Exception:
-    model = None
-  # If model could not be loaded, warn and return None.
-  if (model is None):
-    print("Warning: Could not load model; returning without evaluation.")
-    return None
-
-  # Try to load class name mapping from model metadata.
-  folderClassNames = classNames
-  try:
-    modelClassMap = LoadClassNames(None, model) or {}
-  except Exception:
-    modelClassMap = {}
-  print(f"Found {len(folderClassNames)} classes in test split.")
-  print(f"Class names from folders: {folderClassNames}")
-  for k, v in modelClassMap.items():
-    print(f"Model class mapping: {k} -> {v}")
-
-  # If model provided class map, use its ordering; otherwise fallback to folder ordering.
-  if (modelClassMap):
-    # Build list ordered by numeric class id and mapping name->idx consistent with the model.
-    modelClassList = [modelClassMap[k] for k in sorted(modelClassMap.keys())]
-    nameToIdx = {name: idx for idx, name in enumerate(modelClassList)}
-    lookupClassList = modelClassList
-    print(f"Using class ordering from model metadata: {modelClassList}")
-    # Warn if any folders in the test split don't match model class names.
-    missing = [n for n in folderClassNames if n not in nameToIdx]
-    if (missing):
-      print(
-        f"Warning: Test folders {missing} not found in model class names; "
-        f"those images will be skipped.",
-        flush=True
-      )
-  else:
-    lookupClassList = folderClassNames
-    nameToIdx = {name: idx for idx, name in enumerate(folderClassNames)}
-    print("Warning: Could not determine class names from model; using folder ordering.")
-
-  print(f"Evaluating model robustness on {len(images)} test images from {testDir}")
-
-  # Map perturbation name to handler function.
-  handlerMap = {
-    "baseline"   : lambda im, lv, p: im,
-    "gaussian"   : lambda im, lv, p: AddGaussianNoise(im, sigma=lv, seed=p),
-    "brightness" : lambda im, lv, p: ChangeBrightness(im, factor=lv),
-    "jpeg"       : lambda im, lv, p: ApplyJPEGCompression(im, quality=int(max(1, min(95, int(lv))))),
-    "speckle"    : lambda im, lv, p: AddSpeckleNoise(im, var=lv, seed=p),
-    "saltPepper" : lambda im, lv, p: AddSaltPepperNoise(im, amount=lv, seed=p),
-    "contrast"   : lambda im, lv, p: ChangeContrast(im, factor=lv),
-    "shotNoise"  : lambda im, lv, p: AddShotNoise(im, scale=lv, seed=p),
-    "motionBlur" : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
-    "downscale"  : lambda im, lv, p: DownscaleImage(im, lv),
-    "occlusion"  : lambda im, lv, p: OccludeImage(im, lv),
-    "colorJitter": lambda im, lv, p: ColorJitter(im, lv),
-    "fog"        : lambda im, lv, p: FogImage(im, lv),
-    "snow"       : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.5, lv), seed=p),
-    "spatter"    : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.3, lv), seed=p),
-    "glassBlur"  : lambda im, lv, p: PixelateImage(im, max(1, int(lv))).filter(ImageFilter.GaussianBlur(radius=1)),
-    "pixelate"   : lambda im, lv, p: PixelateImage(im, lv),
-    "saturate"   : lambda im, lv, p: SaturateImage(im, lv),
-    "zoomBlur"   : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
-    "shadow"     : lambda im, lv, p: Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), min(0.7, lv * 0.02)),
-  }
-
-  # Perform an explicit unperturbed baseline evaluation (original images) so we have a correct baseline.
-  try:
-    print("Computing unperturbed baseline (original images)...")
-    predsList = []
-    gtList = []
-    probConfList = []
-    startAll = time.perf_counter()
-    idx = 0
-    while (idx < len(images)):
-      batchPaths = images[idx: idx + batchSize]
-      batchImgs = []
-      for p in batchPaths:
-        batchImgs.append(p)
-      # Run batch prediction on original images.
-      batchPreds = BatchPredict(model, batchImgs, batchSize=batchSize)
-      for j, pth in enumerate(batchPaths):
-        gtName = pth.parent.name
-        gt = nameToIdx.get(gtName)
-        if (gt is None):
-          print(f"Skipping image with unknown class folder '{gtName}': {pth}")
-          continue
-        gtList.append(int(gt))
-        bp = batchPreds[j]
-        predIdx, conf = InterpretPrediction(bp, pth, lookupClassList)
-        predsList.append(predIdx if (0 <= predIdx < len(lookupClassList)) else -1)
-        probConfList.append(conf)
-      print(f"Processed baseline batch: {min(idx + batchSize, len(images))}/{len(images)}")
-      print(f"  Current predictions: {predsList[-len(batchPaths):]}")
-      print(f"  Current ground truths: {gtList[-len(batchPaths):]}")
-      print(f"  Current confidences: {probConfList[-len(batchPaths):]}")
-      idx += batchSize
-    duration = time.perf_counter() - startAll
-    # Compute baseline accuracy and related metrics.
-    correct = sum(1 for a, b in zip(predsList, gtList) if (a == b))
-    total = len(gtList)
-    cm = confusion_matrix(gtList, predsList, labels=list(range(len(lookupClassList))))
-    metrics = CalculatePerformanceMetrics(
-      cm,
-      eps=1e-10,  # Small value to avoid division by zero.
-      addWeightedAverage=True,  # Whether to include weighted averages in the output.
-      addPerClass=False,  # Whether to include per-class metrics in the output.
-    )
-    baselineAcc = metrics.get("Weighted Accuracy", 0.0)
-    correctness = [1 if (p == g) else 0 for p, g in zip(predsList, gtList)]
-    baselineEce = ComputeECE(probConfList, correctness, nBins=10)
-    # Build confusion matrix.
-    confmat = [[0 for _ in lookupClassList] for _ in lookupClassList]
-    for p, g in zip(predsList, gtList):
-      pi = p if (0 <= p < len(lookupClassList)) else None
-      if (pi is None):
-        continue
-      confmat[g][pi] += 1
-
-    # Insert baseline as the first perturbation entry for easy comparison.
-    baselineEntry = {
-      "Perturbation": "baseline",
-      "Levels"      : [
-        {
-          "Level"          : "baseline",
-          "Accuracy"       : baselineAcc,
-          "Samples"        : total,
-          "DurationSeconds": duration,
-          "ECE"            : baselineEce,
-          "ConfusionMatrix": confmat,
-        }
-      ]
-    }
-    results["Perturbations"].insert(0, baselineEntry)
-    print(f"Baseline accuracy: {baselineAcc:.4f} over {total} samples.")
-  except Exception as be:
-    print(f"Warning: Baseline evaluation failed: {be}")
-
-  # Iterate through requested perturbations and evaluate model.
-  for perturb in perturbations:
-    print(f"Evaluating perturbation: {perturb}")
-    # Build perturbation result entry using CamelCase keys.
-    perturbResults = {"Perturbation": perturb, "Levels": []}
-    for level in levels:
-      predsList = []
-      gtList = []
-      probConfList = []
-      startAll = time.perf_counter()
-      # Process images in batches.
-      idx = 0
-      while (idx < len(images)):
-        batchPaths = images[idx: idx + batchSize]
-        batchImgs = []
-        for p in batchPaths:
-          img = Image.open(p).convert("RGB")
-          # Deterministic seed per-path for reproducibility.
-          try:
-            seed = int(hashlib.sha1(str(p).encode("utf-8")).hexdigest()[:8], 16)
-          except Exception:
-            seed = None
-          # Select handler if available; otherwise fallback.
-          handler = handlerMap.get(perturb)
-          if (handler is None):
-            # Fallback to Gaussian blur when no handler exists.
-            img2 = img.filter(ImageFilter.GaussianBlur(radius=max(1, int(level))))
-          else:
-            try:
-              img2 = handler(img, level, seed)
-            except Exception:
-              img2 = img
-          batchImgs.append(img2)
-        # Run batch prediction using model.
-        batchPreds = BatchPredict(model, batchImgs, batchSize=batchSize)
-        # Interpret predictions and collect ground truth labels.
-        for j, pth in enumerate(batchPaths):
-          gtName = pth.parent.name
-          gt = nameToIdx.get(gtName)
-          if (gt is None):
-            # Skip images where the folder name doesn't match any known class in the chosen mapping.
-            print(f"Skipping image with unknown class folder '{gtName}': {pth}")
-            continue
-          gtList.append(int(gt))
-          bp = batchPreds[j]
-          predIdx, conf = InterpretPrediction(bp, pth, lookupClassList)
-          predsList.append(predIdx if (0 <= predIdx < len(lookupClassList)) else -1)
-          probConfList.append(conf)
-        idx += batchSize
-      duration = time.perf_counter() - startAll
-      # Compute accuracy and confusion matrix.
-      correct = sum(1 for a, b in zip(predsList, gtList) if (a == b))
-      total = len(gtList)
-      accuracy = (correct / total) if (total > 0) else 0.0
-      # Build confusion matrix as nested list using lookupClassList length.
-      confmat = [[0 for _ in lookupClassList] for _ in lookupClassList]
-      for p, g in zip(predsList, gtList):
-        pi = p if (0 <= p < len(lookupClassList)) else None
-        if (pi is None):
-          continue
-        confmat[g][pi] += 1
-      # Compute expected calibration error.
-      correctness = [1 if (p == g) else 0 for p, g in zip(predsList, gtList)]
-      ece = ComputeECE(probConfList, correctness, nBins=10)
-      # Append level-level results using CamelCase keys.
-      perturbResults["Levels"].append({
-        "Level"          : level,
-        "Accuracy"       : accuracy,
-        "Samples"        : total,
-        "DurationSeconds": duration,
-        "ECE"            : ece,
-        "ConfusionMatrix": confmat,
-      })
-    results["Perturbations"].append(perturbResults)
-
-  # Persist JSON results to the store directory using CamelCase filename.
-  reportPath = storeDir / "RobustnessReport.json"
-  with open(reportPath, "w", encoding="utf-8") as f:
-    json.dump(results, f, indent=2)
-  return reportPath
 
 
 def EntropyFromProbs(probs: List[float]) -> float:
@@ -1782,7 +1579,7 @@ def SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN
     n = int(topN) if (topN is not None) else None
   except Exception:
     n = None
-  if (n is not None) and (n > 0):
+  if ((n is not None) and (n > 0)):
     uncertaintySorted = uncertaintySorted[:n]
     confidenceSorted = confidenceSorted[:n]
 
@@ -1797,8 +1594,7 @@ def SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN
     ],
   }
   try:
-    with open(topNSummaryFile, "w", encoding="utf-8") as f:
-      json.dump(summaryTop, f, indent=2)
+    DumpJsonFile(str(topNSummaryFile), summaryTop, indent=2)
   except Exception:
     # Fall back to a simple write attempt without formatting.
     try:

@@ -47,7 +47,6 @@ Step 6 applies *deterministic, reproducible* image perturbations. The meaning of
 | **`gaussian`**   | Additive Gaussian noise (σ = level)      | `[5, 10, 20]` → σ=5,10,20 (pixel intensity) | Simulates sensor noise, low-light grain     |
 | **`brightness`** | Adjust brightness (factor = 1 ± level)   | `[0.1, 0.2, 0.3]` → ±10%, ±20%, ±30%        | Simulates under/over-exposure in dermoscopy |
 | **`jpeg`**       | JPEG compression (quality = 100 − level) | `[10, 20, 30]` → QF=90, 80, 70              | Simulates telemedicine upload artifacts     |
-| **`blur`**       | Gaussian blur (σ = level)                | `[0.5, 1.0, 1.5]`                           | Simulates motion blur or focus errors       |
 | **`contrast`**   | Adjust contrast (factor = 1 ± level)     | `[0.1, 0.2, 0.3]`                           | Simulates uneven illumination               |
 | **`rotate`**     | Random rotation (±level degrees)         | `[5, 10, 15]`                               | Tests orientation invariance                |
 
@@ -64,7 +63,7 @@ Step 6 applies *deterministic, reproducible* image perturbations. The meaning of
 | `--dataset`       | `str` | *required*                   | Root of dataset (must contain `test/`) | Use same as Step 2 (ensures fair comparison)   |
 | `--model`         | `str` | `None`                       | Path to `.pt` weights                  | If omitted, scans `project/Step1` for all runs |
 | `--project`       | `str` | `"Experiments"`              | Output directory                       | Keep consistent with Steps 1–5                 |
-| `--perturbations` | `str` | `"gaussian,brightness,blur"` | Comma-separated perturbation names     | Start with 3–4 clinically relevant ones        |
+| `--perturbations` | `str` | `"gaussian,brightness,jpeg"` | Comma-separated perturbation names     | Start with 3–4 clinically relevant ones        |
 | `--levels`        | `str` | `"5,10,20"`                  | Comma-separated numeric levels         | Match perturbation semantics (see table above) |
 | `--batch`         | `int` | `8`                          | Inference batch size                   | Increase (16–32) on GPUs; reduce if OOM        |
 | `--maxSamples`    | `int` | `200`                        | Max test images to perturb/evaluate    | ≥100 for stable stats; 500+ for publication    |
@@ -98,7 +97,7 @@ python Step_6_Robustness.py \
   --dataset "PH2-YOLO" \
   --project "Test" \
   --model "Test/Step1/Tuning/yolov8m-cls_LightAug" \
-  --perturbations "gaussian,brightness,jpeg,blur" \
+  --perturbations "gaussian,brightness,jpeg,jpeg" \
   --levels "5,10,20,30" \
   --batch 16 \
   --maxSamples 500
@@ -223,7 +222,7 @@ safe to deploy — regardless of clean-test performance.**
 
 ## 🛡️ Recommended Robustness Workflow
 
-1. **Run Step 6** with clinically relevant perturbations (`jpeg`, `brightness`, `blur`).
+1. **Run Step 6** with clinically relevant perturbations (`jpeg`, `brightness`, `jpeg`).
 2. **Identify top risk**: Which perturbation causes largest accuracy drop?
 3. **Mitigate**:
     - ✅ **Short-term**: Add perturbation to training augmentation (Step 1)

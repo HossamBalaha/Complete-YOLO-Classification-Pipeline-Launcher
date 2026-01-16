@@ -689,9 +689,9 @@ def Step5Args():
 # ---------------------------------------------------------------------
 # STEP 6: Robustness (perturbation testing)
 # Purpose: Run model(s) under a set of input perturbations and levels to measure
-#          performance degradation (e.g., gaussian noise, blur, brightness).
+#          performance degradation (e.g., gaussian noise, jpeg, brightness).
 # Key args: --dataset, --model, --perturbations (csv), --levels (csv), --batch, --maxSamples, --dpi
-# Example: --perturbations "gaussian,brightness,blur" --levels "5,10,20"
+# Example: --perturbations "gaussian,brightness,jpeg" --levels "5,10,20"
 # ---------------------------------------------------------------------
 def Step6Args():
   parser = argparse.ArgumentParser(description="Robustness testing for classification models.")
@@ -719,10 +719,10 @@ def Step6Args():
   parser.add_argument(
     "--perturbations",
     type=str,
-    default="gaussian,brightness,blur",
+    default="gaussian,brightness,jpeg",
     help=(
-      "Comma-separated perturbations to run (supported: gaussian, brightness, blur, jpeg, etc.). "
-      "Example: 'gaussian,brightness,blur' to test those three types. "
+      "Comma-separated perturbations to run (supported: gaussian, brightness, jpeg, jpeg, etc.). "
+      "Example: 'gaussian,brightness,jpeg' to test those three types. "
       "Use 'all' to run all built-in perturbations. "
       "Options are 'gaussian', 'brightness', 'jpeg', 'speckle', 'saltPepper', 'contrast', 'shotNoise'."
     )

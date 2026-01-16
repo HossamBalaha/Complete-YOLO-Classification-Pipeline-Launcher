@@ -64,6 +64,38 @@ DEFAULT_YOLO_MODELS_CLASSIFICATION = [
   "yolo11x-cls.pt",
 ]
 
+ALL_PERTURBATIONS = [
+  "gaussian", "brightness", "jpeg", "speckle",
+  "saltPepper", "contrast", "shotNoise",
+  "motionBlur", "downscale", "occlusion", "colorJitter", "fog",
+  "snow", "spatter", "glassBlur", "pixelate", "saturate",
+  "zoomBlur", "shadow",
+]
+
+# Map perturbation name to handler function.
+PERTURBATION_MAP = {
+  "baseline"   : lambda im, lv, p: im,
+  "gaussian"   : lambda im, lv, p: AddGaussianNoise(im, sigma=lv, seed=p),
+  "brightness" : lambda im, lv, p: ChangeBrightness(im, factor=lv),
+  "jpeg"       : lambda im, lv, p: ApplyJPEGCompression(im, quality=int(max(1, min(95, int(lv))))),
+  "speckle"    : lambda im, lv, p: AddSpeckleNoise(im, var=lv, seed=p),
+  "saltPepper" : lambda im, lv, p: AddSaltPepperNoise(im, amount=lv, seed=p),
+  "contrast"   : lambda im, lv, p: ChangeContrast(im, factor=lv),
+  "shotNoise"  : lambda im, lv, p: AddShotNoise(im, scale=lv, seed=p),
+  "motionBlur" : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
+  "downscale"  : lambda im, lv, p: DownscaleImage(im, lv),
+  "occlusion"  : lambda im, lv, p: OccludeImage(im, lv),
+  "colorJitter": lambda im, lv, p: ColorJitter(im, lv),
+  "fog"        : lambda im, lv, p: FogImage(im, lv),
+  "snow"       : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.5, lv), seed=p),
+  "spatter"    : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.3, lv), seed=p),
+  "glassBlur"  : lambda im, lv, p: PixelateImage(im, max(1, int(lv))).filter(ImageFilter.GaussianBlur(radius=1)),
+  "pixelate"   : lambda im, lv, p: PixelateImage(im, lv),
+  "saturate"   : lambda im, lv, p: SaturateImage(im, lv),
+  "zoomBlur"   : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
+  "shadow"     : lambda im, lv, p: Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), min(0.7, lv * 0.02)),
+}
+
 # Ensure all prints flush by default to make logs appear promptly.
 # Save the original built-in print function for delegation.
 _original_print = print
@@ -459,3 +491,62 @@ def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
       print(f"Loaded hyperparameters for config: {configName}")
       return config
   raise ValueError(f"Configuration '{configName}' not found in {hparamsJsonPath}")
+
+
+def LoadTestImages(testDir: Path, maxSamples: int = 200):
+  '''Collect test images under class subfolders and return (images, classNames).
+
+  Returns a list of Path objects and the ordered list of class names.
+  '''
+  classDirs = sorted([d for d in testDir.iterdir() if d.is_dir()])
+  if (len(classDirs) == 0):
+    raise FileNotFoundError("No class subdirectories found under test split.")
+  classNames = [d.name for d in classDirs]
+  images = []
+  # Collect image file paths only (EvaluateOnPerturbations expects Path objects).
+  for classDir in classDirs:
+    classImages = sorted([
+      p for p in classDir.iterdir()
+      if (p.is_file() and p.suffix.lower() in IMAGE_SUFFIXES)
+    ])
+    images.extend(classImages)
+
+  if (len(images) == 0):
+    raise FileNotFoundError(f"No images found under test split: {testDir}")
+  images = sorted(images)
+  return images[:maxSamples], classNames
+
+
+def BatchPredict(model, images, batchSize: int = 8):
+  try:
+    preds = [model.predict(img, verbose=False) for img in images]
+    if not isinstance(preds, list):
+      try:
+        if (len(preds) == len(images)):
+          return [preds[i] for i in range(len(preds))]
+        else:
+          return [preds] * len(images)
+      except Exception:
+        return [preds] * len(images)
+    return preds
+  except Exception:
+    out = []
+    for img in images:
+      try:
+        out.append(model.predict(np.array(img), verbose=False))
+      except Exception:
+        out.append(None)
+    # Flatten single-item results
+    final = []
+    for item in out:
+      if (not isinstance(item, list)):
+        try:
+          if (len(item) == 1):
+            final.append(item[0])
+          else:
+            final.append(item)
+        except Exception:
+          final.append(item)
+      else:
+        final.extend(item)
+    return final

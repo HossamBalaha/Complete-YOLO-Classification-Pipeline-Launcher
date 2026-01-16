@@ -1,4 +1,4 @@
-import json, csv
+import json, csv, sys
 import numpy as np
 import matplotlib.pyplot as plt
 from datetime import datetime, timezone
@@ -25,22 +25,13 @@ def main():
   # Build project directory path from arguments.
   projectDir = Path(args.project.strip())
 
-  # Define the default list of perturbations to test.
-  allPerturbations = [
-    "gaussian", "brightness", "jpeg", "speckle",
-    "saltPepper", "contrast", "shotNoise",
-    "motionBlur", "downscale", "occlusion", "colorJitter", "fog",
-    "snow", "spatter", "glassBlur", "pixelate", "saturate",
-    "zoomBlur", "shadow",
-  ]
-
   allLevels = [0.1, 0.2, 0.3, 10, 20, 30, 40, 50]
 
   # Parse perturbations argument and fallback to all if parsing fails.
   try:
     # Check if the user requested all perturbations.
     if ("all" in args.perturbations.lower().strip()):
-      perturbations = allPerturbations
+      perturbations = ALL_PERTURBATIONS
     else:
       perturbations = [p.strip() for p in args.perturbations.split(",") if (p.strip())]
   except Exception:
@@ -51,7 +42,7 @@ def main():
     # Show received perturbation input.
     print(f"Received: {args.perturbations}; will use all perturbations.")
     # Fallback to the default full list of perturbations.
-    perturbations = allPerturbations
+    perturbations = ALL_PERTURBATIONS
   # Announce which perturbations will be used.
   # Show the chosen perturbations.
   print(f"Using perturbations: {perturbations}")
@@ -82,7 +73,7 @@ def main():
     # Notify missing dataset directory.
     print(f"ERROR: Specified dataset directory does not exist: {datasetDir}")
     # Exit the step early when dataset folder is missing.
-    return
+    sys.exit(1)
 
   # Validate that project directory exists.
   if (not projectDir.exists()):
@@ -90,7 +81,7 @@ def main():
     # Notify missing project directory.
     print(f"ERROR: Specified project directory does not exist: {projectDir}")
     # Exit the step early when project folder is missing.
-    return
+    sys.exit(1)
 
   # Validate that perturbations list is not empty.
   if (not perturbations):
@@ -98,7 +89,7 @@ def main():
     # Notify empty perturbation selection.
     print("ERROR: No perturbations specified.")
     # Exit the step early when there are no perturbations.
-    return
+    sys.exit(1)
 
   # Validate that levels list is not empty.
   if (not levels):
@@ -106,7 +97,7 @@ def main():
     # Notify empty levels selection.
     print("ERROR: No perturbation levels specified.")
     # Exit the step early when there are no levels.
-    return
+    sys.exit(1)
 
   # Print some context about the run.
   # Display dataset directory.
@@ -171,6 +162,7 @@ def main():
       print(f"Skipping run (no weights found): {run}")
       # Continue to the next run in the loop.
       continue
+
     # Announce evaluation start for the current run.
     # Notify that evaluation is starting for this run.
     print(f"Evaluating robustness for run: {run}")
@@ -206,10 +198,9 @@ def main():
     # Wrap evaluation per run in a try/except to continue on errors.
     try:
       # Run the evaluation across the requested perturbations and levels.
-      reportPath = EvaluateOnPerturbations(
+      reportPath = Step6EvaluateOnPerturbations(
         datasetDir,
         runModelPath,
-        projectDir,
         storeDir,
         perturbations,
         levels,
@@ -245,8 +236,6 @@ def main():
       overallAccs = []
       # Initialize the list that will hold per-perturbation summaries.
       perturbSummaries = []
-      # Initialize storage for per-perturbation detailed entries.
-      perPerturbDetails = []
       # Iterate through perturbations reported by the evaluation tool.
       for perturbEntry in perturbList:
         # Extract the perturbation name from the report entry using fallback keys.
