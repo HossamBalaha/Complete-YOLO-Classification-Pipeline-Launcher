@@ -6,7 +6,7 @@ torch>=2.0.0
 torchvision>=0.15.0
 
 # YOLO11 and Computer Vision
-ultralytics>=8.0.0
+ultralytics>=8.*
 
 # Data Processing
 numpy>=1.21.0

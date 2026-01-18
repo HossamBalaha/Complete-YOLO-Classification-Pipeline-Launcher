@@ -146,11 +146,12 @@ def main():
             "originalSizeMB"  : origMb,
             "compressedSizeMB": compMb,
             "latencyAvgMS"    : latency,
-            "artifact"        : str(target) if target else None,
+            "artifact"        : str(target) if (target) else None,
           }
           out = artDir / f"Compression.json"
-          with open(out, "w", encoding="utf-8") as f:
-            json.dump(rep, f, indent=2)
+          # with open(out, "w", encoding="utf-8") as f:
+          #   json.dump(rep, f, indent=2)
+          DumpJsonFile(str(out), rep)
           print(f"Wrote compression report: {out}")
           reportEntries.append(rep)
           results.append(str(out))
@@ -247,13 +248,8 @@ def main():
 
       lines.append("")
       lines.append("Notes and cautions:")
-      lines.append(
-        "- Measured latency is a runtime estimate; "
-        "test in your target environment to confirm."
-      )
-      lines.append(
-        "- Always re-evaluate model accuracy after compression (especially for pruning and quantization)."
-      )
+      lines.append("- Measured latency is a runtime estimate; test in your target environment to confirm.")
+      lines.append("- Always re-evaluate model accuracy after compression (especially for pruning and quantization).")
       lines.append(
         "- If compressed size is similar to original but latency worsens, "
         "prefer the original model or try alternative compression techniques."
@@ -338,6 +334,29 @@ def main():
       plt.savefig(figPath, dpi=args.dpi)
       plt.close()
       print(f"Interpretation figure written to: {figPath}")
+    except Exception:
+      pass
+
+    # Plot a bar plot for each method showing size reduction and latency.
+    try:
+      for method, entries in perMethod.items():
+        labels = [str(int(e["level"] * 100)) for e in entries]
+        origs = [e["orig"] for e in entries]
+        comps = [e["comp"] for e in entries]
+        lats = [e["lat"] for e in entries]
+        figPath = storeDir / f"Interpretation_{method}.png"
+        plt.figure(figsize=(10, 5))
+        x = range(len(labels))
+        plt.bar([i - 0.2 for i in x], origs, width=0.3, label="Original (MB)")
+        plt.bar([i + 0.2 for i in x], comps, width=0.3, label="Compressed (MB)")
+        plt.plot(x, lats, color="red", marker="o", label="Latency (ms)")
+        plt.xticks(x, labels)
+        plt.legend()
+        plt.title(f"Compression results for method: {method}")
+        plt.tight_layout()
+        plt.savefig(figPath, dpi=args.dpi)
+        plt.close()
+        print(f"Interpretation figure for method '{method}' written to: {figPath}")
     except Exception:
       pass
 

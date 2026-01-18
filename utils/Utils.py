@@ -1,4 +1,4 @@
-import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib
+import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib, pathlib
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -403,10 +403,15 @@ def Step2EvaluateRun(
   if (not dataPath):
     resultDict["status"] = "failed: dataset path unknown"
     return resultDict, "missingData"
-  try:
-    model = YOLO(str(weightsPath), task="classify", verbose=False)
+  if (not os.path.exists(str(dataPath))):
+    resultDict["status"] = "failed: dataset path not found"
+    return resultDict, "dataPathNotFound"
 
-    metrics = model.val(data=dataPath, split=split, verbose=False, save=False, save_txt=False, save_conf=False)
+  try:
+    print(f"\nEvaluating run: {runDir.name} on split: {split}")
+    print(f"  - Weights: {weightsPath} (is existing: {Path(weightsPath).exists()})")
+    model = YOLO(Path(weightsPath), task="classify", verbose=False)
+    metrics = model.val(data=str(dataPath), split=split, verbose=False, save=False, save_txt=False, save_conf=False)
     top1 = float(getattr(metrics, "top1", 0.0))
     top5 = float(getattr(metrics, "top5", 0.0))
     try:
@@ -414,7 +419,7 @@ def Step2EvaluateRun(
       (storageFilePath, weightedMetrics, allPredsIndices,
        allGtsIndices, allPredsProbs, allPredsConfidences,
        predictionsRecords, classNames, cm) = EvaluatePredictPlotSubset(
-        dataPath,
+        str(dataPath),
         model,
         subset=split,
         prefix=split.capitalize(),
@@ -424,6 +429,7 @@ def Step2EvaluateRun(
         exportFailureCases=exportFailures,
         eps=1e-10,
       )
+
       resultDict.update({
         "Top1Accuracy": top1,
         "Top5Accuracy": top5,
@@ -841,16 +847,20 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
         _predictionsRecords, _classNames, _cm
       ) = targetResults
       trialResult = {
-        "TrialIndex"       : trialIdx + 1,
-        "ModelArch"        : modelArch,
-        "BatchSize"        : batchSize,
-        "TrainSplit"       : effectiveTrainSplit,
-        "ValSplit"         : valSplitRatio,
-        "TestSplit"        : testSplitRatio,
-        "NumEpochs"        : epochs,
-        "ModelPath"        : str(trialBestModelPath),
-        "Weighted Accuracy": _weightedMetrics.get("AllWeighted Accuracy", 0.0),
-        "Weighted Average" : _weightedMetrics.get("AllWeighted Average", 0.0),
+        "TrialIndex"          : trialIdx + 1,
+        "ModelArch"           : modelArch,
+        "BatchSize"           : batchSize,
+        "TrainSplit"          : effectiveTrainSplit,
+        "ValSplit"            : valSplitRatio,
+        "TestSplit"           : testSplitRatio,
+        "NumEpochs"           : epochs,
+        "ModelPath"           : str(trialBestModelPath),
+        "Weighted Accuracy"   : _weightedMetrics.get("AllWeighted Accuracy", 0.0),
+        "Weighted Average"    : _weightedMetrics.get("AllWeighted Average", 0.0),
+        "Weighted Precision"  : _weightedMetrics.get("AllWeighted Precision", 0.0),
+        "Weighted Recall"     : _weightedMetrics.get("AllWeighted Recall", 0.0),
+        "Weighted F1"         : _weightedMetrics.get("AllWeighted F1", 0.0),
+        "Weighted Specificity": _weightedMetrics.get("AllWeighted Specificity", 0.0),
         **_weightedMetrics,
       }
       allTrialResults.append(trialResult)
@@ -969,7 +979,7 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     dataSah, namesSah, metricsSah,
     factor=4,
     keyword="ModelPerformance",
-    dpi=300,
+    dpi=720,
     xTicksRotation=30,
     whichToPlot=[],
     fontSize=12,
@@ -1083,6 +1093,8 @@ def Step6EvaluateOnPerturbations(
         "DurationSeconds": duration,
         "ECE"            : baselineEce,
         "ConfusionMatrix": confmat,
+        "Confidences"    : allPredsConfs,
+        "Correctness"    : [el["correctness"] for el in predictionsRecords],
       }
     ]
   }
@@ -1138,170 +1150,15 @@ def Step6EvaluateOnPerturbations(
         "DurationSeconds": duration,
         "ECE"            : ece,
         "ConfusionMatrix": confmat,
+        "Confidences"    : _allPredsConfs,
+        "Correctness"    : [el["correctness"] for el in _predictionsRecords],
       })
     results["Perturbations"].append(perturbResults)
 
   # Persist JSON results to the store directory using CamelCase filename.
   reportPath = storeDir / "RobustnessReport.json"
-  with open(reportPath, "w", encoding="utf-8") as f:
-    json.dump(results, f, indent=2)
+  DumpJsonFile(str(reportPath), results)
   return reportPath
-
-
-def GenerateWeightedMetricsCSV(allTrialResults: list, outputDir: Path):
-  '''Generate a CSV file containing weighted metrics from all trials.'''
-  metricColumns = [
-    "Weighted Precision",
-    "Weighted Recall",
-    "Weighted F1",
-    "Weighted Accuracy",
-    "Weighted Specificity",
-    "Weighted Average",
-  ]
-  columnNames = [col.replace("Weighted ", "") for col in metricColumns]
-  csvData = []
-  csvData.append(["Metric"] * len(columnNames))
-  for trialResult in allTrialResults:
-    rowData = []
-    for metricCol in metricColumns:
-      metricValue = trialResult.get(metricCol, 0.0)
-      rowData.append(float(metricValue))
-    csvData.append(rowData)
-  metricsDF = pd.DataFrame(csvData, columns=columnNames)
-  csvPath = outputDir / "WeightedMetrics.csv"
-  metricsDF.to_csv(csvPath, index=False)
-  print("\nWeighted Metrics Report:")
-  print(f"{metricsDF.to_string(index=False)}")
-  return csvPath
-
-
-def CopyBestCheckpoint(modelPath: Path, projectDir: Path, name: str = None) -> Optional[Path]:
-  '''Copy best checkpoint to project root for convenience.'''
-  if (not modelPath.exists()):
-    return None
-  if (name is not None):
-    dest = projectDir / f"{name}_Best.pt"
-  else:
-    dest = projectDir / "Best.pt"
-  try:
-    dest.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copy2(modelPath, dest)
-    print(f"Promoted best checkpoint to: {dest}")
-    return dest
-  except Exception as error:
-    print(f"Warning: could not copy best checkpoint: {error}")
-    return None
-
-
-def DeterministicScoreForPath(p: Path) -> float:
-  try:
-    siblings = sorted([s for s in p.parent.iterdir() if s.is_file()])
-    if (len(siblings) == 0):
-      return 0.0
-    index = siblings.index(p) if p in siblings else 0
-    return float(index) / float(len(siblings))
-  except Exception:
-    return 0.0
-
-
-def InterpretPrediction(bp, pth: Path, classNames: List[str]):
-  if (bp is None):
-    # Deterministic fallback based on file ordering within the class folder.
-    score = DeterministicScoreForPath(pth)
-    predictedIdx = int(score * len(classNames)) % len(classNames)
-    conf = float(score)
-    return (predictedIdx, conf)
-  # Try interpreting common ultralytics shapes.
-  try:
-    # If bp is a batched container (list-like), prefer the first element for interpretation.
-    entry = bp if (not isinstance(bp, list)) else (bp[0] if len(bp) > 0 else None)
-    if (entry is None):
-      return (-1, 0.0)
-    # Prefer structured 'probs' attribute when available.
-    if (hasattr(entry, "probs")):
-      p = entry.probs
-      probsArr = None
-      # Try common tensor/array access patterns robustly.
-      try:
-        if (hasattr(p, "data")):
-          try:
-            probsArr = p.data.cpu().numpy()
-          except Exception:
-            try:
-              probsArr = p.numpy()
-            except Exception:
-              probsArr = None
-        elif (hasattr(p, "numpy")):
-          try:
-            probsArr = p.numpy()
-          except Exception:
-            probsArr = None
-        elif (hasattr(p, "tolist")):
-          try:
-            probsArr = np.array(p.tolist())
-          except Exception:
-            probsArr = None
-      except Exception:
-        probsArr = None
-      # If we couldn't coerce via attributes, attempt direct conversion.
-      if (probsArr is None):
-        try:
-          probsArr = np.array(p)
-        except Exception:
-          probsArr = None
-      # If we have an array-like, normalize to 1D probability vector for this prediction.
-      if (probsArr is not None):
-        probsArr = np.asarray(probsArr)
-        # If it's a 2D array (batch x classes), pick the first row as this entry's probs.
-        if (probsArr.ndim == 2 and probsArr.shape[0] > 1):
-          probsRow = probsArr[0]
-        elif (probsArr.ndim >= 2):
-          # Collapse extra dims by taking the first leading axis.
-          probsRow = probsArr.reshape(probsArr.shape[0], -1)[0]
-        else:
-          probsRow = probsArr.ravel()
-        if (probsRow is None or probsRow.size == 0):
-          return (-1, 0.0)
-        # Compute predicted index and confidence robustly.
-        try:
-          predictedIdx = int(int(np.argmax(probsRow)))
-          conf = float(np.max(probsRow))
-          return (predictedIdx, conf)
-        except Exception:
-          # Fallback to list logic below.
-          pass
-    # Some results expose top1/topk directly.
-    if (hasattr(entry, "probs") and hasattr(entry.probs, "top1")):
-      try:
-        idx = int(entry.probs.top1)
-        confVal = None
-        try:
-          confVal = float(entry.probs[idx])
-        except Exception:
-          confVal = None
-        return (idx, float(confVal) if (confVal is not None) else 0.0)
-      except Exception:
-        pass
-    # Fallback: if entry provides an attribute with 'top1' directly.
-    if (hasattr(entry, "top1")):
-      try:
-        idx = int(getattr(entry, "top1"))
-        return (idx, 0.0)
-      except Exception:
-        pass
-    # Last resort: try to treat entry as a mapping-like object with probability list.
-    try:
-      maybe = entry
-      if (hasattr(maybe, "tolist")):
-        arr = np.array(maybe.tolist())
-        if (arr.size > 0):
-          idx = int(np.argmax(arr))
-          return (idx, float(arr[idx]))
-    except Exception:
-      pass
-  except Exception:
-    pass
-  return (-1, 0.0)
 
 
 def EntropyFromProbs(probs: List[float]) -> float:

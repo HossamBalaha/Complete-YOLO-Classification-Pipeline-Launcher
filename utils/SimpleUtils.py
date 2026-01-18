@@ -1,6 +1,12 @@
-import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib
+import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib, logging, pathlib
 
 matplotlib.use("Agg")  # Use non-interactive backend for matplotlib.
+# https://github.com/ultralytics/yolov5/issues/13625
+sys.modules["pathlib._local"] = pathlib
+if (os.name == "nt"):
+  pathlib.PosixPath = pathlib.WindowsPath
+else:
+  pathlib.WindowsPath = pathlib.PosixPath
 
 import numpy as np
 import pandas as pd
@@ -550,3 +556,48 @@ def BatchPredict(model, images, batchSize: int = 8):
       else:
         final.extend(item)
     return final
+
+
+def GenerateWeightedMetricsCSV(allTrialResults: list, outputDir: Path):
+  '''Generate a CSV file containing weighted metrics from all trials.'''
+  metricColumns = [
+    "Weighted Precision",
+    "Weighted Recall",
+    "Weighted F1",
+    "Weighted Accuracy",
+    "Weighted Specificity",
+    "Weighted Average",
+  ]
+  columnNames = [col.replace("Weighted ", "") for col in metricColumns]
+  csvData = []
+  csvData.append(["Metric"] * len(columnNames))
+  for trialResult in allTrialResults:
+    rowData = []
+    for metricCol in metricColumns:
+      metricValue = trialResult.get(metricCol, 0.0)
+      rowData.append(float(metricValue))
+    csvData.append(rowData)
+  metricsDF = pd.DataFrame(csvData, columns=columnNames)
+  csvPath = outputDir / "WeightedMetrics.csv"
+  metricsDF.to_csv(csvPath, index=False)
+  print("\nWeighted Metrics Report:")
+  print(f"{metricsDF.to_string(index=False)}")
+  return csvPath
+
+
+def CopyBestCheckpoint(modelPath: Path, projectDir: Path, name: str = None) -> Optional[Path]:
+  '''Copy best checkpoint to project root for convenience.'''
+  if (not modelPath.exists()):
+    return None
+  if (name is not None):
+    dest = projectDir / f"{name}_Best.pt"
+  else:
+    dest = projectDir / "Best.pt"
+  try:
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(modelPath, dest)
+    print(f"Promoted best checkpoint to: {dest}")
+    return dest
+  except Exception as error:
+    print(f"Warning: could not copy best checkpoint: {error}")
+    return None

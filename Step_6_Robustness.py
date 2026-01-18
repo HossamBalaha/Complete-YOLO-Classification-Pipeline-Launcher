@@ -6,6 +6,7 @@ from HMB.Initializations import SeedEverything
 from Args import Step6Args
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
+from HMB.PlotsHelper import *
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -275,7 +276,6 @@ def main():
             "Accuracy"      : float(acc),
             "Samples"       : int(samples),
             "ECE"           : ece,
-            # Optional fields that some reports may include (defensive).
             "PerClass"      : levelEntry.get("per_class") or levelEntry.get("PerClass"),
             "MeanConfidence": levelEntry.get("mean_confidence") or levelEntry.get("MeanConfidence"),
             "Confidences"   : levelEntry.get("confidences") or levelEntry.get("Confidences"),
@@ -452,9 +452,7 @@ def main():
         extPath = storeDir / "RobustnessReportExtended.json"
         # Attach the extended metrics under a CamelCase key in the original report object.
         report["RobustnessMetrics"] = extendedMetrics
-        # Write the extended report file.
-        with open(extPath, "w", encoding="utf-8") as ef:
-          json.dump(report, ef, indent=2)
+        DumpJsonFile(str(extPath), report)
         # Announce that the extended metrics file was saved.
         # Show the extended metrics path.
         print(f"Extended robustness metrics saved to: {extPath}")
@@ -483,37 +481,34 @@ def main():
         # Write per-level CSV if we have rows.
         if (perLevelRows):
           csvPath = storeDir / "RobustnessResults.csv"
-          with open(csvPath, "w", newline="", encoding="utf-8") as cf:
-            writer = csv.writer(cf)
-            writer.writerow(perLevelHeader)
-            for row in perLevelRows:
-              writer.writerow(row)
+          AppendOrCreateNewCSV(
+            str(csvPath),  # Path to the CSV file.
+            perLevelRows,  # Data to append or create.
+            header=perLevelHeader,  # Header for the CSV file.
+            mode="a",  # Mode to open the file (default is append).
+          )
           print(f"Per-level robustness results CSV saved to: {csvPath}")
 
         # Export per-perturbation summary (using computed extended metrics) to CSV for easy ranking.
         summaryRows = []
-        summaryHeader = ["Perturbation", "MeanAcc", "BestAcc", "WorstAcc", "MceLike", "Auc", "NormAuc", "MeanEce",
-                         "MeanConfidence", "MeanLatencyMs"]
+        summaryHeader = [
+          "Perturbation", "MeanAcc", "BestAcc", "WorstAcc", "MceLike", "Auc",
+          "NormAuc", "MeanEce", "MeanConfidence", "MeanLatencyMs"
+        ]
         for rec in extendedMetrics.get("PerPerturbMetrics", []):
           summaryRows.append([
-            rec.get("Perturbation"),
-            rec.get("MeanAcc"),
-            rec.get("BestAcc"),
-            rec.get("WorstAcc"),
-            rec.get("MceLike"),
-            rec.get("Auc"),
-            rec.get("NormAuc"),
-            rec.get("MeanEce"),
-            rec.get("MeanConfidence"),
-            rec.get("MeanLatencyMs"),
+            rec.get("Perturbation"), rec.get("MeanAcc"), rec.get("BestAcc"), rec.get("WorstAcc"),
+            rec.get("MceLike"), rec.get("Auc"), rec.get("NormAuc"), rec.get("MeanEce"),
+            rec.get("MeanConfidence"), rec.get("MeanLatencyMs"),
           ])
         if (summaryRows):
           summaryCsv = storeDir / "RobustnessSummary.csv"
-          with open(summaryCsv, "w", newline="", encoding="utf-8") as sf:
-            writer = csv.writer(sf)
-            writer.writerow(summaryHeader)
-            for r in summaryRows:
-              writer.writerow(r)
+          AppendOrCreateNewCSV(
+            str(summaryCsv),  # Path to the CSV file.
+            summaryRows,  # Data to append or create.
+            header=summaryHeader,  # Header for the CSV file.
+            mode="a",  # Mode to open the file (default is append).
+          )
           print(f"Per-perturbation summary CSV saved to: {summaryCsv}")
 
         # Ensure perturbNames and orderedLevelLabels exist for downstream plots even if heatmap fails.
@@ -546,73 +541,78 @@ def main():
             except Exception:
               heatMat[i, j] = np.nan
 
-          # Plot the heatmap using matplotlib.
-          figHeat, axHeat = plt.subplots(
-            figsize=(int(max(6, len(orderedLevelLabels) * 0.6)), int(max(4, len(perturbNames) * 0.4))))
-          cax = axHeat.imshow(heatMat, aspect="auto", interpolation="nearest", cmap="viridis", vmin=0.0, vmax=1.0)
-          # Configure ticks and labels.
-          axHeat.set_yticks(np.arange(len(perturbNames)))
-          axHeat.set_yticklabels(perturbNames)
-          axHeat.set_xticks(np.arange(len(orderedLevelLabels)))
-          axHeat.set_xticklabels(orderedLevelLabels, rotation=45, ha="right")
-          axHeat.set_xlabel("Level")
-          axHeat.set_ylabel("Perturbation")
-          axHeat.set_title("Accuracy Heatmap (Top-1) by Perturbation and Level")
-          # Add colorbar and annotate cells with values for readability.
-          figHeat.colorbar(cax, ax=axHeat, label="Top-1 Accuracy")
-          for i in range(heatMat.shape[0]):
-            for j in range(heatMat.shape[1]):
-              val = heatMat[i, j]
-              if (not np.isnan(val)):
-                axHeat.text(j, i, f"{val:.2f}", ha="center", va="center", color="white", fontsize=7)
-          heatPath = storeDir / "AccuracyHeatmap.png"
-          figHeat.tight_layout()
-          figHeat.savefig(str(heatPath), dpi=getattr(args, "dpi", 300), bbox_inches="tight")
-          plt.close(figHeat)
-          print(f"Accuracy heatmap saved to: {heatPath}")
+          PlotHeatmap(
+            data=heatMat,
+            rowLabels=perturbNames,
+            colLabels=orderedLevelLabels,
+            title="Accuracy Heatmap (Top-1) by Perturbation and Level",
+            xlabel="Level",
+            ylabel="Perturbation",
+            cmap="viridis",
+            vmin=0.0,
+            vmax=1.0,
+            valueFormat="{:.2f}",
+            savePath=storeDir / "AccuracyHeatmap.png",
+            dpi=getattr(args, "dpi", 300),
+          )
         except Exception as heatErr:
           print(f"Warning: Failed to generate accuracy heatmap: {heatErr}")
 
-        # Create a bar chart for mCE-like metric per perturbation to prioritize robustness fixes.
-        try:
-          mceVals = [rec.get("MceLike") if (rec.get("MceLike") is not None) else 0.0 for rec in
-                     extendedMetrics.get("PerPerturbMetrics", [])]
-          names = [rec.get("Perturbation") for rec in extendedMetrics.get("PerPerturbMetrics", [])]
-          if (names and any([v is not None for v in mceVals])):
-            figMce, axMce = plt.subplots(figsize=(int(max(6, len(names) * 0.5)), 4))
-            axMce.bar(range(len(names)), mceVals, color="tab:orange", alpha=0.9)
-            axMce.set_xticks(range(len(names)))
-            axMce.set_xticklabels(names, rotation=45, ha="right")
-            axMce.set_ylabel("Mean relative error (mCE-like)")
-            axMce.set_title("mCE-like Metric by Perturbation")
-            mcePath = storeDir / "McePerPerturbation.png"
-            figMce.tight_layout()
-            figMce.savefig(str(mcePath), dpi=getattr(args, "dpi", 300), bbox_inches="tight")
-            plt.close(figMce)
-            print(f"mCE bar chart saved to: {mcePath}")
-        except Exception as mceErr:
-          print(f"Warning: Failed to generate mCE bar chart: {mceErr}")
+        # Extract mCE-like values and perturbation names from extended metrics.
+        mceVals = [
+          rec.get("MceLike") if (rec.get("MceLike") is not None) else 0.0
+          for rec in extendedMetrics.get("PerPerturbMetrics", [])
+        ]
+        names = [rec.get("Perturbation") for rec in extendedMetrics.get("PerPerturbMetrics", [])]
 
-        # Create a per-class accuracy bar chart when per-class summary is available.
-        try:
-          pcSummary = extendedMetrics.get("PerClassSummary") or {}
-          if (pcSummary):
-            classNamesList = list(pcSummary.keys())
-            classMeans = [pcSummary[c]["MeanAcc"] if (pcSummary[c].get("MeanAcc") is not None) else 0.0 for c in
-                          classNamesList]
-            figCls, axCls = plt.subplots(figsize=(max(6, len(classNamesList) * 0.4), 4))
-            axCls.bar(range(len(classNamesList)), classMeans, color="tab:green", alpha=0.85)
-            axCls.set_xticks(range(len(classNamesList)))
-            axCls.set_xticklabels(classNamesList, rotation=45, ha="right")
-            axCls.set_ylabel("Mean Accuracy")
-            axCls.set_title("Per-Class Mean Accuracy (Weighted)")
-            clsPath = storeDir / "PerClassAccuracy.png"
-            figCls.tight_layout()
-            figCls.savefig(str(clsPath), dpi=getattr(args, "dpi", 300), bbox_inches="tight")
-            plt.close(figCls)
-            print(f"Per-class accuracy figure saved to: {clsPath}")
-        except Exception as clsErr:
-          print(f"Warning: Failed to generate per-class accuracy figure: {clsErr}")
+        # Check if data is valid and non-empty.
+        if (names and any(v is not None for v in mceVals)):
+          # Define output path with CamelCase filename.
+          mcePath = storeDir / "McePerPerturbation.png"
+          # Call generic bar chart function.
+          try:
+            PlotBarChart(
+              values=mceVals,
+              labels=names,
+              title="mCE-like Metric by Perturbation",
+              ylabel="Mean relative error (mCE-like)",
+              savePath=mcePath,
+              color="tab:orange",
+              alpha=0.9,
+              dpi=getattr(args, "dpi", 300),
+            )
+          except Exception as mceErr:
+            # Log warning if plotting fails.
+            print(f"Warning: Failed to generate mCE bar chart: {mceErr}")
+
+        # Retrieve per-class summary dictionary.
+        pcSummary = extendedMetrics.get("PerClassSummary") or {}
+
+        # Proceed only if summary is non-empty.
+        if (pcSummary):
+          # Extract class names and their mean accuracies.
+          classNamesList = list(pcSummary.keys())
+          classMeans = [
+            pcSummary[c].get("MeanAcc") if (pcSummary[c].get("MeanAcc") is not None) else 0.0
+            for c in classNamesList
+          ]
+          # Define output path with CamelCase filename.
+          clsPath = storeDir / "PerClassAccuracy.png"
+          # Call generic bar chart function.
+          try:
+            PlotBarChart(
+              values=classMeans,
+              labels=classNamesList,
+              title="Per-Class Mean Accuracy (Weighted)",
+              ylabel="Mean Accuracy",
+              savePath=clsPath,
+              color="tab:green",
+              alpha=0.85,
+              dpi=getattr(args, "dpi", 300),
+            )
+          except Exception as clsErr:
+            # Log warning if plotting fails.
+            print(f"Warning: Failed to generate per-class accuracy figure: {clsErr}")
 
         # Create an ECE heatmap analogous to the accuracy heatmap to visualize calibration issues.
         try:
@@ -731,7 +731,8 @@ def main():
                 try:
                   confArr = np.array(confidences, dtype=float)
                   corrArr = np.array(correctness, dtype=float)
-                  # If correctness looks like labels (not 0/1), attempt to convert to binary correctness by comparing pred vs gt if both provided.
+                  # If correctness looks like labels (not 0/1), attempt to convert to binary
+                  # correctness by comparing pred vs gt if both provided.
                   if (corrArr.ndim == 1 and set(np.unique(corrArr)) - {0.0, 1.0}):
                     # Not binary; assume it is predictions or labels - cannot compute reliability directly.
                     # Skip unless user provides explicit binary correctness vector.
@@ -778,13 +779,17 @@ def main():
                       print(f"Reliability diagram saved for {pName} level {lvlLabel}")
                 except Exception as relEx:
                   print(f"Warning: Failed to generate reliability diagram for {pName} level {lvlLabel}: {relEx}")
+              else:
+                # Skip reliability diagram generation if data not available.
+                print(f"Skipping reliability diagram for {pName} level {lvlLabel} due to missing data.")
+                print(
+                  f"  Confidences present: {confidences is not None}, Correctness present: {correctness is not None}")
         except Exception:
           # Do not fail the rest of the saving process if per-level diagnostics fail.
-          pass
-
+          print("Warning: Failed to generate per-level confusion matrices or reliability diagrams.")
       except Exception:
         # Ignore save errors and continue.
-        pass
+        print("Warning: Failed to save extended robustness metrics or generate plots.")
 
       # Append overall summary lines to the interpretation text.
       lines.append("")
@@ -968,10 +973,7 @@ def main():
           # Compute the drop from baseline for reporting.
           drop = baseline - worstAcc
           # Append a line describing the worst-case impact for this perturbation.
-          lines.append(
-            f"  - {pname}: worst acc={worstAcc:.3f}, "
-            f"dropFromBaseline={drop * 100:.1f}%"
-          )
+          lines.append(f"  - {pname}: worst acc={worstAcc:.3f}, dropFromBaseline={drop * 100:.1f}%")
         # Add a short recommendation on how to prioritize fixes using this ranking.
         lines.append("")
         lines.append("- Prioritization advice:")
