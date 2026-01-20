@@ -32,7 +32,7 @@ def main():
   print(f"Number of runs to evaluate: {len(runs)}")
 
   # Iterate over discovered or specified runs.
-  for run in runs[:1]:
+  for run in runs:
     print("\n" + "=" * 60)
     weights = run if (run.is_file()) else SelectWeights(run)
     if (weights is None):
