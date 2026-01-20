@@ -4,9 +4,11 @@ import pandas as pd
 from ultralytics import YOLO
 from HMB.ExplainabilityHelper import CAMExplainerPyTorch
 from HMB.Initializations import SeedEverything
+from HMB.Utils import GroupImagesByClass, SelectBalancedImages
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
 from Args import Step5Args
+from utils.InputValidation import *
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -17,94 +19,22 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step5Args()
 
-  projectDir = Path(args.project)
-  if (not projectDir.exists()):
-    print(f"ERROR: Specified project directory does not exist: {projectDir}")
-    sys.exit(1)
-
-  inputDir = args.inputDir
-  if (inputDir is None):
-    print("ERROR: No input directory specified for explainability images.")
-    sys.exit(1)
-  inputDir = Path(inputDir)
-  if (not inputDir.exists()):
-    print(f"ERROR: Specified input directory does not exist: {inputDir}")
-    sys.exit(1)
-
-  # Determine techniques to apply.
-  if (args.camType):
-    techArg = args.camType.strip().lower()
-    if (techArg == "all"):
-      techs = SUPPORTED_CAM_TYPES
-    else:
-      techs = [t.strip().lower() for t in args.camType.split(",") if t.strip()]
-  else:
-    techs = [args.camType]
-
-  if (not techs):
-    print("ERROR: No explainability techniques specified.")
-    sys.exit(1)
-
-  # Validate requested techniques.
-  validatedTechs = []
-  for t in techs:
-    if (t in SUPPORTED_CAM_TYPES):
-      validatedTechs.append(t)
-    else:
-      print(f"Warning: requested technique " + str(t) + " is not supported and will be skipped.")
-
-  if (not validatedTechs):
-    print("ERROR: No valid explainability techniques requested.")
-    sys.exit(1)
-
-  # Determine runs to operate on. If a specific model file was provided and exists, use it.
-  modelPath = Path(args.model) if (args.model) else None
-  weightsPath = Path(args.weights) if (args.weights) else None
-
-  if (modelPath is None and weightsPath is None):
-    print("No specific model or weights file provided; discovering all runs under project directory.")
-    print("Attempting to work on all runs under the project directory instead.")
-    runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
-    print(f"Found {len(runs)} run(s) under project directory.")
-  elif (modelPath is None and weightsPath is not None):
-    print(f"Using specified weights directory to discover runs: {weightsPath}")
-    runs = [weightsPath]
-    print(f"Found {len(runs)} run(s) under specified weights directory.")
-  elif (modelPath is not None and weightsPath is None):
-    print(f"Using specified model weights file: {modelPath}")
-    runs = [modelPath]
-  else:
-    print(f"Using specified model weights file: {modelPath} (weights arg ignored)")
-    runs = [modelPath]
+  # Validate inputs.
+  projectDir = ValidateProject(args.project)
+  inputDir = ValidateInputDir(args.inputDir)
+  validatedTechs = ValidateStep5CamTechniques(args.camType)
+  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=args.weights, stepName="Step4")
 
   for run in runs:
     print("\n" + "=" * 60)
-    if (run.is_file()):
-      print(f"Processing specified model file: {run}")
-      weights = run
-    else:
-      print(f"Processing run directory: {run}")
-      weights = SelectWeights(run)
+    weights = run if (run.is_file()) else SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue
-    print(f"Processing explainability for run: {run}")
+    print(f"Using weights file: {weights}")
 
-    # Store under Step5 and name of the run.
-    if (modelPath is None and weightsPath is None):
-      outputDir = projectDir / "Step5" / run.name
-    else:
-      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
-      # We want: yolov8s-cls_VeryLowLR
-      # Another example:
-      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
-      # We want: Trial_009
-      temp = run
-      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
-        temp = temp.parent
-      outputDir = projectDir / "Step5" / temp.name
-    outputDir.mkdir(parents=True, exist_ok=True)
-    print(f"Output directory for this run: {outputDir}")
+    # Create storage directory for this run after validation.
+    outputDir = ValidateCreateStorageDir(projectDir, run, stepName="Step5")
 
     # Create YOLO model once per run and load class names.
     try:
@@ -114,13 +44,17 @@ def main():
       continue
 
     # Load class names.
-    classNames = LoadClassNames(str(run), yolo)
+    classNames = Step5LoadTrainedModelClassNames(str(run), yolo)
     print(f"Loaded {len(classNames)} class names.")
 
-    imageGroups = GroupImagesByClass(args.inputDir)
+    imageGroups = GroupImagesByClass(inputDir)
     print(f"Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }")
     if (args.balanced):
-      imageFiles = SelectBalancedImages(imageGroups, args.maxImages)
+      imageFiles = SelectBalancedImages(
+        imageGroups,
+        args.maxImages,
+        seed=randomNumber,
+      )
       print(f"Selected {len(imageFiles)} balanced images across {len(imageGroups)} classes")
     else:
       imageFiles = []
@@ -194,7 +128,7 @@ def main():
       if ((len(uncertaintyHeap) > 0) or (len(confidenceHeap) > 0)):
         # Use helper to save Top-N summary.
         topNSummaryFile = obj.outputBase / "TopNSummary.json"
-        summaryPath = SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
+        summaryPath = Step5SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
         print(f"Top-N uncertainty/confidence summary saved: {summaryPath}")
 
       print(f"Results for technique '{tech}' saved to: {csvPath}")

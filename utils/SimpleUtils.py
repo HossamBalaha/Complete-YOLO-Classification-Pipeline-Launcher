@@ -37,7 +37,7 @@ SUPPORTED_CAM_TYPES = [
   "gradcam", "gradcampp", "xgradcam", "eigencam", "layercam", "scorecam", "ablationcam",
   "saliency", "smoothgrad", "integratedgradients", "occlusion", "gradxinput",
   "smoothgradcampp",
-]
+][:7]  # Limit to first 7 for faster processing.
 
 DEFAULT_YOLO_HPARAMS = {
   "name"         : "Default",
@@ -68,14 +68,6 @@ DEFAULT_YOLO_MODELS_CLASSIFICATION = [
   "yolo11m-cls.pt",
   "yolo11l-cls.pt",
   "yolo11x-cls.pt",
-]
-
-ALL_PERTURBATIONS = [
-  "gaussian", "brightness", "jpeg", "speckle",
-  "saltPepper", "contrast", "shotNoise",
-  "motionBlur", "downscale", "occlusion", "colorJitter", "fog",
-  "snow", "spatter", "glassBlur", "pixelate", "saturate",
-  "zoomBlur", "shadow",
 ]
 
 # Map perturbation name to handler function.
@@ -284,8 +276,8 @@ def LoadModelsList(filePath: str):
 
 
 def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
-  '''Discover experiment run directories under the project folder.
-
+  '''
+  Discover experiment run directories under the project folder.
   This function is more permissive than before: it will look for runs not only
   at the project root but also inside Step* subfolders (e.g. Step1/RunName)
   and inside Tuning folders at any depth. A run directory is identified by
@@ -309,71 +301,96 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
       return False
 
   runSet = []
-  seen = set()
 
-  # 1) If subset includes tuning, collect Tuning/* (also inside Step* folders)
+  # If subset includes tuning, collect Tuning/* (also inside Step* folders).
   if (subset in ("tuning", "all")):
     # direct Tuning folder
     tuningRoot = projectDir / "Tuning"
+    if (not tuningRoot.exists()):
+      tuningRoot = projectDir
+  elif (subset == "runs"):
+    tuningRoot = projectDir
+  else:
+    tuningRoot = None
+
+  if (tuningRoot is not None):
+    print(f"Searching for tuning runs under: {tuningRoot}")
     if (tuningRoot.exists()):
       for entry in sorted(tuningRoot.iterdir()):
         if (IsRunDir(entry)):
           runSet.append(entry)
-    # Tuning folders nested inside Step* subfolders
-    for stepFolder in sorted([d for d in projectDir.iterdir() if d.is_dir() and d.name.startswith("Step")]):
-      tuning_in_step = stepFolder / "Tuning"
-      if tuning_in_step.exists():
-        for entry in sorted(tuning_in_step.iterdir()):
-          if (IsRunDir(entry)):
-            runSet.append(entry)
+        elif (IsRunDir(entry / "Training")):
+          runSet.append(entry / "Training")
+    print(f"Discovered {len(runSet)} tuning run directories under: {tuningRoot}")
 
-  # 2) If subset includes runs, check immediate children and Step* children
-  if (subset in ("runs", "all")):
-    for entry in sorted(projectDir.iterdir()):
-      if (entry.name == "Tuning"):
-        continue
-      if (IsRunDir(entry)):
-        runSet.append(entry)
-      # if this is a Step folder, consider its children as potential runs
-      if (entry.is_dir() and entry.name.startswith("Step")):
-        for child in sorted(entry.iterdir()):
-          if (IsRunDir(child)):
-            runSet.append(child)
-
-  # 3) Fallback: if none found yet, do a shallow recursive search for run dirs
+  # Fallback: if none found yet, do a shallow recursive search for run dirs.
   if (not runSet):
     for p in sorted(projectDir.rglob("*")):
       if (IsRunDir(p)):
         runSet.append(p)
+      elif (IsRunDir(p / "Training")):
+        runSet.append(p / "Training")
 
-  # Deduplicate while preserving order
-  results: List[Path] = []
-  for p in runSet:
-    try:
-      rp = p.resolve()
-    except Exception:
-      rp = p
-    if (str(rp) not in seen):
-      seen.add(str(rp))
-      results.append(p)
-  # If projectDir itself is a run (args.yaml or weights) and nothing else found, include it.
-  if ((not results) and IsRunDir(projectDir)):
-    results.append(projectDir)
+  # # Tuning folders nested inside Step* subfolders
+  # for stepFolder in sorted([d for d in projectDir.iterdir() if d.is_dir() and d.name.startswith("Step")]):
+  #   tuningInStep = stepFolder / "Tuning"
+  #   if (tuningInStep.exists()):
+  #     for entry in sorted(tuningInStep.iterdir()):
+  #       if (IsRunDir(entry)):
+  #         runSet.append(entry)
+  # print(f"Found {len(runSet)} tuning runs including Step* subfolders.")
+
+  # # 2) If subset includes runs, check immediate children and Step* children
+  # if (subset in ("runs", "all")):
+  #   for entry in sorted(projectDir.iterdir()):
+  #     if (entry.name == "Tuning"):
+  #       continue
+  #     if (IsRunDir(entry)):
+  #       runSet.append(entry)
+  #     # if this is a Step folder, consider its children as potential runs
+  #     if (entry.is_dir() and entry.name.startswith("Step")):
+  #       for child in sorted(entry.iterdir()):
+  #         if (IsRunDir(child)):
+  #           runSet.append(child)
+  #
+  # print(f"Discovered {len(runSet)} run directories under project: {projectDir}")
+
+  # # Deduplicate while preserving order.
+  # seen = set()
+  # results: List[Path] = []
+  # for p in runSet:
+  #   try:
+  #     rp = p.resolve()
+  #   except Exception:
+  #     rp = p
+  #   if (str(rp) not in seen):
+  #     seen.add(str(rp))
+  #     results.append(p)
+  # # If projectDir itself is a run (args.yaml or weights) and nothing else found, include it.
+  # if ((not results) and IsRunDir(projectDir)):
+  #   results.append(projectDir)
 
   # Filter out non-existing directories (just in case).
-  results = [p for p in results if p.exists() and p.is_dir()]
+  print(runSet)
+  results = [p for p in runSet if (p.exists() and p.is_dir())]
+  print(f"Discovered {len(results)} run directories under project: {projectDir}")
 
-  # Filter out duplicates (same name) keeping only the first occurrence.
-  uniqueResults: List[Path] = []
-  seenNames = set()
-  for p in results:
-    if (p.name not in seenNames):
-      seenNames.add(p.name)
-      uniqueResults.append(p)
-  results = uniqueResults
+  # # Filter out duplicates (same name) keeping only the first occurrence.
+  # uniqueResults: List[Path] = []
+  # seenNames = set()
+  # for p in results:
+  #   if (p.name not in seenNames):
+  #     seenNames.add(p.name)
+  #     uniqueResults.append(p)
+  # results = uniqueResults
+  # print(f"{len(results)} unique run directories after filtering duplicates by name.")
 
   # Filter out any directories named "weights" (common mistake).
-  results = [p for p in results if (p.name.lower() != "weights")]
+  results = [
+    p for p in results
+    if (p.name.lower() != "weights")
+  ]
+  print(f"{len(results)} run directories after filtering out 'weights' folders.")
 
   return results
 
@@ -440,7 +457,7 @@ def FindWeightsForRun(name: str, start: Path, maxAncestors: int = 6) -> Optional
 
 def LoadArgsYaml(runDir: Path) -> Dict:
   '''Load Ultralytics args.yaml from the run directory if present.'''
-  argsPath = runDir / "args.yaml"
+  argsPath = Path(runDir) / "args.yaml"
   if (not argsPath.exists()):
     return {}
   try:

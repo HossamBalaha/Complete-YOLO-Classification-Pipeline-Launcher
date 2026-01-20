@@ -1,145 +1,25 @@
 import torch
 import matplotlib.pyplot as plt
 import numpy as np
-import torchvision.transforms as T
 from HMB.Initializations import SeedEverything
 from sklearn.cluster import KMeans
-from torchvision.models import resnet18
 from Args import Step8Args
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
+from utils.InputValidation import *
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
-
-
-def ComputeEmbedding(imagePath):
-  """Compute an embedding vector for an image.
-
-  Attempts to use a pretrained ResNet18 for semantic embeddings. If ResNet18
-  cannot be used for any reason, falls back to a compact normalized grayscale
-  vector which is padded or truncated to a stable feature dimension.
-  """
-  try:
-    # Initialize model singleton and related attributes if not already cached.
-    if (not hasattr(ComputeEmbedding, "_model")):
-      device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
-      # Load a small pretrained ResNet for semantic features.
-      model = resnet18(pretrained=True)
-      # Replace classification head with identity to extract features.
-      model.fc = torch.nn.Identity()
-      model.to(device)
-      model.eval()
-      # Standard ImageNet preprocessing transform.
-      transform = T.Compose([
-        T.Resize((224, 224)),
-        T.ToTensor(),
-        T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
-      ])
-      # Cache model, transform, device, and expected feature dimension.
-      ComputeEmbedding._model = model
-      ComputeEmbedding._transform = transform
-      ComputeEmbedding._device = device
-      # ResNet18 feature dimension after removing head is 512.
-      ComputeEmbedding._featDim = 512
-
-    # Local references to cached objects.
-    model = ComputeEmbedding._model
-    transform = ComputeEmbedding._transform
-    device = ComputeEmbedding._device
-
-    # Open image and build input tensor.
-    img = Image.open(imagePath).convert("RGB")
-    tensor = transform(img).unsqueeze(0).to(device)
-
-    # Run forward pass without computing gradients and return flattened vector.
-    with torch.no_grad():
-      feat = model(tensor)
-    if (isinstance(feat, torch.Tensor)):
-      featArr = feat.cpu().numpy().flatten()
-    else:
-      featArr = np.asarray(feat).flatten()
-
-    # Ensure a stable length by truncating or padding to _featDim.
-    featDim = getattr(ComputeEmbedding, "_featDim", featArr.size)
-    if (featArr.size < featDim):
-      padded = np.zeros((featDim,), dtype=float)
-      padded[: featArr.size] = featArr
-      featArr = padded
-    else:
-      featArr = featArr[:featDim]
-
-    return featArr.tolist()
-
-  except Exception as e:
-    # Fallback: compute a compact grayscale downsampled vector if ResNet fails.
-    print(f"Warning: Using fallback embedding method for image: {imagePath}. Error: {e}")
-    try:
-      img = Image.open(imagePath).convert("L")
-      img = img.resize((32, 32))
-      arr = np.asarray(img, dtype=np.float32).flatten()
-      # Normalize values to [0,1] range if possible.
-      if (arr.max() > 0):
-        arr = arr / 255.0
-
-      # Pad or truncate to the cached feature dimension for consistency.
-      featDim = getattr(ComputeEmbedding, "_featDim", 32 * 32)
-      if (arr.size < featDim):
-        padded = np.zeros((featDim,), dtype=float)
-        padded[: arr.size] = arr
-        arr = padded
-      else:
-        arr = arr[:featDim]
-      return arr.tolist()
-    except Exception:
-      # As a last resort, return a zero vector of stable length.
-      return [0.0] * getattr(ComputeEmbedding, "_featDim", (32 * 32))
-
-
-def ClusterCoverage(selectedPaths, allEmbeddings, nClusters=10):
-  """Return fraction of clusters covered by selectedPaths.
-
-  allEmbeddings: dict path->embedding
-  selectedPaths: list of paths
-  """
-
-  # Build an array of embeddings in deterministic order and pad/truncate to uniform length.
-  paths = list(allEmbeddings.keys())
-  # Collect embeddings, compute max length.
-  embeddingsList = [allEmbeddings[p] for p in paths]
-  lengths = [len(e) for e in embeddingsList]
-  maxLen = max(lengths) if lengths else 0
-  # Create a 2D array with shape (n_samples, maxLen) and fill with zeros.
-  X = np.zeros((len(embeddingsList), maxLen), dtype=float)
-  for i, e in enumerate(embeddingsList):
-    eArr = np.asarray(e, dtype=float)
-    if (eArr.size >= maxLen):
-      X[i, :] = eArr[:maxLen]
-    else:
-      X[i, : eArr.size] = eArr
-  # Choose number of clusters proportional to sqrt of pool size but cap.
-  k = min(max(2, int(np.sqrt(len(paths)))), nClusters)
-  try:
-    kmeans = KMeans(n_clusters=k, random_state=0)
-    labels = kmeans.fit_predict(X)
-  except Exception:
-    labels = np.zeros(len(paths), dtype=int)
-
-  pathToLabel = {p: int(l) for p, l in zip(paths, labels)}
-  selectedLabels = set()
-  for s in selectedPaths:
-    # selectedPaths may be string paths; ensure we compare string keys.
-    key = str(s)
-    if (key in pathToLabel):
-      selectedLabels.add(pathToLabel[key])
-  coverage = (len(selectedLabels) / float(k)) if k > 0 else 0.0
-  return coverage, int(k), len(selectedLabels)
 
 
 def main():
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
   args = Step8Args()
+
+  # Validate inputs.
+  projectDir = ValidateProject(args.project)
+  runs, modelPath = ValidateRuns(projectDir, args.model, stepName="Step1")
 
   unlabeledPath = Path(args.unlabeled)
   if (not unlabeledPath.exists()):
@@ -156,56 +36,20 @@ def main():
     print("ERROR: No unlabeled images found; aborting active learning process.")
     return
 
-  projectDir = Path(args.project)
-  if (not projectDir.exists()):
-    print(f"ERROR: Specified project directory does not exist: {projectDir}")
-    return
-
   if (not allImages):
     print(f"No unlabeled images found under: {unlabeledPath}")
     return
 
-  # Determine runs to operate on. If a specific model file was provided and exists, use it.
-  modelPath = Path(args.model) if args.model else None
-  if (modelPath is None or not modelPath.exists()):
-    print(f"Warning: Specified model weights file does not exist: {modelPath}")
-    print("Attempting to work on all runs under the project directory instead.")
-    runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
-    print(f"Found {len(runs)} run(s) under project directory.")
-  else:
-    print(f"Using specified model weights file: {modelPath}")
-    runs = [modelPath]
-
   for run in runs:
     print("\n" + "=" * 60)
-    if (run.is_file()):
-      print(f"Processing specified model file: {run}", flush=True)
-      weights = run
-    else:
-      print(f"Processing run directory: {run}", flush=True)
-      weights = SelectWeights(run)
+    weights = run if (run.is_file()) else SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue
-    print(f"Active learning run for model: {weights}")
+    print(f"Using weights file: {weights}")
 
-    # Store under Step8 and name of the run.
-    if (modelPath is None):
-      storeDir = projectDir / "Step8" / run.name
-    elif (modelPath.is_file()):
-      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
-      # We want: yolov8s-cls_VeryLowLR
-      # Another example:
-      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
-      # We want: Trial_009
-      temp = run
-      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
-        temp = temp.parent
-      storeDir = projectDir / "Step8" / temp.name
-    else:
-      storeDir = projectDir / "Step8" / run.name
-    storeDir.mkdir(parents=True, exist_ok=True)
-    print(f"Output directory for this run: {storeDir}", flush=True)
+    # Create storage directory for this run after validation.
+    storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step8")
 
     pool = list(allImages)
     totalPool = len(allImages)
@@ -214,7 +58,7 @@ def main():
     selectedLists = []
     # Precompute embeddings for the entire unlabeled pool to use for diversity/clustering.
     try:
-      allEmbeddings = {str(p): ComputeEmbedding(str(p)) for p in allImages}
+      allEmbeddings = {str(p): Step8ComputeEmbedding(str(p)) for p in allImages}
     except Exception:
       allEmbeddings = {str(p): [0.0] * (32 * 32) for p in allImages}
 
@@ -259,7 +103,7 @@ def main():
           emb = allEmbeddings.get(key)
           if (emb is None):
             try:
-              emb = ComputeEmbedding(key)
+              emb = Step8ComputeEmbedding(key)
             except Exception:
               emb = None
           if (emb is not None):
@@ -439,7 +283,7 @@ def main():
 
       # Compute cluster coverage on precomputed embeddings when available.
       try:
-        clusterCov, clusterK, selectedClusters = ClusterCoverage(sel, allEmbeddings, nClusters=clusterCount)
+        clusterCov, clusterK, selectedClusters = Step8ClusterCoverage(sel, allEmbeddings, nClusters=clusterCount)
       except Exception:
         clusterCov, clusterK, selectedClusters = 0.0, 0, 0
 

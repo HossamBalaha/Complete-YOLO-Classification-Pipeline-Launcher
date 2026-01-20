@@ -4,6 +4,7 @@ import pandas as pd
 from pathlib import Path
 from ultralytics import YOLO
 import matplotlib.pyplot as plt
+from collections import Counter
 from PIL import Image, ImageFilter
 from matplotlib.patches import Patch
 from typing import Optional, Dict, List, Tuple, Any
@@ -11,26 +12,38 @@ from sklearn.isotonic import IsotonicRegression
 from sklearn.calibration import calibration_curve
 from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix, accuracy_score, log_loss
+from sklearn.cluster import KMeans
+import torchvision.transforms as T
+from torchvision.models import resnet18
 from utils.SimpleUtils import *
 from HMB.Utils import *
 from HMB.YOLOHelper import *
 from HMB.ImagesHelper import *
+from HMB.PlotsHelper import *
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
 
+COLORS = [
+  "orange", "tab:blue", "tab:green", "tab:red", "tab:purple", "tab:brown",
+  "tab:pink", "tab:gray", "tab:olive", "tab:cyan", "gold", "lime", "teal",
+  "navy", "maroon", "coral", "darkgreen", "darkblue", "darkred", "darkorange"
+]
+# Shuffle colors to avoid similar adjacent colors in plots.
+random.shuffle(COLORS)
+
 
 def Step1PerformComprehensiveTuning(
-  projectBase: Path,  # Base path for saving tuning results.
-  datasetDir,  # Path to dataset directory for training/validation.
-  modelsFilePath,  # Optional path to models list file.
-  externalHparams=None,  # Optional list of hyperparameter sets to use.
-  includeInactive=False,  # Whether to include inactive hyperparameter sets.
-  resume=False,  # Whether to resume from previous tuning progress.
-  maxExperiments=None,  # Maximum number of experiments to run (random subset).
-  tuneEpochs=30,  # Number of epochs to use for each tuning experiment.
-  imgsz=640,  # Image size to use for tuning.
-  savePredictions=False,  # Whether to save predictions on validation set for each experiment.
-  defaultModels=[],  # Default model list kept for backward compatibility.
+    projectBase: Path,  # Base path for saving tuning results.
+    datasetDir,  # Path to dataset directory for training/validation.
+    modelsFilePath,  # Optional path to models list file.
+    externalHparams=None,  # Optional list of hyperparameter sets to use.
+    includeInactive=False,  # Whether to include inactive hyperparameter sets.
+    resume=False,  # Whether to resume from previous tuning progress.
+    maxExperiments=None,  # Maximum number of experiments to run (random subset).
+    tuneEpochs=30,  # Number of epochs to use for each tuning experiment.
+    imgsz=640,  # Image size to use for tuning.
+    savePredictions=False,  # Whether to save predictions on validation set for each experiment.
+    defaultModels=[],  # Default model list kept for backward compatibility.
 ):
   # Print a visual separator and title for the tuning stage.
   print("\n" + "=" * 80)
@@ -375,12 +388,12 @@ def Step1PerformComprehensiveTuning(
 
 
 def Step2EvaluateRun(
-  runDir: Path,
-  split: str = "test",
-  figuresDir: str = "EvaluationFigures",
-  heavy: bool = False,
-  exportFailures: bool = False,
-  computeEce: bool = False
+    runDir: Path,
+    split: str = "test",
+    figuresDir: str = "EvaluationFigures",
+    heavy: bool = False,
+    exportFailures: bool = False,
+    computeEce: bool = False
 ) -> Tuple[Dict, Optional[str]]:
   '''Evaluate a single run directory and return metrics.'''
   resultDict: Dict = {
@@ -450,11 +463,11 @@ def Step2EvaluateRun(
 
 
 def Step3GenerateBubblePlot(
-  evaluationCsv: Path,
-  outputPath: Path = None,
-  figureSize: tuple = (12, 12),
-  dpiValue: int = 300,
-  targetColumn: str = "Weighted Average",
+    evaluationCsv: Path,
+    outputPath: Path = None,
+    figureSize: tuple = (12, 12),
+    dpiValue: int = 300,
+    targetColumn: str = "Weighted Average",
 ):
   '''Generate a bubble plot showing model size vs weighted average with config coloring.'''
   # Load evaluation CSV and validate required columns.
@@ -592,13 +605,13 @@ def Step4ReevaluateOnly(modelPath: Path, datasetPath: Path, outputDir: Path):
 
 
 def Step4PerformMultiTrialEvaluation(
-  modelPath: Path,
-  datasetPath: Path,
-  numTrials: int = 10,
-  outputDir: Path = None,
-  trainSplitRatio: float = 0.8,
-  epochs: int = 50,
-  params: dict = None,
+    modelPath: Path,
+    datasetPath: Path,
+    numTrials: int = 10,
+    outputDir: Path = None,
+    trainSplitRatio: float = 0.8,
+    epochs: int = 50,
+    params: dict = None,
 ):
   '''Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split.'''
 
@@ -1020,32 +1033,139 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
   }
 
 
+def Step5LoadTrainedModelClassNames(runDir, yoloModel):
+  '''Load class id->name mapping from args.yaml or model metadata.'''
+  # Load class names from the YAML args file or directly from the YOLO model metadata.
+  classNames = {}
+  if (runDir):
+    args = LoadArgsYaml(runDir)
+    names = args.get("names") or args.get("dataset_names")
+    if (isinstance(names, dict)):
+      classNames = {int(key): value for key, value in names.items()}
+    # Alternative approach (commented out):
+    # try:
+    #   argsYamlPath = runDir / "args.yaml"
+    #   if (argsYamlPath.exists()):
+    #     with open(argsYamlPath, "r", encoding="utf-8") as file:
+    #       argsYaml = yaml.safe_load(file) or {}
+    #     names = argsYaml.get("names") or argsYaml.get("dataset_names")
+    #     if (isinstance(names, dict)):
+    #       classNames = {int(key): value for key, value in names.items()}
+    # except Exception:
+    #   pass
+  if ((not classNames) and hasattr(yoloModel, "names")):
+    classNames = {int(key): value for key, value in yoloModel.names.items()}
+  if ((not classNames) and hasattr(yoloModel.model, "names")):
+    names = yoloModel.model.names
+    if (isinstance(names, dict)):
+      classNames = {int(key): value for key, value in names.items()}
+    elif (isinstance(names, list)):
+      classNames = {index: value for index, value in enumerate(names)}
+  return classNames
+
+
+def Step5SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN: int) -> Path:
+  '''Save Top-N uncertainty/confidence summary to a CamelCase filename and return path.
+
+  The function accepts heaps or lists of tuples (score, Path) and writes
+  TopNSummary.json in the outputBase directory.
+  '''
+  try:
+    uncertaintySorted = sorted(uncertaintyHeap, key=lambda item: item[0])
+  except Exception:
+    uncertaintySorted = list(uncertaintyHeap)
+  try:
+    confidenceSorted = sorted(confidenceHeap, key=lambda item: item[0])
+  except Exception:
+    confidenceSorted = list(confidenceHeap)
+
+  # Respect topN if provided and positive; otherwise include all entries.
+  try:
+    n = int(topN) if (topN is not None) else None
+  except Exception:
+    n = None
+  if ((n is not None) and (n > 0)):
+    uncertaintySorted = uncertaintySorted[:n]
+    confidenceSorted = confidenceSorted[:n]
+
+  summaryTop = {
+    "topUncertain": [
+      {"confidence": float(confVal), "image": str(pathVal)}
+      for confVal, pathVal in uncertaintySorted
+    ],
+    "topConfident": [
+      {"confidence": float(-confVal), "image": str(pathVal)}
+      for confVal, pathVal in confidenceSorted
+    ],
+  }
+  try:
+    DumpJsonFile(str(topNSummaryFile), summaryTop, indent=2)
+  except Exception:
+    # Fall back to a simple write attempt without formatting.
+    try:
+      with open(topNSummaryFile, "w", encoding="utf-8") as f:
+        f.write(json.dumps(summaryTop))
+    except Exception:
+      pass
+  return topNSummaryFile
+
+
+def ComputeBrierScore(confidences: List[float], correctness: List[float]) -> float:
+  """Compute Brier score = mean((conf - correct)^2)."""
+  if (not confidences or len(confidences) != len(correctness)):
+    return None
+  try:
+    diffs = [(c - y) ** 2 for c, y in zip(confidences, correctness)]
+    return float(np.mean(diffs))
+  except Exception:
+    return None
+
+
+def BootstrapCi(values: List[float], n_resamples: int = 500, alpha: float = 0.05) -> Optional[Tuple[float, float]]:
+  """Nonparametric bootstrap CI for mean."""
+  if (not values or len(values) < 2):
+    return None
+  try:
+    values = np.array(values)
+    n = len(values)
+    stats = []
+    for _ in range(n_resamples):
+      resample = np.random.choice(values, size=n, replace=True)
+      stats.append(np.mean(resample))
+    lower = np.percentile(stats, 100 * (alpha / 2))
+    upper = np.percentile(stats, 100 * (1 - alpha / 2))
+    return (float(lower), float(upper))
+  except Exception:
+    return None
+
+
 def Step6EvaluateOnPerturbations(
-  datasetDir: Path,
-  modelPath: str,
-  storeDir: Path,
-  perturbations: List[str],
-  levels: List[float],
-  batchSize: int = 8,
-  maxSamples: int = 200,
+    datasetDir: Path,
+    modelPath: str,
+    storeDir: Path,
+    perturbations: List[str],
+    levels: List[float],
+    maxSamples: int = 200,
+    dpi: int = 300,
 ):
   # Build results dictionary using CamelCase keys.
-  results = {"Dataset": str(datasetDir), "Model": modelPath, "Perturbations": []}
-  # Locate test split directory.
+  results = {
+    "Dataset"      : str(datasetDir),
+    "Model"        : modelPath,
+    "ClassNames"   : [],
+    "Perturbations": []
+  }
   testDir = datasetDir / "test"
-  # Verify that test directory exists.
-  if (not testDir.exists()):
+  if not testDir.exists():
     raise FileNotFoundError(f"Test split not found: {testDir}")
 
   try:
-    # Load the classification model for predictions.
     model = YOLO(modelPath, task="classify", verbose=False)
     print("Model loaded successfully for evaluation.")
     print("Loaded from:", modelPath)
   except Exception:
     model = None
-  # If model could not be loaded, warn and return None.
-  if (model is None):
+  if model is None:
     print("Warning: Could not load model; returning without evaluation.")
     return None
 
@@ -1074,15 +1194,13 @@ def Step6EvaluateOnPerturbations(
     preprocessFn=None,
   )
 
-  # Extract baseline accuracy and ECE from returned metrics
-  baselineAcc = weightedMetrics.get("Weighted Accuracy", 0.0)
-  baselineEce = weightedMetrics.get("ECE", None)
-  duration = weightedMetrics.get("Total Evaluation Time (s)", None)
+  results["ClassNames"] = classNames
+  baselineAcc = weightedMetrics["Weighted Accuracy"]
+  baselineEce = weightedMetrics["ECE"]  # kept .get here only because ECE may be absent
+  duration = weightedMetrics["Total Evaluation Time (s)"]
 
-  # Reconstruct confusion matrix in list-of-lists format if needed.
   confmat = cm.tolist() if isinstance(cm, np.ndarray) else cm
 
-  # Build baseline entry for your results dict.
   baselineEntry = {
     "Perturbation": "baseline",
     "Levels"      : [
@@ -1095,23 +1213,41 @@ def Step6EvaluateOnPerturbations(
         "ConfusionMatrix": confmat,
         "Confidences"    : allPredsConfs,
         "Correctness"    : [el["correctness"] for el in predictionsRecords],
+        # "MeanConfidence" : float(np.mean(allPredsConfs)) if allPredsConfs else None,
+        "MeanConfidence" : float(np.mean(allPredsConfs)) if allPredsConfs else None,
+        "Brier"          : ComputeBrierScore(allPredsConfs, [el["correctness"] for el in predictionsRecords]),
+        "ConfAccGap"     : (float(np.mean(allPredsConfs)) - baselineAcc) if allPredsConfs else None,
+        "ClasswiseAcc"   : {},  # Will be filled below if needed.
       }
     ]
   }
+
   results["Perturbations"].insert(0, baselineEntry)
+  # Fill baseline ClasswiseAcc.
+  if (allGtsIndices and allPredsIndices):
+    correctByClass = Counter()
+    totalByClass = Counter()
+    for gt, pred in zip(allGtsIndices, allPredsIndices):
+      totalByClass[gt] += 1
+      if (gt == pred):
+        correctByClass[gt] += 1
+    baselineClasswise = {
+      str(cls): correctByClass[cls] / totalByClass[cls]
+      for cls in totalByClass
+    }
+    results["Perturbations"][0]["Levels"][0]["ClasswiseAcc"] = baselineClasswise
+
   print(f"Baseline accuracy: {baselineAcc:.4f} over {len(allGtsIndices)} samples.")
 
-  # Iterate through requested perturbations and evaluate model.
   for perturb in perturbations:
     print(f"Evaluating perturbation: {perturb}")
-    # Build perturbation result entry using CamelCase keys.
     perturbResults = {"Perturbation": perturb, "Levels": []}
     for level in levels:
       print(f"    Level: {level}")
       handler = PERTURBATION_MAP.get(perturb)
       seed = int(hashlib.sha1(str(perturb).encode("utf-8")).hexdigest()[:8], 16)
       print(f"    Using seed: {seed}")
-      preprocessFn = lambda img: (handler(img, level, seed) if (handler is not None) else img)
+      preprocessFn = lambda img, h=handler, l=level, s=seed: (h(img, l, s) if h is not None else img)
       (
         _predsCsvPath,
         _weightedMetrics,
@@ -1137,12 +1273,35 @@ def Step6EvaluateOnPerturbations(
         preprocessFn=preprocessFn,
       )
 
-      accuracy = _weightedMetrics.get("Weighted Accuracy", 0.0)
-      duration = _weightedMetrics.get("Total Evaluation Time (s)", None)
-      ece = _weightedMetrics.get("ECE", None)
+      accuracy = _weightedMetrics["Weighted Accuracy"]
+      duration = _weightedMetrics["Total Evaluation Time (s)"]
+      ece = _weightedMetrics["ECE"]
       confmat = _cm.tolist() if isinstance(_cm, np.ndarray) else _cm
 
-      # Append level-level results using CamelCase keys.
+      # Compute per-level auxiliary metrics.
+      confidencesLevel = _allPredsConfs
+      correctnessLevel = [el["correctness"] for el in _predictionsRecords]
+      meanConfLevel = float(np.mean(confidencesLevel)) if (confidencesLevel) else None
+      brierLevel = ComputeBrierScore(confidencesLevel, correctnessLevel)
+      confAccGap = (meanConfLevel - accuracy) if (meanConfLevel is not None) else None
+
+      # Classwise accuracy (optional, lightweight).
+      classwiseAcc = {}
+      if (_allGtsIndices and _allPredsIndices):
+        try:
+          totalByClass = Counter()
+          correctByClass = Counter()
+          for gt, pred in zip(_allGtsIndices, _allPredsIndices):
+            totalByClass[gt] += 1
+            if (gt == pred):
+              correctByClass[gt] += 1
+          classwiseAcc = {
+            str(cls): correctByClass[cls] / totalByClass[cls]
+            for cls in totalByClass
+          }
+        except Exception:
+          classwiseAcc = {}
+
       perturbResults["Levels"].append({
         "Level"          : level,
         "Accuracy"       : accuracy,
@@ -1150,14 +1309,420 @@ def Step6EvaluateOnPerturbations(
         "DurationSeconds": duration,
         "ECE"            : ece,
         "ConfusionMatrix": confmat,
-        "Confidences"    : _allPredsConfs,
-        "Correctness"    : [el["correctness"] for el in _predictionsRecords],
+        "Confidences"    : confidencesLevel,
+        "Correctness"    : correctnessLevel,
+        "MeanConfidence" : meanConfLevel,
+        "Brier"          : brierLevel,
+        "ConfAccGap"     : confAccGap,  # positive = overconfident.
+        "ClasswiseAcc"   : classwiseAcc,
       })
     results["Perturbations"].append(perturbResults)
 
-  # Persist JSON results to the store directory using CamelCase filename.
+  # # Save initial robustness report
   reportPath = storeDir / "RobustnessReport.json"
-  DumpJsonFile(str(reportPath), results)
+  # DumpJsonFile(str(reportPath), results)
+  # print(f"Robustness report saved to: {reportPath}")
+  # report = ReadJsonFile(str(reportPath))
+
+  perturbList = results["Perturbations"]
+  overallAccs = []
+  perturbSummaries = []
+
+  for perturbEntry in perturbList:
+    perturbName = perturbEntry["Perturbation"]
+    levelAccs, levelDetails = [], []
+    levelsReported = perturbEntry["Levels"]
+
+    for levelEntry in levelsReported:
+      acc = levelEntry["Accuracy"] if levelEntry["Accuracy"] is not None else 0.0
+      samples = levelEntry["Samples"] if levelEntry["Samples"] is not None else 0
+      ece = levelEntry["ECE"] if levelEntry["ECE"] is not None else 0.0
+
+      levelAccs.append(float(acc))
+      levelDetails.append({
+        "Level"          : levelEntry["Level"],
+        "Accuracy"       : float(acc),
+        "Samples"        : int(samples),
+        "ECE"            : ece,
+        "Confidences"    : levelEntry["Confidences"],
+        "MeanConfidence" : levelEntry["MeanConfidence"],
+        "DurationSeconds": levelEntry["DurationSeconds"],
+        "ConfAccGap"     : levelEntry["ConfAccGap"],
+        "ClasswiseAcc"   : levelEntry["ClasswiseAcc"],
+      })
+
+    if (levelAccs):
+      meanAcc = sum(levelAccs) / len(levelAccs)
+      bestAcc = max(levelAccs)
+      worstAcc = min(levelAccs)
+      perturbSummaries.append((perturbName, meanAcc, bestAcc, worstAcc, levelDetails))
+      overallAccs.extend(levelAccs)
+
+  # Compute baseline, average, worst
+  baseline = avg = worst = 0.0
+  if (overallAccs):
+    baseline = None
+    try:
+      for p in perturbList:
+        if (str(p["Perturbation"]).lower() == "baseline"):
+          lvl0 = p["Levels"][0]
+          bacc = lvl0["Accuracy"]
+          if bacc is not None:
+            baseline = float(bacc)
+            break
+    except Exception:
+      pass
+    if (baseline is None):
+      baseline = max(overallAccs)
+    avg = sum(overallAccs) / len(overallAccs)
+    worst = min(overallAccs)
+
+  extendedMetrics = {}
+  perPerturbMetrics = []
+  baselineConfidences = []
+
+  for (pname, meanAcc, bestAcc, worstAcc, details) in perturbSummaries:
+    sevAcc = [
+      (float(d["Level"]) if ((d["Level"] is not None) and (d["Level"] != "baseline")) else i, float(d["Accuracy"]))
+      for i, d in enumerate(details)
+    ]
+    sevAcc = sorted(sevAcc, key=lambda x: x[0])
+    sev = [s for s, _ in sevAcc]
+    accs = [a for _, a in sevAcc]
+
+    # Aggregate confidence-accuracy gap.
+    gaps = [d["ConfAccGap"] for d in details if (d["ConfAccGap"] is not None)]
+    meanConfAccGap = float(np.mean(gaps)) if gaps else None
+
+    # Compute classwise drops vs baseline
+    classwiseDrops = {}
+    if ("ClasswiseAcc" in details[0] and baselineClasswise):
+      for cls in baselineClasswise:
+        drops = []
+        for d in details:
+          accDict = d.get("ClasswiseAcc", {})
+          if (cls in accDict):
+            drop = baselineClasswise[cls] - accDict[cls]
+            drops.append(drop)
+        if (drops):
+          classwiseDrops[cls] = float(np.mean(drops))
+
+    if (len(sev) >= 2):
+      auc = float(np.trapz(accs, x=sev))
+      maxArea = (max(sev) - min(sev)) * (baseline if (baseline > 0) else 1.0)
+      normAuc = auc / maxArea if maxArea > 0 else 0.0
+    else:
+      auc = accs[0] if accs else 0.0
+      normAuc = (auc / (baseline if (baseline > 0) else 1.0)) if (baseline > 0) else 0.0
+
+    mceP = 0.0
+    if (baseline > 0):
+      relErrs = [max(0.0, (baseline - a) / baseline) for a in accs]
+      mceP = float(np.mean(relErrs)) if relErrs else 0.0
+
+    meanConfs = [d["MeanConfidence"] for d in details if (d["MeanConfidence"] is not None)]
+    meanConf = float(np.mean(meanConfs)) if (meanConfs) else None
+    if (meanConf is not None):
+      baselineConfidences.append(meanConf)
+
+    eces = [d["ECE"] for d in details if d["ECE"] is not None]
+    meanEce = float(np.mean([float(e) for e in eces])) if eces else None
+
+    latencies = [d["DurationSeconds"] for d in details if (d["DurationSeconds"] is not None)]
+    meanLatency = float(np.mean(latencies)) if (latencies) else None
+
+    perPerturbMetrics.append({
+      "Perturbation"       : pname,
+      "MeanAcc"            : meanAcc,
+      "BestAcc"            : bestAcc,
+      "WorstAcc"           : worstAcc,
+      "MceLike"            : mceP,
+      "AUC"                : auc,
+      "NormAUC"            : normAuc,
+      "MeanECE"            : meanEce,
+      "MeanConfidence"     : meanConf,
+      "MeanDurationSeconds": meanLatency,
+      "MeanConfAccGap"     : meanConfAccGap,
+      "ClasswiseDrops"     : classwiseDrops,
+    })
+
+  mceVals = [p["MceLike"] for p in perPerturbMetrics if (p["MceLike"] is not None)]
+  overallMce = float(np.mean(mceVals)) if mceVals else None
+  baselineConf = max(baselineConfidences) if baselineConfidences else None
+
+  extendedMetrics.update({
+    "PerPerturbMetrics"  : perPerturbMetrics,
+    "OverallMce"         : overallMce,
+    "BaselineConfidence" : baselineConf,
+    "RelativeDropOverall": {
+      "BaselineMinusWorst": float(baseline - worst),
+      "BaselineMinusMean" : float(baseline - avg)
+    }
+  })
+
+  results["RobustnessMetrics"] = extendedMetrics
+
+  perturbSummariesDicts = []
+  for (pname, meanAcc, bestAcc, worstAcc, details) in perturbSummaries:
+    perturbSummariesDicts.append({
+      "Perturbation": pname,
+      "MeanAcc"     : float(meanAcc) if (meanAcc is not None) else None,
+      "BestAcc"     : float(bestAcc) if (bestAcc is not None) else None,
+      "WorstAcc"    : float(worstAcc) if (worstAcc is not None) else None,
+      "Details"     : details,
+    })
+  results.update({
+    "BaselineAccuracy": float(baseline) if (baseline is not None) else None,
+    "AverageAccuracy" : float(avg) if (avg is not None) else None,
+    "WorstAccuracy"   : float(worst) if (worst is not None) else None,
+    "PerturbSummaries": perturbSummariesDicts,
+  })
+
+  DumpJsonFile(str(reportPath), results)  # Overwrite original with extended metrics.
+
+  perLevelRows = []
+  perLevelHeader = ["Perturbation", "Level", "Accuracy", "Samples", "ECE"]
+  for pEntry in perturbList:
+    pName = pEntry["Perturbation"]
+    levelsReported = pEntry["Levels"]
+    for lvl in levelsReported:
+      lvlLabel = lvl["Level"]
+      accVal = lvl["Accuracy"]
+      samplesVal = lvl["Samples"]
+      eceVal = lvl["ECE"]
+      perLevelRows.append([pName, lvlLabel, accVal, samplesVal, eceVal])
+
+  if (perLevelRows):
+    csvPath = storeDir / "RobustnessResults.csv"
+    AppendOrCreateNewCSV(str(csvPath), perLevelRows, header=perLevelHeader, mode="w")
+    print(f"Per-level robustness results CSV saved to: {csvPath}")
+
+  summaryRows = []
+  summaryHeader = [
+    "Perturbation", "MeanAcc", "BestAcc", "WorstAcc", "MceLike", "AUC",
+    "NormAUC", "MeanECE", "MeanConfidence", "MeanDurationSeconds",
+    "MeanConfAccGap", "ClasswiseDrops"
+  ]
+  for rec in extendedMetrics["PerPerturbMetrics"]:
+    summaryRows.append([
+      rec["Perturbation"], rec["MeanAcc"], rec["BestAcc"], rec["WorstAcc"],
+      rec["MceLike"], rec["AUC"], rec["NormAUC"], rec["MeanECE"],
+      rec["MeanConfidence"], rec["MeanDurationSeconds"],
+      rec["MeanConfAccGap"], json.dumps(rec["ClasswiseDrops"])
+    ])
+  if (summaryRows):
+    summaryCsv = storeDir / "RobustnessSummary.csv"
+    AppendOrCreateNewCSV(str(summaryCsv), summaryRows, header=summaryHeader, mode="w")
+    print(f"Per-perturbation summary CSV saved to: {summaryCsv}")
+
+  perturbNames = [p[0] for p in perturbSummaries] if (perturbSummaries) else [p["Perturbation"] for p in perturbList]
+  orderedLevelLabels = []
+  if (perLevelRows):
+    orderedLevelLabels = sorted({str(r[1]) for r in perLevelRows}, key=lambda x: (x != "baseline", x))
+
+  heatMat = np.full((len(perturbNames), len(orderedLevelLabels)), np.nan, dtype=float)
+  for row in perLevelRows:
+    pName, lvlLabel, accVal, _, _ = row
+    if (pName in perturbNames and str(lvlLabel) in orderedLevelLabels):
+      i = perturbNames.index(pName)
+      j = orderedLevelLabels.index(str(lvlLabel))
+      heatMat[i, j] = float(accVal) if accVal is not None else np.nan
+
+  PlotHeatmap(
+    data=heatMat,
+    rowLabels=perturbNames,
+    colLabels=orderedLevelLabels,
+    title="Accuracy Heatmap (Top-1) by Perturbation and Level",
+    xlabel="Level",
+    ylabel="Perturbation",
+    cmap="viridis",
+    vmin=0.0,
+    vmax=1.0,
+    valueFormat="{:.2f}",
+    savePath=storeDir / "AccuracyHeatmap.png",
+    dpi=dpi,
+    save=True,
+    display=False,
+  )
+
+  # mCE Bar Chart.
+  mceVals = [rec["MceLike"] for rec in extendedMetrics["PerPerturbMetrics"]]
+  names = [rec["Perturbation"] for rec in extendedMetrics["PerPerturbMetrics"]]
+  if (names and any(v is not None for v in mceVals)):
+    mcePath = storeDir / "McePerPerturbation.png"
+    PlotBarChart(
+      values=mceVals,
+      labels=names,
+      title="mCE-like Metric by Perturbation",
+      ylabel="Mean relative error (mCE-like)",
+      savePath=mcePath,
+      color="tab:orange",
+      alpha=0.9,
+      dpi=dpi,
+      display=False,
+      save=True,
+      annotate=True,
+    )
+
+  # ECE Heatmap.
+  if (perLevelRows and perturbNames and orderedLevelLabels):
+    eceMat = np.full((len(perturbNames), len(orderedLevelLabels)), np.nan, dtype=float)
+    for row in perLevelRows:
+      pName, lvlLabel, _, _, eceVal = row
+      if (pName in perturbNames and str(lvlLabel) in orderedLevelLabels):
+        i = perturbNames.index(pName)
+        j = orderedLevelLabels.index(str(lvlLabel))
+        eceMat[i, j] = float(eceVal) if eceVal is not None else np.nan
+
+    figEce, axEce = plt.subplots(
+      figsize=(max(6, len(orderedLevelLabels) * 0.6), max(4, len(perturbNames) * 0.4))
+    )
+    cax2 = axEce.imshow(eceMat, aspect="auto", interpolation="nearest", cmap="magma")
+    axEce.set_yticks(range(len(perturbNames)))
+    axEce.set_yticklabels(perturbNames)
+    axEce.set_xticks(range(len(orderedLevelLabels)))
+    axEce.set_xticklabels(orderedLevelLabels, rotation=45, ha="right")
+    axEce.set_xlabel("Level")
+    axEce.set_ylabel("Perturbation")
+    axEce.set_title("ECE Heatmap by Perturbation and Level")
+    figEce.colorbar(cax2, ax=axEce, label="ECE")
+    for i in range(eceMat.shape[0]):
+      for j in range(eceMat.shape[1]):
+        val = eceMat[i, j]
+        if (not np.isnan(val)):
+          axEce.text(j, i, f"{val:.3f}", ha="center", va="center", color="white", fontsize=7)
+    ecePath = storeDir / "EceHeatmap.png"
+    figEce.tight_layout()
+    figEce.savefig(str(ecePath), dpi=dpi, bbox_inches="tight")
+    plt.close(figEce)
+    print(f"ECE heatmap saved to: {ecePath}")
+
+  # Per-level diagnostics.
+  reportClassNames = results["ClassNames"]
+  for pEntry in perturbList:
+    pName = pEntry["Perturbation"]
+    levelsReported = pEntry["Levels"]
+    for lvl in levelsReported:
+      lvlLabel = lvl["Level"]
+      cmRaw = lvl["ConfusionMatrix"]
+      if (cmRaw is not None):
+        cmArr = np.array(cmRaw)
+        if reportClassNames and len(reportClassNames) == cmArr.shape[0]:
+          classNamesForCm = list(reportClassNames)
+        else:
+          classNamesForCm = [str(i) for i in range(cmArr.shape[0])]
+        (storeDir / "CMs").mkdir(parents=True, exist_ok=True)
+        PlotConfusionMatrix(
+          cmArr,
+          classNamesForCm,
+          normalize=False,
+          roundDigits=3,
+          title=f"Confusion Matrix - {pName} - Level {lvlLabel}",
+          cmap=plt.cm.Blues,
+          display=False,
+          save=True,
+          fileName=str(storeDir / "CMs" / f"{pName}_{lvlLabel}_ConfusionMatrix.pdf"),
+          fontSize=10,
+          annotate=True,
+          figSize=(6, 6),
+          colorbar=True,
+          returnFig=False,
+          dpi=dpi,
+        )
+        print(f"Confusion matrix saved for {pName} level {lvlLabel}")
+
+      confidences = lvl["Confidences"]
+      correctness = lvl["Correctness"]
+      (storeDir / "Reliability").mkdir(parents=True, exist_ok=True)
+      if (confidences is not None and correctness is not None and len(confidences) == len(correctness)):
+        try:
+          confArr = np.array(confidences, dtype=float)
+          corrArr = np.array(correctness, dtype=float)
+          if corrArr.ndim == 1 and not set(np.unique(corrArr)).issubset({0.0, 1.0}):
+            pass
+          else:
+            bins = np.linspace(0, 1, 11)
+            binAcc, binConf = [], []
+            for i in range(len(bins) - 1):
+              lo, hi = bins[i], bins[i + 1]
+              mask = (confArr >= lo) & (confArr <= hi) if i == 0 else (confArr > lo) & (confArr <= hi)
+              if (np.sum(mask) == 0):
+                binAcc.append(np.nan)
+                binConf.append(np.nan)
+              else:
+                binAcc.append(float(np.mean(corrArr[mask])))
+                binConf.append(float(np.mean(confArr[mask])))
+            x = [b for b in binConf if not np.isnan(b)]
+            y = [a for a in binAcc if not np.isnan(a)]
+            if (x):
+              figRel, axRel = plt.subplots(figsize=(6, 6))
+              axRel.plot([0, 1], [0, 1], "--", color="gray")
+              axRel.plot(x, y, "o-", color="blue", label="Model")
+              axRel.set_xlim(0, 1)
+              axRel.set_ylim(0, 1)
+              axRel.set_xlabel("Mean Confidence")
+              axRel.set_ylabel("Accuracy")
+              axRel.set_title(f"Reliability Diagram - {pName} - Level {lvlLabel}")
+              relPath = storeDir / "Reliability" / f"{pName}_{lvlLabel}_Reliability.png"
+              figRel.tight_layout()
+              figRel.savefig(str(relPath), dpi=dpi, bbox_inches="tight")
+              plt.close(figRel)
+              print(f"Reliability diagram saved for {pName} level {lvlLabel}")
+        except Exception as relEx:
+          print(f"Warning: Failed to generate reliability diagram for {pName} level {lvlLabel}: {relEx}")
+      else:
+        print(f"Skipping reliability diagram for {pName} level {lvlLabel} due to missing data.")
+
+  for perturbEntry in perturbList:
+    try:
+      # Robustly extract perturbation name and levels (support multiple key variants)
+      pname = perturbEntry["Perturbation"]
+      levelsReported = perturbEntry["Levels"]
+      if not levelsReported:
+        continue
+
+      # Build tuples (numericCandidate, labelStr, accuracy) to allow numeric sorting when possible
+      levelTuples = []
+      for lvl in levelsReported:
+        rawLabel = lvl["Level"]
+        accVal = lvl["Accuracy"]
+        try:
+          num = float(rawLabel)
+        except Exception:
+          num = 0
+        levelTuples.append((num, str(rawLabel), float(accVal)))
+
+      # Sort by numeric severity when available, otherwise by label
+      levelTuples = sorted(levelTuples, key=lambda x: (x[0] is None, x[0] if x[0] is not None else 0.0, x[1]))
+
+      xLabels = [t[1] for t in levelTuples]
+      yAccs = [t[2] for t in levelTuples]
+
+      # Filename-safe perturbation name
+      pertName = (pname[0].upper() + pname[1:]) if (isinstance(pname, str) and pname) else "Perturbation"
+      safeName = "".join(ch if ch.isalnum() or ch in ("_", "-") else "_" for ch in pertName)
+      (storeDir / "BarCharts").mkdir(parents=True, exist_ok=True)
+      figPath = storeDir / "BarCharts" / f"{safeName}_Accuracy.png"
+
+      # Call the project's PlotBarChart with the same style/params as the existing call.
+      PlotBarChart(
+        values=yAccs,
+        labels=xLabels,
+        title=f"Robustness Accuracy by Level - {pertName}",
+        ylabel="Top-1 Accuracy",
+        savePath=figPath,
+        colors=COLORS,
+        alpha=0.85,
+        dpi=dpi,
+        display=False,
+        save=True,
+        annotate=True,
+      )
+      print(f"Interpretation figure written to: {figPath}")
+    except Exception as perr:
+      pname_log = perturbEntry.get("perturbation") or perturbEntry.get("Perturbation") or "unknown"
+      print(f"WARNING: Could not create figure for perturbation '{pname_log}'. Reason: {perr}")
+
   return reportPath
 
 
@@ -1173,10 +1738,10 @@ def HashScore(path: str) -> float:
 
 
 def SelectUncertainSamples(
-  modelPath: str,
-  unlabeledPool: List[str],
-  k: int = 10,
-  batchSize: int = 8
+    modelPath: str,
+    unlabeledPool: List[str],
+    k: int = 10,
+    batchSize: int = 8
 ):
   '''Select k most uncertain samples deterministically when model missing.
 
@@ -1310,156 +1875,6 @@ def DeterministicGroupMetrics(predictionsPath: str | None, groups: list[str] | N
   accuracies = [report["groups"][g]["accuracy"] for g in groups]
   report["disparity"] = round(max(accuracies) - min(accuracies), 3)
   return report
-
-
-def GroupImagesByClass(inputDir):
-  '''Collect image paths grouped by class directory.
-
-  This implementation:
-  - walks the input directory recursively once
-  - accepts a wider set of image extensions (case-insensitive)
-  - groups images by the top-level directory under `inputDir` (so nested subfolders
-    such as augmentation folders don't split a class into multiple keys)
-  - sorts file lists deterministically
-  '''
-
-  imageGroups = {}
-  inputPath = Path(inputDir)
-  if (not inputPath.exists()):
-    return imageGroups
-
-  # Walk once and filter by extension (case-insensitive)
-  for path in inputPath.rglob("*"):
-    if (not path.is_file()):
-      continue
-    if (path.suffix.lower() not in IMAGE_SUFFIXES):
-      continue
-
-    # Determine class name as the top-level folder under inputDir, if any.
-    # Example: inputDir/class_name/aug1/image.jpg -> class_name
-    try:
-      rel = path.relative_to(inputPath)
-      parts = rel.parts
-      if (len(parts) >= 2):
-        className = parts[0]
-      elif (len(parts) == 1):
-        # Image directly inside inputDir: group under the input directory name
-        className = inputPath.name
-      else:
-        className = path.parent.name
-    except Exception:
-      className = path.parent.name
-
-    imageGroups.setdefault(className, []).append(path)
-
-  # Sort keys and file lists for deterministic behavior and print counts
-  for className in sorted(imageGroups.keys()):
-    imageGroups[className] = sorted(imageGroups[className])
-    print(f"  Class '{className}': {len(imageGroups[className])} images")
-
-  return imageGroups
-
-
-def SelectBalancedImages(imageGroups, maxImages, seed=42):
-  '''Select images evenly across classes up to maxImages.'''
-  # Select a balanced subset of images across classes.
-  randomGenerator = np.random.default_rng(seed)
-  classNames = sorted(imageGroups.keys())
-  print(f"Selecting balanced images across {len(classNames)} classes")
-  if (len(classNames) == 0):
-    return []
-  perClass = max(1, maxImages // len(classNames))
-  print(f"Selecting up to {perClass} images per class for {len(classNames)} classes")
-  selected = []
-  for className in classNames:
-    classImages = imageGroups[className]
-    if (len(classImages) > perClass):
-      chosen = randomGenerator.choice(classImages, size=perClass, replace=False)
-    else:
-      chosen = classImages
-    selected.extend(list(chosen))
-    print(f"  Class '{className}': selected {len(chosen)}/{len(classImages)} images")
-  remaining = maxImages - len(selected)
-  if (remaining > 0):
-    pool = [path for className in classNames for path in imageGroups[className] if (path not in selected)]
-    if (len(pool) > 0):
-      extra = min(remaining, len(pool))
-      selected.extend(list(randomGenerator.choice(pool, size=extra, replace=False)))
-  print(f"Total selected images: {len(selected)}")
-  return selected[:maxImages]
-
-
-def LoadClassNames(runDir, yoloModel):
-  '''Load class id->name mapping from args.yaml or model metadata.'''
-  # Load class names from the YAML args file or directly from the YOLO model metadata.
-  classNames = {}
-  if (runDir):
-    try:
-      argsYamlPath = runDir / "args.yaml"
-      if (argsYamlPath.exists()):
-        import yaml
-        with open(argsYamlPath, "r", encoding="utf-8") as file:
-          argsYaml = yaml.safe_load(file) or {}
-        names = argsYaml.get("names") or argsYaml.get("dataset_names")
-        if (isinstance(names, dict)):
-          classNames = {int(key): value for key, value in names.items()}
-    except Exception:
-      pass
-  if ((not classNames) and hasattr(yoloModel, "names")):
-    classNames = {int(key): value for key, value in yoloModel.names.items()}
-  if ((not classNames) and hasattr(yoloModel.model, "names")):
-    names = yoloModel.model.names
-    if (isinstance(names, dict)):
-      classNames = {int(key): value for key, value in names.items()}
-    elif (isinstance(names, list)):
-      classNames = {index: value for index, value in enumerate(names)}
-  return classNames
-
-
-def SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap, topN: int) -> Path:
-  '''Save Top-N uncertainty/confidence summary to a CamelCase filename and return path.
-
-  The function accepts heaps or lists of tuples (score, Path) and writes
-  TopNSummary.json in the outputBase directory.
-  '''
-  try:
-    uncertaintySorted = sorted(uncertaintyHeap, key=lambda item: item[0])
-  except Exception:
-    uncertaintySorted = list(uncertaintyHeap)
-  try:
-    confidenceSorted = sorted(confidenceHeap, key=lambda item: item[0])
-  except Exception:
-    confidenceSorted = list(confidenceHeap)
-
-  # Respect topN if provided and positive; otherwise include all entries.
-  try:
-    n = int(topN) if (topN is not None) else None
-  except Exception:
-    n = None
-  if ((n is not None) and (n > 0)):
-    uncertaintySorted = uncertaintySorted[:n]
-    confidenceSorted = confidenceSorted[:n]
-
-  summaryTop = {
-    "topUncertain": [
-      {"confidence": float(confVal), "image": str(pathVal)}
-      for confVal, pathVal in uncertaintySorted
-    ],
-    "topConfident": [
-      {"confidence": float(-confVal), "image": str(pathVal)}
-      for confVal, pathVal in confidenceSorted
-    ],
-  }
-  try:
-    DumpJsonFile(str(topNSummaryFile), summaryTop, indent=2)
-  except Exception:
-    # Fall back to a simple write attempt without formatting.
-    try:
-      with open(topNSummaryFile, "w", encoding="utf-8") as f:
-        f.write(json.dumps(summaryTop))
-    except Exception:
-      pass
-  return topNSummaryFile
 
 
 # Appended helper block again as requested by user.
@@ -1857,3 +2272,126 @@ def ExtractClassIndexAndConf(df):
       idxList.append(predIdx)
       confList.append(conf)
   return idxList, confList, probsList
+
+
+def Step8ComputeEmbedding(imagePath):
+  """Compute an embedding vector for an image.
+
+  Attempts to use a pretrained ResNet18 for semantic embeddings. If ResNet18
+  cannot be used for any reason, falls back to a compact normalized grayscale
+  vector which is padded or truncated to a stable feature dimension.
+  """
+  try:
+    # Initialize model singleton and related attributes if not already cached.
+    if (not hasattr(Step8ComputeEmbedding, "_model")):
+      device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+      # Load a small pretrained ResNet for semantic features.
+      model = resnet18(pretrained=True)
+      # Replace classification head with identity to extract features.
+      model.fc = torch.nn.Identity()
+      model.to(device)
+      model.eval()
+      # Standard ImageNet preprocessing transform.
+      transform = T.Compose([
+        T.Resize((224, 224)),
+        T.ToTensor(),
+        T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225])
+      ])
+      # Cache model, transform, device, and expected feature dimension.
+      Step8ComputeEmbedding._model = model
+      Step8ComputeEmbedding._transform = transform
+      Step8ComputeEmbedding._device = device
+      # ResNet18 feature dimension after removing head is 512.
+      Step8ComputeEmbedding._featDim = 512
+
+    # Local references to cached objects.
+    model = Step8ComputeEmbedding._model
+    transform = Step8ComputeEmbedding._transform
+    device = Step8ComputeEmbedding._device
+
+    # Open image and build input tensor.
+    img = Image.open(imagePath).convert("RGB")
+    tensor = transform(img).unsqueeze(0).to(device)
+
+    # Run forward pass without computing gradients and return flattened vector.
+    with torch.no_grad():
+      feat = model(tensor)
+    if (isinstance(feat, torch.Tensor)):
+      featArr = feat.cpu().numpy().flatten()
+    else:
+      featArr = np.asarray(feat).flatten()
+
+    # Ensure a stable length by truncating or padding to _featDim.
+    featDim = getattr(Step8ComputeEmbedding, "_featDim", featArr.size)
+    if (featArr.size < featDim):
+      padded = np.zeros((featDim,), dtype=float)
+      padded[: featArr.size] = featArr
+      featArr = padded
+    else:
+      featArr = featArr[:featDim]
+
+    return featArr.tolist()
+
+  except Exception as e:
+    # Fallback: compute a compact grayscale downsampled vector if ResNet fails.
+    print(f"Warning: Using fallback embedding method for image: {imagePath}. Error: {e}")
+    try:
+      img = Image.open(imagePath).convert("L")
+      img = img.resize((32, 32))
+      arr = np.asarray(img, dtype=np.float32).flatten()
+      # Normalize values to [0,1] range if possible.
+      if (arr.max() > 0):
+        arr = arr / 255.0
+
+      # Pad or truncate to the cached feature dimension for consistency.
+      featDim = getattr(Step8ComputeEmbedding, "_featDim", 32 * 32)
+      if (arr.size < featDim):
+        padded = np.zeros((featDim,), dtype=float)
+        padded[: arr.size] = arr
+        arr = padded
+      else:
+        arr = arr[:featDim]
+      return arr.tolist()
+    except Exception:
+      # As a last resort, return a zero vector of stable length.
+      return [0.0] * getattr(Step8ComputeEmbedding, "_featDim", (32 * 32))
+
+
+def Step8ClusterCoverage(selectedPaths, allEmbeddings, nClusters=10):
+  """Return fraction of clusters covered by selectedPaths.
+
+  allEmbeddings: dict path->embedding
+  selectedPaths: list of paths
+  """
+
+  # Build an array of embeddings in deterministic order and pad/truncate to uniform length.
+  paths = list(allEmbeddings.keys())
+  # Collect embeddings, compute max length.
+  embeddingsList = [allEmbeddings[p] for p in paths]
+  lengths = [len(e) for e in embeddingsList]
+  maxLen = max(lengths) if lengths else 0
+  # Create a 2D array with shape (n_samples, maxLen) and fill with zeros.
+  X = np.zeros((len(embeddingsList), maxLen), dtype=float)
+  for i, e in enumerate(embeddingsList):
+    eArr = np.asarray(e, dtype=float)
+    if (eArr.size >= maxLen):
+      X[i, :] = eArr[:maxLen]
+    else:
+      X[i, : eArr.size] = eArr
+  # Choose number of clusters proportional to sqrt of pool size but cap.
+  k = min(max(2, int(np.sqrt(len(paths)))), nClusters)
+  try:
+    kmeans = KMeans(n_clusters=k, random_state=0)
+    labels = kmeans.fit_predict(X)
+  except Exception:
+    labels = np.zeros(len(paths), dtype=int)
+
+  pathToLabel = {p: int(l) for p, l in zip(paths, labels)}
+  selectedLabels = set()
+  for s in selectedPaths:
+    # selectedPaths may be string paths; ensure we compare string keys.
+    key = str(s)
+    if (key in pathToLabel):
+      selectedLabels.add(pathToLabel[key])
+  coverage = (len(selectedLabels) / float(k)) if k > 0 else 0.0
+  return coverage, int(k), len(selectedLabels)

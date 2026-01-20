@@ -6,6 +6,7 @@ from Args import Step7Args
 from HMB.Initializations import SeedEverything
 from HMB.PyTorchHelper import ApplyDynamicQuantizationTorch
 from HMB.YOLOHelper import *
+from utils.InputValidation import *
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -16,85 +17,31 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step7Args()
 
-  allLevels = [0.0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 1.0]
-  allMethods = ["jit", "onnx", "pruneUnstructured", "dynamic"]
-
-  projectDir = Path(args.project)
-  if (not projectDir.exists()):
-    print(f"ERROR: Specified project directory does not exist: {projectDir}")
-    return
-
-  # Determine runs to operate on. If a specific model file was provided and exists, use it.
-  modelPath = Path(args.model) if args.model else None
-  if (modelPath is None or not modelPath.exists()):
-    print(f"Warning: Specified model weights file does not exist: {modelPath}")
-    print("Attempting to work on all runs under the project directory instead.")
-    runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
-    print(f"Found {len(runs)} run(s) under project directory.")
-  elif (modelPath.is_file()):
-    print(f"Using specified model weights file: {modelPath}")
-    runs = [modelPath]
-  else:
-    print(f"Using specified run directory: {modelPath}")
-    runs = [modelPath]
+  # Validate inputs.
+  projectDir = ValidateProject(args.project)
+  runs, modelPath = ValidateRuns(projectDir, args.model, stepName="Step1")
+  levels = ValidateStep7Levels(args.levels)
+  selectedMethods = ValidateStep7Methods(args.method)
 
   for run in runs:
     print("\n" + "=" * 60)
-    if (run.is_file()):
-      print(f"Processing specified model file: {run}", flush=True)
-      weights = run
-    else:
-      print(f"Processing run directory: {run}", flush=True)
-      weights = SelectWeights(run)
+    print(f"Processing compression for run: {run}")
+    weights = run if (run.is_file()) else SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
       continue
-    print(f"Processing compression for run: {run}")
+    print(f"Using weights file: {weights}")
 
-    # Store under Step7 and name of the run.
-    if (modelPath is None):
-      storeDir = projectDir / "Step7" / run.name
-    elif (modelPath.is_file()):
-      # Experiment_BS32/Step1/Tuning/yolov8s-cls_VeryLowLR/weights/best.pt
-      # We want: yolov8s-cls_VeryLowLR
-      # Another example:
-      # Experiment_BS32/Step4/Trial_009/training/weights/best.pt
-      # We want: Trial_009
-      temp = run
-      while ("weights" in temp.name or "training" in temp.name or temp.name.endswith(".pt")):
-        temp = temp.parent
-      storeDir = projectDir / "Step7" / temp.name
-    else:
-      storeDir = projectDir / "Step7" / run.name
-    storeDir.mkdir(parents=True, exist_ok=True)
-    print(f"Output directory for this run: {storeDir}", flush=True)
+    # Create storage directory for this run after validation.
+    storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step7")
 
-    # Use args.levels (fix bug where "levels" was referenced before assignment)
-    if ("all" in args.levels.lower().strip() or len(args.levels.strip()) == 0):
-      levels = allLevels
-    else:
-      try:
-        levels = [float(x) for x in args.levels.split(",")]
-      except Exception as e:
-        print(f"ERROR: Unable to parse levels from input '{args.levels}': {e}")
-        print("Will use default levels instead.")
-        levels = allLevels
     results = []
     reportEntries = []
 
     for lvl in levels:
-      print(f"Generating compression report for level: {lvl}...")
-      if ((lvl < 0.0) or (lvl > 1.0)):
-        print(f"  Skipping invalid compression level: {lvl} (must be in [0.0, 1.0])")
-        continue
-
-      if ("all" in args.method.lower().strip()):
-        selectedMethods = allMethods
-      else:
-        selectedMethods = [args.method]
-
       for selectedMethod in selectedMethods:
-        print(f"  Applying compression method: {selectedMethod}...")
+        print(f"Generating compression report for level: {lvl} and method: {selectedMethod}")
+
         artDir = storeDir / f"Artifacts_{selectedMethod}_{int(lvl * 100)}"
         artDir.mkdir(parents=True, exist_ok=True)
 
@@ -149,8 +96,6 @@ def main():
             "artifact"        : str(target) if (target) else None,
           }
           out = artDir / f"Compression.json"
-          # with open(out, "w", encoding="utf-8") as f:
-          #   json.dump(rep, f, indent=2)
           DumpJsonFile(str(out), rep)
           print(f"Wrote compression report: {out}")
           reportEntries.append(rep)
