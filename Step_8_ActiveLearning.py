@@ -83,7 +83,7 @@ def main():
 
       # Select uncertain candidates. This returns up to candSize candidate paths.
       try:
-        initialCandidates = SelectUncertainSamples(
+        initialCandidates = Step8SelectUncertainSamples(
           str(weights),
           [str(p) for p in pool],
           k=candSize,

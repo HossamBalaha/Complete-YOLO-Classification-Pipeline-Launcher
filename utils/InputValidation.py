@@ -10,6 +10,8 @@ ALL_PERTURBATIONS = [
   "motionBlur", "downscale", "occlusion", "colorJitter", "fog", "snow", "spatter",
   "glassBlur", "pixelate", "saturate", "zoomBlur", "shadow",
 ]
+ALL_DRIFT_METRICS = ["psi", "jsd", "kl"]
+DEFAULT_DRIFT_THRESHOLDS = [0.05, 0.1, 0.2, 0.25, 0.3, 0.5]
 
 
 def ValidateProject(projectDir):
@@ -21,6 +23,17 @@ def ValidateProject(projectDir):
     print(f"ERROR: Specified project path is not a directory: {projectDir}")
     sys.exit(1)
   return projectDir
+
+
+def ValidatePredictions(predictionsFile):
+  predictionsFile = Path(predictionsFile)
+  if (not predictionsFile.exists()):
+    print(f"ERROR: Specified predictions file does not exist: {predictionsFile}")
+    sys.exit(1)
+  if (not predictionsFile.is_file()):
+    print(f"ERROR: Specified predictions path is not a file: {predictionsFile}")
+    sys.exit(1)
+  return predictionsFile
 
 
 def ValidateInputDir(inputDir):
@@ -53,13 +66,13 @@ def ValidateRuns(projectDir, modelPath, weightsPath=None, stepName="Step1", dyna
   # Adjust step name if dynamic steps are enabled and model/weights path indicates a different step.
   if (dynamicSteps):
     if (
-        (modelPath is not None and "Step1" in str(modelPath)) or
-        (weightsPath is not None and "Step1" in str(weightsPath))
+      (modelPath is not None and "Step1" in str(modelPath)) or
+      (weightsPath is not None and "Step1" in str(weightsPath))
     ):
       stepName = "Step1"
     elif (
-        (modelPath is not None and "Step4" in str(modelPath)) or
-        (weightsPath is not None and "Step4" in str(weightsPath))
+      (modelPath is not None and "Step4" in str(modelPath)) or
+      (weightsPath is not None and "Step4" in str(weightsPath))
     ):
       stepName = "Step4"
 
@@ -103,7 +116,7 @@ def ValidateCreateStorageDir(projectDir, run, stepName="Step1", cleanFirst=False
   #     temp = temp.parent
   #   storeDir = projectDir / stepName / temp.name
   # else:
-  temp = run
+  temp = Path(run)
   tempName = str(temp.name).lower().strip()
   while ("weights" in tempName or "training" in tempName or tempName.endswith(".pt")):
     temp = temp.parent
@@ -116,6 +129,19 @@ def ValidateCreateStorageDir(projectDir, run, stepName="Step1", cleanFirst=False
   storeDir.mkdir(parents=True, exist_ok=True)
   print(f"Output directory for this run: {storeDir}", flush=True)
   return storeDir
+
+
+def ValidateDPI(dpi):
+  try:
+    dpi = int(dpi)
+    if (dpi <= 0):
+      print(f"ERROR: DPI must be a positive integer; defaulting to 100.")
+      dpi = 100
+  except Exception as e:
+    print(f"ERROR: Unable to parse DPI '{dpi}': {e}; defaulting to 100.")
+    dpi = 100
+  print(f"Using DPI: {dpi}")
+  return dpi
 
 
 def ValidateStep5CamTechniques(techsStr):
@@ -219,3 +245,55 @@ def ValidateStep7Methods(method):
       selectedMethods.remove(m)
   print(f"Using compression methods: {selectedMethods}")
   return selectedMethods
+
+
+def ValidateStep11Metric(metric):
+  if (metric is None):
+    return None
+  metric = metric.lower().strip()
+  if (metric not in ALL_DRIFT_METRICS):
+    print(f"ERROR: Drift metric '{metric}' is not recognized; defaulting to None.")
+    metric = None
+  return metric
+
+
+def ValidateStep11MaxSamples(maxSamples):
+  try:
+    maxSamples = int(maxSamples)
+    if (maxSamples <= 0):
+      print(f"ERROR: maxSamples must be a positive integer; defaulting to 1000.")
+      maxSamples = 1000
+  except Exception as e:
+    print(f"ERROR: Unable to parse maxSamples '{maxSamples}': {e}; defaulting to 1000.")
+    maxSamples = 1000
+  print(f"Using max samples: {maxSamples}")
+  return maxSamples
+
+
+def ValidateStep11Threshold(threshold):
+  if (threshold is None):
+    return None
+  try:
+    threshold = float(threshold)
+    if (threshold < 0.0 or threshold > 1.0):
+      print(f"ERROR: threshold must be in range [0.0, 1.0]; defaulting to None.")
+      threshold = None
+  except Exception as e:
+    print(f"ERROR: Unable to parse threshold '{threshold}': {e}; defaulting to None.")
+    threshold = None
+  print(f"Using threshold: {threshold}")
+  return threshold
+
+
+def ValidationStep11Current(curPath):
+  curPath = Path(curPath)
+  if (not curPath.exists()):
+    print(f"ERROR: Specified current predictions file does not exist: {curPath}")
+    sys.exit(1)
+  if (not curPath.is_file()):
+    print(f"ERROR: Specified current predictions path is not a file: {curPath}")
+    sys.exit(1)
+  if (curPath.suffix.lower() != ".csv"):
+    print(f"ERROR: Specified current predictions file is not a CSV file: {curPath}")
+    sys.exit(1)
+  return curPath

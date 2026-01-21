@@ -19,7 +19,7 @@ def main():
 
   # Validate inputs.
   projectDir = ValidateProject(args.project)
-  runs, modelPath = ValidateRuns(projectDir, args.model, stepName="Step1")
+  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=None, stepName="Step4")
   levels = ValidateStep7Levels(args.levels)
   selectedMethods = ValidateStep7Methods(args.method)
 
@@ -35,8 +35,9 @@ def main():
     # Create storage directory for this run after validation.
     storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step7")
 
-    results = []
-    reportEntries = []
+    results, reportEntries = [], []
+    sizePairs, latencyVals = [], []
+    perMethod = {}
 
     for lvl in levels:
       for selectedMethod in selectedMethods:
@@ -95,6 +96,17 @@ def main():
             "latencyAvgMS"    : latency,
             "artifact"        : str(target) if (target) else None,
           }
+
+          # Build per-method accumulators for clearer summaries.
+          sizePairs.append((origMb, compMb))
+          latencyVals.append(float(latency))
+          perMethod.setdefault(selectedMethod, []).append({
+            "orig" : origMb,
+            "comp" : compMb,
+            "lat"  : float(latency),
+            "level": lvl,
+          })
+
           out = artDir / f"Compression.json"
           DumpJsonFile(str(out), rep)
           print(f"Wrote compression report: {out}")
@@ -105,39 +117,19 @@ def main():
 
     # Write a small interpretation.
     interpTxt = storeDir / "Interpretation.txt"
-    lines = [f"Compression report for model: {weights}"]
-    # Compute summary stats.
-    sizePairs = []
-    latencyVals = []
-    # Build per-method accumulators for clearer summaries.
-    perMethod = {}
-    for r in reportEntries:
-      orig = r.get("originalSizeMB") or 0.0
-      comp = r.get("compressedSizeMB") or 0.0
-      lat = r.get("latencyAvgMS") or r.get("latencyEstimateMS") or 0.0
-      sizePairs.append((orig, comp))
-      latencyVals.append(float(lat))
-      method = r.get("method") or "unknown"
-      perMethod.setdefault(method, []).append({
-        "orig" : orig,
-        "comp" : comp,
-        "lat"  : float(lat),
-        "level": r.get("level")
-      })
+    lines = [
+      f"Compression report for model: {weights}",
+      "",
+      "Summary by method:",
+    ]
 
-    lines.append("")
-    lines.append("Summary by method:")
     if (perMethod):
       bestMethod = None
       bestReduction = -float("inf")
       for method, entries in perMethod.items():
-        reductions = []
-        origSizes = []
-        compSizes = []
-        latencies = []
+        reductions, origSizes, compSizes, latencies = [], [], [], []
         for e in entries:
-          o = e["orig"]
-          c = e["comp"]
+          o, c = e["orig"], e["comp"]
           origSizes.append(o)
           compSizes.append(c)
           latencies.append(e["lat"])
@@ -205,105 +197,92 @@ def main():
         "Check that methods executed correctly and that weights/artifacts exist."
       )
 
-    # Add an explanatory section describing the compression step and benefits.
-    lines.append("")
-    lines.append("Interpretation Help:")
-    lines.append(
+    lines.extend([
+      # Add an explanatory section describing the compression step and benefits.
+      "",
+      "Interpretation Help:",
       "- What this step does: Applies model compression techniques (JIT, ONNX export, pruning, quantization) "
-      "and measures their effect on model size and latency."
-    )
-    lines.append(
+      "and measures their effect on model size and latency.",
       "- Why it matters: Compression can reduce model size and inference latency for deployment "
-      "on resource-constrained devices, at the potential cost of accuracy. This step helps quantify that trade-off."
-    )
-    lines.append(
+      "on resource-constrained devices, at the potential cost of accuracy. This step helps quantify that trade-off.",
       "- Practical next steps: Validate the top candidate artifact on a held-out dataset for accuracy. "
       "If accuracy is acceptable, test the artifact in the target runtime environment and monitor "
-      "latency, memory, and resource usage."
-    )
-    lines.append(
+      "latency, memory, and resource usage.",
       "- How to use results: Use the per-method summary and artifact list to choose a deployment candidate "
-      "and to design follow-up experiments (e.g., structured pruning or distillation)."
-    )
+      "and to design follow-up experiments (e.g., structured pruning or distillation).",
+      # Add quick comparison table and prioritization advice.
+      "",
+      "Quick comparison and prioritization:"
+    ])
 
-    # --- Add quick comparison table and prioritization advice ---
-    try:
-      lines.append("")
-      lines.append("Quick comparison and prioritization:")
-      if (perMethod):
-        # Rank methods by avg reduction and include latency trade-off.
-        methodRanks = []
-        for method, entries in perMethod.items():
-          avgOrig = sum(e["orig"] for e in entries) / len(entries) if (entries) else 0
-          avgComp = sum(e["comp"] for e in entries) / len(entries) if (entries) else 0
-          avgLat = sum(e["lat"] for e in entries) / len(entries) if (entries) else 0
-          reduction = ((avgOrig - avgComp) / avgOrig) if (avgOrig > 0) else 0.0
-          methodRanks.append((method, reduction, avgOrig, avgComp, avgLat, len(entries)))
-        methodRanks.sort(key=lambda x: x[1], reverse=True)
-        lines.append("- Ranked methods (by size reduction, then latency):")
-        for (m, red, ao, ac, al, cnt) in methodRanks:
-          lines.append(
-            f"  - {m}: reduction={red * 100:.1f}%, size {ao:.2f}->{ac:.2f}MB, "
-            f"avgLat={al:.1f}ms, samples={cnt}"
-          )
-        lines.append("")
-        lines.append("- How to prioritize:")
+    if (perMethod):
+      # Rank methods by avg reduction and include latency trade-off.
+      methodRanks = []
+      for method, entries in perMethod.items():
+        avgOrig = sum(e["orig"] for e in entries) / len(entries) if (entries) else 0
+        avgComp = sum(e["comp"] for e in entries) / len(entries) if (entries) else 0
+        avgLat = sum(e["lat"] for e in entries) / len(entries) if (entries) else 0
+        reduction = ((avgOrig - avgComp) / avgOrig) if (avgOrig > 0) else 0.0
+        methodRanks.append((method, reduction, avgOrig, avgComp, avgLat, len(entries)))
+      methodRanks.sort(key=lambda x: x[1], reverse=True)
+      lines.append("- Ranked methods (by size reduction, then latency):")
+      for (m, red, ao, ac, al, cnt) in methodRanks:
         lines.append(
-          "  1) Consider methods that give meaningful size reduction (>20%) while not increasing latency significantly. "
-          " 2) If latency increases, test in the target runtime; network/IO may dominate on some platforms. "
-          "3) For edge devices prioritize size reduction and memory usage over small latency gains."
+          f"  - {m}: reduction={red * 100:.1f}%, size {ao:.2f}->{ac:.2f}MB, "
+          f"avgLat={al:.1f}ms, samples={cnt}"
         )
-      else:
-        lines.append("- No method summaries to rank.")
-    except Exception:
-      pass
+      lines.append("")
+      lines.append("- How to prioritize:")
+      lines.append(
+        "  1) Consider methods that give meaningful size reduction (>20%) while not increasing latency significantly. "
+        " 2) If latency increases, test in the target runtime; network/IO may dominate on some platforms. "
+        "3) For edge devices prioritize size reduction and memory usage over small latency gains."
+      )
+    else:
+      lines.append("- No method summaries to rank.")
 
     # Write the interpretation file to disk.
     with open(interpTxt, "w", encoding="utf-8") as f:
       f.write("\n".join(lines))
     print(f"Interpretation written to: {interpTxt}")
 
-    try:
-      labels = [str(int(r.get("level") * 100)) for r in reportEntries]
-      origs = [r.get("originalSizeMB") or 0 for r in reportEntries]
-      comps = [r.get("compressedSizeMB") or 0 for r in reportEntries]
-      figPath = storeDir / "Interpretation.png"
-      plt.figure(figsize=(8, 4))
+    labels = [str(int(r.get("level") * 100)) for r in reportEntries]
+    origs = [r.get("originalSizeMB") or 0 for r in reportEntries]
+    comps = [r.get("compressedSizeMB") or 0 for r in reportEntries]
+    figPath = storeDir / "Interpretation.png"
+
+    plt.figure(figsize=(8, 4))
+    x = range(len(labels))
+    plt.bar([i - 0.15 for i in x], origs, width=0.3, label="Original (MB)")
+    plt.bar([i + 0.15 for i in x], comps, width=0.3, label="Compressed (MB)")
+    plt.xticks(x, labels)
+    plt.legend()
+    plt.title("Model size before/after compression")
+    plt.tight_layout()
+    plt.savefig(figPath, dpi=args.dpi)
+    plt.close()
+    print(f"Interpretation figure written to: {figPath}")
+
+    # Plot a bar plot for each method showing size reduction and latency.
+    for method, entries in perMethod.items():
+      labels = [str(int(e["level"] * 100)) for e in entries]
+      origs = [e["orig"] for e in entries]
+      comps = [e["comp"] for e in entries]
+      lats = [e["lat"] for e in entries]
+      figPath = storeDir / f"Interpretation_{method}.png"
+
+      plt.figure(figsize=(10, 5))
       x = range(len(labels))
-      plt.bar([i - 0.15 for i in x], origs, width=0.3, label="Original (MB)")
-      plt.bar([i + 0.15 for i in x], comps, width=0.3, label="Compressed (MB)")
+      plt.bar([i - 0.2 for i in x], origs, width=0.3, label="Original (MB)")
+      plt.bar([i + 0.2 for i in x], comps, width=0.3, label="Compressed (MB)")
+      plt.plot(x, lats, color="red", marker="o", label="Latency (ms)")
       plt.xticks(x, labels)
       plt.legend()
-      plt.title("Model size before/after compression")
+      plt.title(f"Compression results for method: {method}")
       plt.tight_layout()
       plt.savefig(figPath, dpi=args.dpi)
       plt.close()
-      print(f"Interpretation figure written to: {figPath}")
-    except Exception:
-      pass
-
-    # Plot a bar plot for each method showing size reduction and latency.
-    try:
-      for method, entries in perMethod.items():
-        labels = [str(int(e["level"] * 100)) for e in entries]
-        origs = [e["orig"] for e in entries]
-        comps = [e["comp"] for e in entries]
-        lats = [e["lat"] for e in entries]
-        figPath = storeDir / f"Interpretation_{method}.png"
-        plt.figure(figsize=(10, 5))
-        x = range(len(labels))
-        plt.bar([i - 0.2 for i in x], origs, width=0.3, label="Original (MB)")
-        plt.bar([i + 0.2 for i in x], comps, width=0.3, label="Compressed (MB)")
-        plt.plot(x, lats, color="red", marker="o", label="Latency (ms)")
-        plt.xticks(x, labels)
-        plt.legend()
-        plt.title(f"Compression results for method: {method}")
-        plt.tight_layout()
-        plt.savefig(figPath, dpi=args.dpi)
-        plt.close()
-        print(f"Interpretation figure for method '{method}' written to: {figPath}")
-    except Exception:
-      pass
+      print(f"Interpretation figure for method '{method}' written to: {figPath}")
 
   print("All done.")
 

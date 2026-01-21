@@ -235,8 +235,8 @@ def main():
         # Fit temperature scaling on training subset when available.
         fitProbs = probsArray[trainIdx] if (len(valIdx) > 0) else probsArray
         fitLabels = labels[trainIdx] if (len(valIdx) > 0) else labels
-        temperature = FitTemperatureScaling([p for p in fitProbs], fitLabels.tolist())
-        calibratedList = ApplyTemperatureScaling([p for p in probsArray], temperature)
+        temperature = Step12FitTemperatureScaling([p for p in fitProbs], fitLabels.tolist())
+        calibratedList = Step12ApplyTemperatureScaling([p for p in probsArray], temperature)
         calibratedArray = np.stack([np.array(p, dtype=float) for p in calibratedList])
         results[method] = {"temperature": float(temperature)}
       elif (method == "platt"):
@@ -248,9 +248,9 @@ def main():
         calibratedArray = clf.predict_proba(probsArray)
         results[method] = {"PlattCoeffShape": clf.coef_.shape}
       elif (method == "isotonic"):
-        isoList = FitIsotonicCalibration(probsArray[trainIdx] if (len(valIdx) > 0) else probsArray,
-                                         labels[trainIdx] if (len(valIdx) > 0) else labels)
-        calibratedArray = ApplyIsotonicCalibration(probsArray, isoList)
+        isoList = Step12FitIsotonicCalibration(probsArray[trainIdx] if (len(valIdx) > 0) else probsArray,
+                                               labels[trainIdx] if (len(valIdx) > 0) else labels)
+        calibratedArray = Step12ApplyIsotonicCalibration(probsArray, isoList)
         nonTrivial = sum(1 for iso in isoList if (iso is not None))
         results[method] = {"NontrivialIsotonic": int(nonTrivial)}
       else:
@@ -325,8 +325,8 @@ def main():
 
       # Save a reliability plot comparing before/after aggregated calibration.
       try:
-        relBefore = ComputeReliability(probsArray, labels, bins=15)
-        relAfter = ComputeReliability(calibratedArray, labels, bins=15)
+        relBefore = Step12ComputeReliability(probsArray, labels, bins=15)
+        relAfter = Step12ComputeReliability(calibratedArray, labels, bins=15)
         fig, ax = plt.subplots(figsize=(6, 4))
         ax.plot(relBefore["binConf"], relBefore["binAcc"], marker="o", label="Before")
         ax.plot(relAfter["binConf"], relAfter["binAcc"], marker="o", label="After")

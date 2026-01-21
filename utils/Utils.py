@@ -33,17 +33,17 @@ random.shuffle(COLORS)
 
 
 def Step1PerformComprehensiveTuning(
-    projectBase: Path,  # Base path for saving tuning results.
-    datasetDir,  # Path to dataset directory for training/validation.
-    modelsFilePath,  # Optional path to models list file.
-    externalHparams=None,  # Optional list of hyperparameter sets to use.
-    includeInactive=False,  # Whether to include inactive hyperparameter sets.
-    resume=False,  # Whether to resume from previous tuning progress.
-    maxExperiments=None,  # Maximum number of experiments to run (random subset).
-    tuneEpochs=30,  # Number of epochs to use for each tuning experiment.
-    imgsz=640,  # Image size to use for tuning.
-    savePredictions=False,  # Whether to save predictions on validation set for each experiment.
-    defaultModels=[],  # Default model list kept for backward compatibility.
+  projectBase: Path,  # Base path for saving tuning results.
+  datasetDir,  # Path to dataset directory for training/validation.
+  modelsFilePath,  # Optional path to models list file.
+  externalHparams=None,  # Optional list of hyperparameter sets to use.
+  includeInactive=False,  # Whether to include inactive hyperparameter sets.
+  resume=False,  # Whether to resume from previous tuning progress.
+  maxExperiments=None,  # Maximum number of experiments to run (random subset).
+  tuneEpochs=30,  # Number of epochs to use for each tuning experiment.
+  imgsz=640,  # Image size to use for tuning.
+  savePredictions=False,  # Whether to save predictions on validation set for each experiment.
+  defaultModels=[],  # Default model list kept for backward compatibility.
 ):
   # Print a visual separator and title for the tuning stage.
   print("\n" + "=" * 80)
@@ -388,12 +388,12 @@ def Step1PerformComprehensiveTuning(
 
 
 def Step2EvaluateRun(
-    runDir: Path,
-    split: str = "test",
-    figuresDir: str = "EvaluationFigures",
-    heavy: bool = False,
-    exportFailures: bool = False,
-    computeEce: bool = False
+  runDir: Path,
+  split: str = "test",
+  figuresDir: str = "EvaluationFigures",
+  heavy: bool = False,
+  exportFailures: bool = False,
+  computeEce: bool = False
 ) -> Tuple[Dict, Optional[str]]:
   '''Evaluate a single run directory and return metrics.'''
   resultDict: Dict = {
@@ -463,11 +463,11 @@ def Step2EvaluateRun(
 
 
 def Step3GenerateBubblePlot(
-    evaluationCsv: Path,
-    outputPath: Path = None,
-    figureSize: tuple = (12, 12),
-    dpiValue: int = 300,
-    targetColumn: str = "Weighted Average",
+  evaluationCsv: Path,
+  outputPath: Path = None,
+  figureSize: tuple = (12, 12),
+  dpiValue: int = 300,
+  targetColumn: str = "Weighted Average",
 ):
   '''Generate a bubble plot showing model size vs weighted average with config coloring.'''
   # Load evaluation CSV and validate required columns.
@@ -605,13 +605,13 @@ def Step4ReevaluateOnly(modelPath: Path, datasetPath: Path, outputDir: Path):
 
 
 def Step4PerformMultiTrialEvaluation(
-    modelPath: Path,
-    datasetPath: Path,
-    numTrials: int = 10,
-    outputDir: Path = None,
-    trainSplitRatio: float = 0.8,
-    epochs: int = 50,
-    params: dict = None,
+  modelPath: Path,
+  datasetPath: Path,
+  numTrials: int = 10,
+  outputDir: Path = None,
+  trainSplitRatio: float = 0.8,
+  epochs: int = 50,
+  params: dict = None,
 ):
   '''Perform multiple trials with different random splits of the dataset. For each trial: train a new model on train split, evaluate on test split.'''
 
@@ -1110,43 +1110,14 @@ def Step5SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap,
   return topNSummaryFile
 
 
-def ComputeBrierScore(confidences: List[float], correctness: List[float]) -> float:
-  """Compute Brier score = mean((conf - correct)^2)."""
-  if (not confidences or len(confidences) != len(correctness)):
-    return None
-  try:
-    diffs = [(c - y) ** 2 for c, y in zip(confidences, correctness)]
-    return float(np.mean(diffs))
-  except Exception:
-    return None
-
-
-def BootstrapCi(values: List[float], n_resamples: int = 500, alpha: float = 0.05) -> Optional[Tuple[float, float]]:
-  """Nonparametric bootstrap CI for mean."""
-  if (not values or len(values) < 2):
-    return None
-  try:
-    values = np.array(values)
-    n = len(values)
-    stats = []
-    for _ in range(n_resamples):
-      resample = np.random.choice(values, size=n, replace=True)
-      stats.append(np.mean(resample))
-    lower = np.percentile(stats, 100 * (alpha / 2))
-    upper = np.percentile(stats, 100 * (1 - alpha / 2))
-    return (float(lower), float(upper))
-  except Exception:
-    return None
-
-
 def Step6EvaluateOnPerturbations(
-    datasetDir: Path,
-    modelPath: str,
-    storeDir: Path,
-    perturbations: List[str],
-    levels: List[float],
-    maxSamples: int = 200,
-    dpi: int = 300,
+  datasetDir: Path,
+  modelPath: str,
+  storeDir: Path,
+  perturbations: List[str],
+  levels: List[float],
+  maxSamples: int = 200,
+  dpi: int = 300,
 ):
   # Build results dictionary using CamelCase keys.
   results = {
@@ -1726,22 +1697,11 @@ def Step6EvaluateOnPerturbations(
   return reportPath
 
 
-def EntropyFromProbs(probs: List[float]) -> float:
-  import math
-  eps = 1e-12
-  return -sum((max(eps, p) * math.log(max(eps, p)) for p in probs))
-
-
-def HashScore(path: str) -> float:
-  h = hashlib.sha1(path.encode("utf-8")).hexdigest()
-  return (int(h[:8], 16) % 1000000) / 1000000.0
-
-
-def SelectUncertainSamples(
-    modelPath: str,
-    unlabeledPool: List[str],
-    k: int = 10,
-    batchSize: int = 8
+def Step8SelectUncertainSamples(
+  modelPath: str,
+  unlabeledPool: List[str],
+  k: int = 10,
+  batchSize: int = 8
 ):
   '''Select k most uncertain samples deterministically when model missing.
 
@@ -1796,482 +1756,6 @@ def SelectUncertainSamples(
   scored = [(HashScore(p), p) for p in unlabeledPool]
   scored.sort(key=lambda x: x[0], reverse=True)
   return [p for _, p in scored[:k]]
-
-
-def DeterministicBaseAcc(targetPath: str) -> float:
-  h = hashlib.sha1(targetPath.encode("utf-8")).hexdigest()
-  val = (int(h[:8], 16) % 1000) / 1000.0
-  # Map into a reasonable base accuracy range [0.55, 0.85].
-  return 0.55 + 0.3 * val
-
-
-def EvaluateModelOnTestSplit(model, testDir: Path, maxSamples: int = 500) -> float:
-  # Iterate images in testDir/classX and run model.predict, compute top1 accuracy.
-  images = []
-  classDirs = sorted([d for d in testDir.iterdir() if d.is_dir()])
-  classNameToIdx = {d.name: idx for idx, d in enumerate(classDirs)}
-  for d in classDirs:
-    for p in d.rglob("*.png"):
-      images.append((p, classNameToIdx[d.name]))
-    for p in d.rglob("*.jpg"):
-      images.append((p, classNameToIdx[d.name]))
-  if (len(images) == 0):
-    raise FileNotFoundError(f"No images found under test split: {testDir}")
-  images = images[:maxSamples]
-  correct = 0
-  total = 0
-  for p, gt in images:
-    try:
-      preds = model.predict(str(p), verbose=False)
-      if ((len(preds) > 0) and hasattr(preds[0], "probs")):
-        probs = None
-        pvec = preds[0].probs
-        try:
-          if hasattr(pvec, "data"):
-            maybe = pvec.data
-            try:
-              probs = maybe.cpu().numpy().tolist()
-            except Exception:
-              try:
-                probs = maybe.numpy().tolist()
-              except Exception:
-                probs = None
-          elif hasattr(pvec, "numpy"):
-            try:
-              probs = pvec.numpy().tolist()
-            except Exception:
-              probs = None
-          elif hasattr(pvec, "tolist"):
-            try:
-              probs = pvec.tolist()
-            except Exception:
-              probs = None
-        except Exception:
-          probs = None
-        if (probs is not None and len(probs) > 0):
-          predIdx = int(max(range(len(probs)), key=lambda i: probs[i]))
-          if (predIdx == int(gt)):
-            correct += 1
-    except Exception:
-      pass
-    total += 1
-  return (correct / total) if total > 0 else 0.0
-
-
-def DeterministicGroupMetrics(predictionsPath: str | None, groups: list[str] | None = None):
-  '''Return deterministic per-group accuracy and counts.
-
-  When predictionsPath is None, synthesize deterministic metrics using a hash of the path and group name.
-  '''
-  if (groups is None):
-    groups = ["A", "B", "C"]
-  report = {"groups": {}}
-  for g in groups:
-    key = (predictionsPath or "") + "::" + g
-    h = hashlib.sha1(key.encode("utf-8")).hexdigest()
-    acc = 0.55 + (int(h[:6], 16) % 3000) / 10000.0  # in range ~[0.55,0.85)
-    count = 20 + (int(h[6:12], 16) % 181)  # between 20 and 200
-    report["groups"][g] = {"accuracy": round(acc, 3), "count": int(count)}
-  accuracies = [report["groups"][g]["accuracy"] for g in groups]
-  report["disparity"] = round(max(accuracies) - min(accuracies), 3)
-  return report
-
-
-# Appended helper block again as requested by user.
-
-def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None):
-  '''Load a predictions CSV and normalize common column names.
-
-  This function accepts common variants for true labels, predictions and probabilities.
-  It parses JSON-encoded probability vectors into a new column called "probs_parsed".
-  Returns a pandas DataFrame or None on failure.
-  '''
-  try:
-    dataFrame = pd.read_csv(str(predictionsPath))
-  except Exception as ex:
-    print(f"Warning: Failed to read predictions CSV {predictionsPath}: {ex}")
-    return None
-
-  # Normalize column names into canonical names.
-  columnMap = {}
-  for colName in dataFrame.columns:
-    lc = colName.lower()
-    if (lc in ("label", "true", "trueclassindex", "truelabel")):
-      columnMap[colName] = "true"
-    elif (lc in ("pred", "predicted", "predictedclassindex", "predictedlabel")):
-      columnMap[colName] = "pred"
-    elif (lc in ("probabilities", "probs", "probsJson", "probs_json_str")):
-      columnMap[colName] = "probs"
-  dataFrame = dataFrame.rename(columns=columnMap)
-
-  # Require at least true label or probability column to be present.
-  if ("true" not in dataFrame.columns) and ("probs" not in dataFrame.columns):
-    print("Warning: predictions CSV does not contain 'true' or 'probs' columns.")
-    return dataFrame
-
-  # Parse probability column when present.
-  if ("probs" in dataFrame.columns):
-    parsedList = []
-    badCount = 0
-    for v in dataFrame["probs"].tolist():
-      try:
-        # Treat missing or NaN values as None.
-        if (v is None) or (isinstance(v, float) and np.isnan(v)):
-          parsedList.append(None)
-          continue
-        # Empty string should be treated as missing.
-        if (isinstance(v, str)):
-          s = v.strip()
-          if (s == ""):
-            parsedList.append(None)
-            continue
-          # Try JSON parsing for string-encoded arrays or numbers.
-          try:
-            loaded = json.loads(s)
-            if (isinstance(loaded, (list, tuple, np.ndarray))):
-              parsedList.append(np.array(loaded, dtype=float))
-            elif (isinstance(loaded, (int, float))):
-              parsedList.append(np.array([float(loaded)], dtype=float))
-            else:
-              # Unknown structure - mark as None and count as bad.
-              parsedList.append(None)
-              badCount += 1
-          except Exception:
-            # If JSON decoding fails, attempt to parse a comma-separated list like "0.1,0.9".
-            try:
-              parts = [p.strip() for p in s.split(",") if p.strip() != ""]
-              nums = [float(p) for p in parts]
-              parsedList.append(np.array(nums, dtype=float))
-            except Exception:
-              parsedList.append(None)
-              badCount += 1
-        elif (isinstance(v, (list, tuple, np.ndarray))):
-          parsedList.append(np.array(v, dtype=float))
-        elif (isinstance(v, (int, float))):
-          # Single numeric probability value - store as 1-element vector.
-          if (isinstance(v, float) and np.isnan(v)):
-            parsedList.append(None)
-          else:
-            parsedList.append(np.array([float(v)], dtype=float))
-        else:
-          parsedList.append(None)
-          badCount += 1
-      except Exception:
-        badCount += 1
-        parsedList.append(None)
-    if (badCount > 0):
-      print(f"Warning: {badCount} rows in probabilities column could not be parsed.")
-    dataFrame["probs_parsed"] = parsedList
-
-  # Optionally downsample for speed.
-  if (maxSamples is not None) and (len(dataFrame) > maxSamples):
-    dataFrame = dataFrame.sample(n=maxSamples, random_state=42).reset_index(drop=True)
-
-  return dataFrame
-
-
-def SafeNormalize(arrayLike: np.ndarray):
-  '''Normalize a numeric vector to sum to 1 with safe fallback.
-
-  Returns a numpy array with the same shape as input.
-  '''
-  arr = np.array(arrayLike, dtype=float)
-  total = arr.sum()
-  if (total == 0):
-    return np.ones_like(arr) / max(1, arr.size)
-  return arr / total
-
-
-def ComputePSI(refArray: np.ndarray, currArray: np.ndarray, buckets: int = 10):
-  '''Compute Population Stability Index (PSI) between two arrays.
-
-  Supports categorical (integer) inputs and numeric inputs by binning.
-  Returns a float PSI value or nan on error.
-  '''
-  try:
-    refArr = np.array(refArray)
-    currArr = np.array(currArray)
-    if (refArr.size == 0) or (currArr.size == 0):
-      return float("nan")
-
-    # Treat small-integer domains as categorical.
-    if (np.issubdtype(refArr.dtype, np.integer)) and (np.unique(refArr).size < buckets):
-      categories = sorted(list(set(np.unique(refArr)).union(set(np.unique(currArr)))))
-      refCounts = np.array([np.sum(refArr == c) for c in categories], dtype=float)
-      currCounts = np.array([np.sum(currArr == c) for c in categories], dtype=float)
-      refDist = SafeNormalize(refCounts)
-      currDist = SafeNormalize(currCounts)
-      eps = 1e-8
-      psiVal = np.sum((refDist - currDist) * np.log((refDist + eps) / (currDist + eps)))
-      return float(psiVal)
-
-    # Numeric data: bin by reference quantiles.
-    quantiles = np.linspace(0.0, 1.0, num=buckets + 1)
-    try:
-      bins = np.quantile(refArr, quantiles)
-    except Exception:
-      bins = np.linspace(np.min(refArr), np.max(refArr) + 1e-8, num=buckets + 1)
-    refBinCounts = np.histogram(refArr, bins=bins)[0].astype(float)
-    currBinCounts = np.histogram(currArr, bins=bins)[0].astype(float)
-    refDist = SafeNormalize(refBinCounts)
-    currDist = SafeNormalize(currBinCounts)
-    eps = 1e-8
-    psiVal = np.sum((refDist - currDist) * np.log((refDist + eps) / (currDist + eps)))
-    return float(psiVal)
-  except Exception:
-    return float("nan")
-
-
-def ComputeJSD(pArray: np.ndarray, qArray: np.ndarray):
-  '''Compute Jensen-Shannon Divergence between two 1D distributions.
-
-  Both inputs are normalized and the function returns a non-negative float.
-  '''
-  try:
-    p = SafeNormalize(np.array(pArray, dtype=float))
-    q = SafeNormalize(np.array(qArray, dtype=float))
-    m = 0.5 * (p + q)
-
-    def _kl(a, b):
-      eps = 1e-12
-      aAdj = a + eps
-      bAdj = b + eps
-      return np.sum(aAdj * np.log(aAdj / bAdj))
-
-    jsdVal = 0.5 * _kl(p, m) + 0.5 * _kl(q, m)
-    return float(jsdVal)
-  except Exception:
-    return float("nan")
-
-
-def FitTemperatureScaling(probsList, labelsList, maxIter: int = 200):
-  '''Fit scalar temperature by minimizing negative log-likelihood.
-
-  Uses a coarse grid search for robustness and returns a float temperature.
-  '''
-  try:
-    stacked = np.stack([np.array(p, dtype=float) for p in probsList if p is not None])
-    labelsArr = np.array(labelsList, dtype=int)
-    N, C = stacked.shape
-    if (N == 0):
-      return 1.0
-    eps = 1e-12
-    logits = np.log(np.clip(stacked, eps, 1.0 - eps))
-
-    def nllForTemp(t):
-      tVal = max(t, 1e-6)
-      scaled = logits / tVal
-      a = scaled - np.max(scaled, axis=1, keepdims=True)
-      expa = np.exp(a)
-      probsScaled = expa / np.sum(expa, axis=1, keepdims=True)
-      idx = labelsArr
-      nll = -np.mean(np.log(np.clip(probsScaled[np.arange(N), idx], eps, 1.0)))
-      return nll
-
-    grid = np.concatenate((np.linspace(0.05, 1.0, 20), np.linspace(1.1, 10.0, 20)))
-    bestT = 1.0
-    bestNll = nllForTemp(1.0)
-    for t in grid:
-      val = nllForTemp(t)
-      if (val < bestNll):
-        bestNll = val
-        bestT = float(t)
-    return float(bestT)
-  except Exception:
-    return 1.0
-
-
-def ApplyTemperatureScaling(probsList, temperature: float):
-  '''Apply temperature scaling to a list of probability vectors and return a list of scaled vectors.
-
-  Returns a list with the same length as the input where None entries are preserved.
-  '''
-  try:
-    tempVal = max(1e-6, float(temperature))
-    outList = []
-    eps = 1e-12
-    for p in probsList:
-      if (p is None):
-        outList.append(None)
-        continue
-      arr = np.array(p, dtype=float)
-      logits = np.log(np.clip(arr, eps, 1.0 - eps))
-      scaled = logits / tempVal
-      a = scaled - np.max(scaled)
-      expa = np.exp(a)
-      probsScaled = expa / np.sum(expa)
-      outList.append(probsScaled)
-    return outList
-  except Exception:
-    return list(probsList)
-
-
-def FitTemperatureCalibration(predProbs: List[np.ndarray], trueLabels: List[int]):
-  '''Fit a scalar temperature using the provided probabilities and labels.
-
-  Returns the fitted temperature as a float.
-  '''
-  # Delegate to utils helper.
-  temperature = FitTemperatureScaling(predProbs, trueLabels)
-  return float(temperature)
-
-
-def FitIsotonicCalibration(predProbs: np.ndarray, trueLabels: np.ndarray):
-  '''Fit a one-vs-rest isotonic regressor per class.
-
-  predProbs is (N, C) and trueLabels is (N,).
-  Returns a list of fitted IsotonicRegression objects.
-  '''
-  nSamples, nClasses = predProbs.shape
-  isotonicList = []
-  for c in range(nClasses):
-    # Prepare target: 1 if sample belongs to class c, else 0.
-    y = (trueLabels == c).astype(float)
-    x = predProbs[:, c]
-    # Fit isotonic with out_of_bounds='clip' to keep predictions in [min, max].
-    iso = IsotonicRegression(out_of_bounds="clip")
-    try:
-      iso.fit(x, y)
-    except Exception:
-      # Fallback: create a trivial regressor that returns input.
-      iso = None
-    isotonicList.append(iso)
-  return isotonicList
-
-
-def ApplyIsotonicCalibration(predProbs: np.ndarray, isotonicList: List[IsotonicRegression]):
-  '''Apply per-class isotonic regressors to probability matrix and renormalize.
-
-  Returns calibrated probabilities as numpy array of shape (N, C).
-  '''
-  calibrated = np.zeros_like(predProbs, dtype=float)
-  nSamples, nClasses = predProbs.shape
-  for c in range(nClasses):
-    iso = isotonicList[c]
-    col = predProbs[:, c]
-    if (iso is None):
-      calibrated[:, c] = col
-    else:
-      try:
-        calibrated[:, c] = iso.transform(col)
-      except Exception:
-        # Transform may fail for constant arrays; fallback to identity.
-        calibrated[:, c] = col
-  # Ensure non-negative and renormalize per sample.
-  calibrated = np.clip(calibrated, 0.0, None)
-  rowSums = calibrated.sum(axis=1, keepdims=True)
-  # Avoid division by zero by replacing zeros with 1.0 before division.
-  rowSums[rowSums == 0.0] = 1.0
-  calibrated = calibrated / rowSums
-  return calibrated
-
-
-def EvaluateCalibration(probs: np.ndarray, labels: np.ndarray) -> dict:
-  '''Compute calibration metrics including log-loss and ECE.
-
-  Returns a dictionary with metrics.
-  '''
-  metrics = {}
-  try:
-    metrics["log_loss"] = float(log_loss(labels, probs))
-  except Exception:
-    metrics["log_loss"] = float("nan")
-  try:
-    eceVal = ComputeECE(probs, labels, binCount=15)
-    metrics["ECE"] = float(eceVal)
-  except Exception:
-    metrics["ECE"] = float("nan")
-  return metrics
-
-
-def SaveCalibratedCSV(originalDf: pd.DataFrame, calibratedProbs: np.ndarray, outPath: Path):
-  '''Save calibrated probabilities alongside original dataframe as a CSV.
-
-  The calibrated probabilities are stored as JSON strings in the column "probs_calibrated".
-  '''
-  df = originalDf.copy()
-  probsJson = [json.dumps(p.tolist()) for p in calibratedProbs]
-  df["probs_calibrated"] = probsJson
-  # Update predicted class and confidence columns when possible.
-  try:
-    topIdx = np.argmax(calibratedProbs, axis=1)
-    topConf = np.max(calibratedProbs, axis=1)
-    df["predictedClassIndex_calibrated"] = topIdx.astype(int).tolist()
-    df["predictedConfidence_calibrated"] = topConf.tolist()
-  except Exception:
-    pass
-  outPath.parent.mkdir(parents=True, exist_ok=True)
-  df.to_csv(outPath, index=False)
-  return outPath
-
-
-def ComputeReliability(probs: np.ndarray, labelsArr: np.ndarray, bins: int = 15) -> Any:
-  confidences = np.max(probs, axis=1)
-  preds = np.argmax(probs, axis=1)
-  correct = (preds == labelsArr).astype(float)
-  boundaries = np.linspace(0.0, 1.0, bins + 1)
-  binAcc = []
-  binConf = []
-  binCounts = []
-  for i in range(bins):
-    lo, hi = boundaries[i], boundaries[i + 1]
-    if (i == 0):
-      inBin = (confidences >= lo) & (confidences <= hi)
-    else:
-      inBin = (confidences > lo) & (confidences <= hi)
-    cnt = int(np.sum(inBin))
-    if (cnt == 0):
-      binAcc.append(0.0)
-      binConf.append(0.0)
-      binCounts.append(0)
-    else:
-      binAcc.append(float(np.mean(correct[inBin])))
-      binConf.append(float(np.mean(confidences[inBin])))
-      binCounts.append(cnt)
-  return {"binAcc": binAcc, "binConf": binConf, "binCounts": binCounts}
-
-
-def ExtractClassIndexAndConf(df):
-  '''Extract predicted index, confidence and probability array from a DataFrame row-wise.
-
-  Returns three parallel lists: indices, confidences, and probability arrays.
-  '''
-  idxList = []
-  confList = []
-  probsList = []
-  for _, row in df.iterrows():
-    p = None
-    if ("probs_parsed" in row and row["probs_parsed"] is not None):
-      p = row["probs_parsed"]
-    elif ("probs" in row and isinstance(row["probs"], str)):
-      try:
-        p = np.array(json.loads(row["probs"]))
-      except Exception:
-        p = None
-    if (p is None):
-      pred = row.get("pred") if ("pred" in row) else None
-      try:
-        if (pred is None):
-          idxList.append(None)
-          confList.append(None)
-          probsList.append(None)
-        else:
-          idx = int(pred)
-          idxList.append(idx)
-          confList.append(None)
-          probsList.append(None)
-      except Exception:
-        idxList.append(None)
-        confList.append(None)
-        probsList.append(None)
-    else:
-      arr = np.array(p, dtype=float)
-      probsList.append(arr)
-      predIdx = int(np.argmax(arr)) if (len(arr) > 0) else None
-      conf = float(arr[predIdx]) if (predIdx is not None and len(arr) > 0) else None
-      idxList.append(predIdx)
-      confList.append(conf)
-  return idxList, confList, probsList
 
 
 def Step8ComputeEmbedding(imagePath):
@@ -2395,3 +1879,819 @@ def Step8ClusterCoverage(selectedPaths, allEmbeddings, nClusters=10):
       selectedLabels.add(pathToLabel[key])
   coverage = (len(selectedLabels) / float(k)) if k > 0 else 0.0
   return coverage, int(k), len(selectedLabels)
+
+
+def Step9DeterministicBaseAcc(targetPath: str) -> float:
+  h = hashlib.sha1(targetPath.encode("utf-8")).hexdigest()
+  val = (int(h[:8], 16) % 1000) / 1000.0
+  # Map into a reasonable base accuracy range [0.55, 0.85].
+  return 0.55 + 0.3 * val
+
+
+def Step9EvaluateModelOnTestSplit(model, testDir: Path, maxSamples: int = 500) -> float:
+  # Iterate images in testDir/classX and run model.predict, compute top1 accuracy.
+  images = []
+  classDirs = sorted([d for d in testDir.iterdir() if d.is_dir()])
+  classNameToIdx = {d.name: idx for idx, d in enumerate(classDirs)}
+  for d in classDirs:
+    for p in d.rglob("*.png"):
+      images.append((p, classNameToIdx[d.name]))
+    for p in d.rglob("*.jpg"):
+      images.append((p, classNameToIdx[d.name]))
+  if (len(images) == 0):
+    raise FileNotFoundError(f"No images found under test split: {testDir}")
+  images = images[:maxSamples]
+  correct = 0
+  total = 0
+  for p, gt in images:
+    try:
+      preds = model.predict(str(p), verbose=False)
+      if ((len(preds) > 0) and hasattr(preds[0], "probs")):
+        probs = None
+        pvec = preds[0].probs
+        try:
+          if hasattr(pvec, "data"):
+            maybe = pvec.data
+            try:
+              probs = maybe.cpu().numpy().tolist()
+            except Exception:
+              try:
+                probs = maybe.numpy().tolist()
+              except Exception:
+                probs = None
+          elif hasattr(pvec, "numpy"):
+            try:
+              probs = pvec.numpy().tolist()
+            except Exception:
+              probs = None
+          elif hasattr(pvec, "tolist"):
+            try:
+              probs = pvec.tolist()
+            except Exception:
+              probs = None
+        except Exception:
+          probs = None
+        if (probs is not None and len(probs) > 0):
+          predIdx = int(max(range(len(probs)), key=lambda i: probs[i]))
+          if (predIdx == int(gt)):
+            correct += 1
+    except Exception:
+      pass
+    total += 1
+  return (correct / total) if total > 0 else 0.0
+
+
+def Step10DeterministicGroupMetrics(
+  predictionsPath: Optional[str],
+  groups: Optional[List[str]] = None
+) -> Optional[Dict[str, Any]]:
+  '''
+  Return per-group accuracy and counts based on a predictions CSV file.
+
+  The CSV must contain:
+    - A 'group' column identifying subgroup membership. For example,
+      this could be demographic groups like 'male', 'female', etc.
+    - A 'true' column with ground-truth labels (integers or missing).
+    - Sufficient information to derive predicted class indices
+      (via internal parsing logic in ExtractClassIndexAndConf).
+
+  If `predictionsPath` is None, or if the file is missing, malformed,
+  or lacks required columns, the function returns None.
+
+  If `groups` is None, all unique non-null values in the 'group' column
+  are used (sorted lexicographically). Otherwise, metrics are computed
+  only for the specified groups (missing groups yield count=0, accuracy=None).
+
+  Returns:
+      A dictionary with:
+        - 'Groups': mapping from group name to {'Accuracy': float | None, 'Count': int}
+        - 'Disparity': max(accuracies) - min(accuracies) over groups with valid accuracy,
+                       or 0.0 if no group has valid accuracy.
+      Returns None if metrics cannot be computed.
+  '''
+  # Check if predictions path is provided.
+  if (predictionsPath is None):
+    print("Warning: No predictions path provided for group metrics.")
+    return None
+
+  # Attempt to load and process the predictions CSV.
+  try:
+    # Load the predictions CSV into a DataFrame.
+    df = LoadPredictionsCSV(predictionsPath)
+    # Validate that DataFrame is not None and not empty.
+    if (df is None or df.empty):
+      print("Warning: Predictions CSV is missing or empty for group metrics.")
+      return None
+
+    # Ensure the 'group' column exists in the DataFrame.
+    if ("group" not in df.columns):
+      print("Warning: 'group' column missing in predictions CSV for group metrics.")
+      return None
+
+    # Determine the list of groups to report on.
+    if (groups is None):
+      # Extract unique non-null group values and sort them as strings.
+      try:
+        groups = sorted([str(x) for x in df["group"].dropna().unique().tolist()])
+      except Exception:
+        # Return None if group extraction fails.
+        return None
+    else:
+      # Convert all provided groups to strings for consistent comparison.
+      groups = [str(g) for g in groups]
+
+    # Extract predicted class indices from the DataFrame.
+    try:
+      predIdxList, _, _ = ExtractClassIndexAndConf(df)
+    except Exception:
+      # Return None if prediction extraction fails.
+      return None
+
+    # Validate that prediction list matches DataFrame length.
+    if (len(predIdxList) != len(df)):
+      return None
+
+    # Initialize true label list as None.
+    trueList = None
+    # Check if 'true' column exists for ground truth labels.
+    if ("true" in df.columns):
+      # Initialize an empty list for true labels.
+      trueList = []
+      # Iterate over each value in the 'true' column.
+      for v in df["true"].tolist():
+        # Attempt to convert value to integer.
+        try:
+          trueList.append(int(v))
+        except (TypeError, ValueError):
+          # Append None for invalid or missing labels.
+          trueList.append(None)
+      # Validate that true label list matches DataFrame length.
+      if (len(trueList) != len(df)):
+        return None
+
+    # Initialize the report dictionary with a "Groups" key.
+    report: Dict[str, Any] = {"Groups": {}}
+    # Iterate over each group to compute metrics.
+    for g in groups:
+      # Create a boolean mask for rows belonging to the current group.
+      try:
+        mask = (df["group"].astype(str) == str(g)).tolist()
+      except Exception:
+        # Default to all-false mask if comparison fails.
+        mask = [False] * len(df)
+      # Collect indices where mask is True.
+      indices = [i for i, m in enumerate(mask) if m]
+      # Count the number of samples in this group.
+      cnt = len(indices)
+
+      # Handle empty groups.
+      if (cnt == 0):
+        # Record zero count and undefined accuracy for empty groups.
+        report["Groups"][g] = {"Accuracy": None, "Count": 0}
+      else:
+        # Initialize counters for correct and valid predictions.
+        correct = 0
+        valid = 0
+        # Compute accuracy only if true labels are available.
+        if (trueList is not None):
+          # Iterate over indices belonging to this group.
+          for i in indices:
+            # Retrieve true label and predicted index.
+            t = trueList[i]
+            p = predIdxList[i] if (i < len(predIdxList)) else None
+            # Skip if either label or prediction is missing.
+            if (t is None or p is None):
+              continue
+            # Compare true and predicted labels as integers.
+            try:
+              if (int(p) == int(t)):
+                correct += 1
+              valid += 1
+            except (TypeError, ValueError):
+              # Skip invalid comparisons.
+              continue
+          # Compute accuracy if there are valid comparisons.
+          acc = (correct / valid) if (valid > 0) else None
+        else:
+          # Set accuracy to None if no true labels exist.
+          acc = None
+        # Store rounded accuracy (if defined) and count in the report.
+        report["Groups"][g] = {
+          "Accuracy": round(acc, 3) if (acc is not None) else None,
+          "Count"   : cnt
+        }
+
+    # Collect all valid (non-None) accuracies for disparity calculation.
+    validAccuracies = [
+      report["Groups"][g]["Accuracy"]
+      for g in groups
+      if (report["Groups"][g]["Accuracy"] is not None)
+    ]
+    # Compute disparity as the range of valid accuracies.
+    report["Disparity"] = (
+      round(max(validAccuracies) - min(validAccuracies), 3)
+      if (validAccuracies)
+      else 0.0
+    )
+
+    # Return the completed report.
+    return report
+
+  except Exception as ex:
+    print(f"Warning: Unexpected error during group metrics computation: {ex}")
+    # Return None on any unexpected error during processing.
+    return None
+
+
+def Step11DriftDetection(
+  curPred: Path,
+  baselineProvided: Optional[Path],
+  metric: str,
+  storeDir: Path,
+  maxSamples: int,
+  threshold: float,
+  dpi: int,
+  seed: int = 42,
+) -> None:
+  '''
+  Perform distributional drift detection between baseline and current predictions.
+
+  Supports PSI (Population Stability Index) on class frequencies and JSD (Jensen-Shannon Divergence)
+  on per-class confidence distributions. Designed for research use with interpretable outputs.
+  '''
+
+  # Attempt to load current predictions with optional sample cap.
+  try:
+    fileName = str(curPred.name)
+    postfixFile = fileName.replace(".csv", "") + f"_{metric}_{threshold}"
+    storeDir = Path(storeDir) / f"Drift_{postfixFile}"
+    storeDir.mkdir(parents=True, exist_ok=True)
+    print(f"\nProcessing drift detection for file: {curPred} and metric: {metric} with threshold: {threshold}")
+
+    # Load current predictions CSV using utility.
+    currentDf = LoadPredictionsCSV(str(curPred), maxSamples=maxSamples, seed=seed)
+    # Validate successful loading.
+    if (currentDf is None):
+      print(f"Warning: Failed to load current predictions: {curPred}. Skipping this file.")
+      return
+
+    # Load baseline predictions if provided; otherwise synthesize from current.
+    if (baselineProvided is not None):
+      # Attempt to load user-provided baseline.
+      baselineDf = LoadPredictionsCSV(str(baselineProvided), maxSamples=maxSamples, seed=seed)
+      # Fall back to synthetic baseline if loading fails.
+      if (baselineDf is None):
+        print(
+          f"Warning: Could not load baseline predictions: {baselineProvided}. "
+          f"Proceeding with synthetic baseline for this run."
+        )
+        baselineDf = None
+    else:
+      # No baseline provided; initialize as None.
+      baselineDf = None
+
+    # Extract predicted indices, confidences, and probability arrays for current data.
+    currentIdxs, currentConfs, currentProbs = ExtractClassIndexAndConf(currentDf)
+    # Store extracted fields in DataFrame for consistency.
+    currentDf["_predIdx"] = currentIdxs
+    currentDf["_predConf"] = currentConfs
+    currentDf["_probsArr"] = currentProbs
+
+    # Class index to labels mapping (if available).
+    classIdxToLabel = {}
+    if ("true_name" in currentDf.columns):
+      print("Mapping class indices to labels from 'true_name' column.")
+      trueNames = currentDf["true_name"].tolist()
+      predIdxs = currentDf["_predIdx"].tolist()
+      for idx, name in zip(predIdxs, trueNames):
+        if (idx is not None and name is not None and not np.isnan(idx)):
+          classIdxToLabel[str(idx)] = str(name)
+    print(f"Discovered {len(classIdxToLabel)} class index to label mappings.")
+
+    # Synthesize baseline if not provided.
+    if (baselineDf is None):
+      # Create synthetic baseline by random subsampling of current data.
+      print("Synthesizing baseline from current predictions (no --baseline provided)")
+      baselineDf = currentDf.sample(frac=0.5, random_state=seed).reset_index(drop=True)
+
+    # Extract predicted indices, confidences, and probability arrays for baseline.
+    baselineIdxs, baselineConfs, baselineProbs = ExtractClassIndexAndConf(baselineDf)
+    # Store extracted fields in baseline DataFrame.
+    baselineDf["_predIdx"] = baselineIdxs
+    baselineDf["_predConf"] = baselineConfs
+    baselineDf["_probsArr"] = baselineProbs
+
+    # Determine number of classes from available data.
+    allProbs = [p for p in currentDf["_probsArr"].tolist() if (p is not None)]
+    numClasses = 0
+    # Prefer probability vector length to infer class count.
+    if (len(allProbs) > 0):
+      numClasses = int(max([len(p) for p in allProbs]))
+    else:
+      # Fallback to max predicted index + 1.
+      preds = [p for p in currentDf["_predIdx"].tolist() if (p is not None)]
+      if (len(preds) > 0):
+        numClasses = int(max(preds) + 1)
+    # Abort if class count cannot be determined.
+    if (numClasses == 0):
+      print(f"Warning: Could not determine number of classes from predictions for file {curPred}. Skipping.")
+      return
+
+    # Define default thresholds for common metrics.
+    metricDefaults = {
+      "psi": {"watch": 0.1, "action": 0.25},
+      "jsd": {"watch": 0.05, "action": 0.15},
+      "kl" : {"watch": 0.02, "action": 0.05},
+    }
+
+    # Initialize threshold values based on user input or defaults.
+    userActionThreshold = float(threshold)
+    watchThreshold = userActionThreshold * 0.5
+    actionThreshold = userActionThreshold
+
+    # Override with metric-specific defaults if user used a default value.
+    try:
+      defaultPair = metricDefaults.get(metric, None)
+      if (defaultPair is not None and float(threshold) == defaultPair.get("watch", threshold)):
+        watchThreshold = defaultPair.get("watch")
+        actionThreshold = defaultPair.get("action")
+    except Exception:
+      pass
+
+    # Compute global class frequency histograms for PSI (if applicable).
+    if (metric == "psi"):
+      # Build class count histograms for baseline and current.
+      baseHist = np.bincount(
+        [int(x) for x in baselineIdxs if (x is not None and not np.isnan(x))],
+        minlength=numClasses
+      )
+      currHist = np.bincount(
+        [int(x) for x in currentIdxs if (x is not None and not np.isnan(x))],
+        minlength=numClasses
+      )
+      # Compute global PSI once (for overall shift).
+      globalPsi = ComputePSI(baseHist, currHist, buckets=numClasses)
+    else:
+      globalPsi = None
+
+    # Initialize per-class metrics dictionary.
+    perClassMetrics = {}
+    # Iterate over each class to compute drift metric.
+    for classIdx in range(numClasses):
+      metricVal = float("nan")
+      baseCount = 0
+      currentCount = 0
+      # Compute metric based on selected type.
+      if (metric == "psi"):
+        # For PSI, we use global histogram; per-class PSI is not standard.
+        # Instead, report class frequency change as supplementary info.
+        baseCount = int(baseHist[classIdx]) if (baseHist is not None) else 0
+        currentCount = int(currHist[classIdx]) if (currHist is not None) else 0
+        # Use normalized frequency difference as proxy for per-class impact.
+        baseFreq = baseCount / (np.sum(baseHist) + 1e-8)
+        currFreq = currentCount / (np.sum(currHist) + 1e-8)
+        # Absolute frequency shift (not PSI) — more interpretable per class.
+        metricVal = abs(currFreq - baseFreq)
+      elif (metric == "jsd"):
+        # Extract confidence scores for this class from probability vectors.
+        baseConf = []
+        for p in baselineDf["_probsArr"].tolist():
+          if (p is None) or (len(p) <= classIdx):
+            baseConf.append(0.0)
+          else:
+            baseConf.append(float(p[classIdx]))
+        currConf = []
+        for p in currentDf["_probsArr"].tolist():
+          if (p is None) or (len(p) <= classIdx):
+            currConf.append(0.0)
+          else:
+            currConf.append(float(p[classIdx]))
+        # Compute histograms of confidence scores.
+        try:
+          histBase, _ = np.histogram(baseConf, bins=20, range=(0.0, 1.0))
+          histCurr, _ = np.histogram(currConf, bins=20, range=(0.0, 1.0))
+          # Add small epsilon to avoid log(0) in JSD.
+          histBase = histBase.astype(float) + 1e-8
+          histCurr = histCurr.astype(float) + 1e-8
+          metricVal = ComputeJSD(histBase, histCurr)
+          baseCount = len(baseConf)
+          currentCount = len(currConf)
+        except Exception:
+          metricVal = float("nan")
+      elif (metric == "kl"):
+        # Extract confidence scores for this class (same as JSD).
+        baseConf = []
+        for p in baselineDf["_probsArr"].tolist():
+          if (p is None) or (len(p) <= classIdx):
+            baseConf.append(0.0)
+          else:
+            baseConf.append(float(p[classIdx]))
+        currConf = []
+        for p in currentDf["_probsArr"].tolist():
+          if (p is None) or (len(p) <= classIdx):
+            currConf.append(0.0)
+          else:
+            currConf.append(float(p[classIdx]))
+        # Compute histograms.
+        try:
+          histBase, _ = np.histogram(baseConf, bins=20, range=(0.0, 1.0))
+          histCurr, _ = np.histogram(currConf, bins=20, range=(0.0, 1.0))
+          # Smooth to avoid zeros.
+          histBase = histBase.astype(float) + 1e-8
+          histCurr = histCurr.astype(float) + 1e-8
+          # Compute KL(current || baseline)
+          metricVal = ComputeKL(histCurr, histBase)
+          baseCount = len(baseConf)
+          currentCount = len(currConf)
+        except Exception:
+          metricVal = float("nan")
+      else:
+        # Truly unsupported metric.
+        metricVal = float("nan")
+
+      # Determine judgement based on thresholds.
+      judgement = "Unknown"
+      try:
+        if (not np.isfinite(metricVal)) or (metricVal is None):
+          judgement = "Unknown"
+        else:
+          if (float(metricVal) >= actionThreshold):
+            judgement = "Action"
+          elif (float(metricVal) >= watchThreshold):
+            judgement = "Watch"
+          else:
+            judgement = "Safe"
+      except Exception:
+        judgement = "Unknown"
+
+      # Store per-class result.
+      perClassMetrics[str(classIdx)] = {
+        "Metric"      : (float(metricVal) if np.isfinite(metricVal) else None),
+        "BaseCount"   : baseCount,
+        "CurrentCount": currentCount,
+        "Judgement"   : judgement,
+      }
+
+    # Compute global summary metric.
+    metricValues = [v["Metric"] for v in perClassMetrics.values() if (v["Metric"] is not None)]
+    globalMetric = float(np.mean(metricValues)) if (len(metricValues) > 0) else None
+    # Also support global PSI as alternative global metric.
+    if (metric == "psi") and (globalPsi is not None):
+      globalMetric = float(globalPsi)
+
+    # Identify classes requiring immediate action.
+    alertedClasses = [
+      int(k) for k, v in perClassMetrics.items()
+      if (v.get("Judgement") == "Action")
+    ]
+
+    # Assemble final drift report.
+    driftReport = {
+      "UsedConfig"      : {
+        "Current"   : str(curPred),
+        "Baseline"  : (str(baselineProvided) if (baselineProvided) else "Synthetic"),
+        "Metric"    : metric,
+        "Thresholds": {"Watch": float(watchThreshold), "Action": float(actionThreshold)},
+      },
+      "NumClasses"      : int(numClasses),
+      "PerClass"        : perClassMetrics,
+      "GlobalMetricMean": globalMetric,
+      "AlertedClasses"  : alertedClasses,
+    }
+
+    # Save JSON report.
+    outPath = storeDir / f"DriftReport_{postfixFile}.json"
+    DumpJsonFile(str(outPath), driftReport)
+    print(f"Drift report saved to: {outPath}")
+
+    # Save per-class CSV for external analysis.
+    perClassRows = []
+    for clsKey, stats in perClassMetrics.items():
+      perClassRows.append({
+        "ClassIndex"  : int(clsKey),
+        "Metric"      : stats.get("Metric"),
+        "BaseCount"   : stats.get("BaseCount"),
+        "CurrentCount": stats.get("CurrentCount"),
+        "Judgement"   : stats.get("Judgement"),
+      })
+    perClassDf = pd.DataFrame(perClassRows)
+    perClassCsv = storeDir / f"PerClassDrift_{postfixFile}.csv"
+    perClassDf.to_csv(perClassCsv, index=False)
+    print(f"Per-class drift CSV saved to: {perClassCsv}")
+
+    # Generate human-readable interpretation.
+    interp = storeDir / f"DriftInterpretation_{postfixFile}.txt"
+    lines = []
+    lines.append(f"Drift analysis for current predictions: {str(curPred)}.")
+    lines.append("")
+    if (globalMetric is None):
+      lines.append("No numeric drift metric could be computed. Ensure probabilities or predicted indices are present.")
+    else:
+      lines.append(f"Global {metric.upper()} (mean across classes): {globalMetric:.4f}.")
+      lines.append("")
+      lines.append(f"Thresholds used: Watch >= {watchThreshold} , Action >= {actionThreshold}.")
+      lines.append("")
+      lines.append("Judgement glossary:")
+      lines.append("  - SAFE: Metric below Watch threshold. Continue routine monitoring.")
+      lines.append("  - WATCH: Metric between Watch and Action thresholds. Investigate and monitor closely.")
+      lines.append("  - ACTION: Metric above Action threshold. Immediate investigation recommended.")
+      lines.append("")
+      lines.append("Metric explanations:")
+      if (metric == "psi"):
+        lines.append(
+          "  - PSI (Population Stability Index): Measures shift in class frequency distribution. "
+          "Computed globally; per-class values show absolute frequency difference. "
+          "Heuristics: <0.1 (safe), 0.1-0.25 (watch), >0.25 (action)."
+        )
+      elif (metric == "jsd"):
+        lines.append(
+          "  - JSD (Jensen-Shannon Divergence): Symmetric divergence between confidence distributions per class. "
+          "Range [0,1]; higher = more shift. Heuristics: <0.05 (safe), 0.05-0.15 (watch), >0.15 (action)."
+        )
+      else:
+        lines.append("  - Custom or unsupported metric. Interpret with caution.")
+      lines.append("")
+      lines.append("What is reported per class:")
+      lines.append("  - Metric: Drift score (higher = more shift).")
+      lines.append("  - BaseCount / CurrentCount: Sample sizes (low counts reduce reliability).")
+      lines.append("  - Judgement: Actionability based on thresholds.")
+      lines.append("")
+
+      # Per-class breakdown.
+      anyAlert = False
+      for clsKey, stats in perClassMetrics.items():
+        val = stats.get("Metric")
+        if (val is None):
+          lines.append(f"  - Class {clsKey}: metric=Unknown -> {stats.get('Judgement')}")
+          continue
+        if (stats.get("Judgement") == "Action"):
+          anyAlert = True
+          lines.append(
+            f"  - Class {clsKey}: metric={val:.4f} (BASE={stats.get('BaseCount')}, "
+            f"CURR={stats.get('CurrentCount')}) -> ACTION."
+          )
+          lines.append("      Suggested diagnostics:")
+          lines.append("        1) Inspect input preprocessing and labeling for this class.")
+          lines.append("        2) Check for upstream data source or pipeline changes.")
+          lines.append("        3) Consider targeted data collection or reweighting.")
+        elif (stats.get("Judgement") == "Watch"):
+          lines.append(
+            f"  - Class {clsKey}: metric={val:.4f} (BASE={stats.get('BaseCount')}, "
+            f"CURR={stats.get('CurrentCount')}) -> WATCH."
+          )
+          lines.append("      Suggested diagnostics:")
+          lines.append("        1) Increase monitoring frequency.")
+          lines.append("        2) Collect additional validation samples for spot checks.")
+        else:
+          lines.append(
+            f"  - Class {clsKey}: metric={val:.4f} (BASE={stats.get('BaseCount')}, "
+            f"CURR={stats.get('CurrentCount')}) -> SAFE."
+          )
+
+      lines.append("")
+      if (anyAlert):
+        lines.append("Global recommendations:")
+        lines.append("  - Prioritize ACTION classes for investigation.")
+        lines.append("  - Validate data pipeline integrity and label quality.")
+        lines.append("  - Consider model fine-tuning or importance weighting if drift is persistent.")
+      else:
+        lines.append("No significant drift detected. Continue routine monitoring.")
+
+      lines.append("")
+      lines.append("Caveats:")
+      lines.append("  - Small sample sizes (<30) reduce metric reliability.")
+      lines.append("  - Metrics summarize distribution-level shifts; may miss localized failures.")
+      lines.append("  - Thresholds are heuristics; adapt to your risk tolerance and domain.")
+
+    # Write interpretation file.
+    with open(interp, "w", encoding="utf-8") as f:
+      f.write("\n".join(lines))
+    print(f"Interpretation written to: {interp}")
+
+    # Print machine-readable summary.
+    print(f"DRIFT_SUMMARY: metric={metric}; global={globalMetric}; alerted={len(alertedClasses)}")
+
+    # Generate enhanced bar plot of per-class drift metrics with class names.
+    labels = list(perClassMetrics.keys())
+    # Map class indices to human-readable labels if available.
+    labelsNames = []
+    for l in labels:
+      # Check if class index has a corresponding label name.
+      if (l in classIdxToLabel.keys()):
+        # Format as "index:name" for clarity.
+        labelsNames.append(f"{l}:{classIdxToLabel[l]}")
+      else:
+        # Fallback to raw index if no name is available.
+        labelsNames.append(l)
+
+    # Extract metric values, defaulting to 0.0 for missing entries.
+    values = [perClassMetrics[k]["Metric"] if (perClassMetrics[k]["Metric"] is not None) else 0.0 for k in labels]
+
+    # Determine figure dimensions based on number of classes.
+    figWidth = max(6, len(labels) * 0.5)
+    figHeight = 3.5
+    # Create a new figure and axis for the plot.
+    fig, ax = plt.subplots(figsize=(figWidth, figHeight))
+
+    # Create colored bars based on judgement category.
+    bars = ax.bar(labelsNames, values)
+    for i, bar in enumerate(bars):
+      # Retrieve judgement for the current class index.
+      judgement = perClassMetrics[labels[i]]["Judgement"]
+      # Assign color and transparency based on judgement.
+      if (judgement == "Action"):
+        bar.set_color("red")
+        bar.set_alpha(0.85)
+      elif (judgement == "Watch"):
+        bar.set_color("gold")
+        bar.set_alpha(0.85)
+      else:
+        bar.set_color("green")
+        bar.set_alpha(0.85)
+
+    # Add horizontal threshold lines with descriptive labels.
+    ax.axhline(y=actionThreshold, color="red", linestyle="--", linewidth=1.2, label=f"Action ≥ {actionThreshold}")
+    ax.axhline(y=watchThreshold, color="orange", linestyle=":", linewidth=1.2, label=f"Watch ≥ {watchThreshold}")
+
+    # Set y-axis limits with padding for annotations.
+    yMax = max(values) if values else 0.0
+    yUpper = max(0.2, yMax * 1.3) if yMax > 0 else 0.2
+    ax.set_ylim(0, yUpper)
+
+    # Annotate each bar with its numeric metric value.
+    for i, v in enumerate(values):
+      # Format value to three decimal places; handle edge cases.
+      textVal = f"{v:.3f}" if (v is not None and not np.isnan(v)) else "–"
+      # Position text slightly above the top of the bar.
+      ax.text(i, v + (yUpper * 0.02), textVal, ha="center", va="bottom", fontsize=8, fontweight="bold")
+
+    # Label axes and set plot title.
+    ax.set_xlabel("Class", fontsize=10)
+    ax.set_ylabel(f"{metric.upper()} Metric", fontsize=10)
+    ax.set_title("Per-Class Drift Analysis", fontsize=11, fontweight="bold")
+
+    # Add a compact legend in the upper right corner.
+    ax.legend(loc="upper right", fontsize=8, frameon=True, fancybox=True, shadow=False)
+
+    # Rotate x-axis labels if there are many classes to prevent overlap.
+    if (len(labelsNames) > 10):
+      plt.xticks(rotation=45, ha="right")
+    else:
+      plt.xticks(rotation=0)
+
+    # Add subtle horizontal grid lines for easier value estimation.
+    ax.grid(axis="y", linestyle="-", linewidth=0.5, alpha=0.3)
+
+    # Adjust layout to prevent clipping of labels or titles.
+    plt.tight_layout()
+
+    # Save the final figure to disk with specified DPI.
+    figPath = storeDir / f"DriftPlot_{postfixFile}.png"
+    plt.savefig(figPath, dpi=dpi, bbox_inches="tight")
+    # Close the plot to free memory.
+    plt.close()
+    # Print confirmation message.
+    print(f"Drift plot saved to: {figPath}")
+
+    print("Done for file: ", curPred)
+
+  except Exception as e:
+    print(f"Unexpected error processing {curPred}: {e}")
+
+
+def Step12FitTemperatureScaling(probsList, labelsList, maxIter: int = 200):
+  '''Fit scalar temperature by minimizing negative log-likelihood.
+
+  Uses a coarse grid search for robustness and returns a float temperature.
+  '''
+  try:
+    stacked = np.stack([np.array(p, dtype=float) for p in probsList if p is not None])
+    labelsArr = np.array(labelsList, dtype=int)
+    N, C = stacked.shape
+    if (N == 0):
+      return 1.0
+    eps = 1e-12
+    logits = np.log(np.clip(stacked, eps, 1.0 - eps))
+
+    def nllForTemp(t):
+      tVal = max(t, 1e-6)
+      scaled = logits / tVal
+      a = scaled - np.max(scaled, axis=1, keepdims=True)
+      expa = np.exp(a)
+      probsScaled = expa / np.sum(expa, axis=1, keepdims=True)
+      idx = labelsArr
+      nll = -np.mean(np.log(np.clip(probsScaled[np.arange(N), idx], eps, 1.0)))
+      return nll
+
+    grid = np.concatenate((np.linspace(0.05, 1.0, 20), np.linspace(1.1, 10.0, 20)))
+    bestT = 1.0
+    bestNll = nllForTemp(1.0)
+    for t in grid:
+      val = nllForTemp(t)
+      if (val < bestNll):
+        bestNll = val
+        bestT = float(t)
+    return float(bestT)
+  except Exception:
+    return 1.0
+
+
+def Step12ApplyTemperatureScaling(probsList, temperature: float):
+  '''Apply temperature scaling to a list of probability vectors and return a list of scaled vectors.
+
+  Returns a list with the same length as the input where None entries are preserved.
+  '''
+  try:
+    tempVal = max(1e-6, float(temperature))
+    outList = []
+    eps = 1e-12
+    for p in probsList:
+      if (p is None):
+        outList.append(None)
+        continue
+      arr = np.array(p, dtype=float)
+      logits = np.log(np.clip(arr, eps, 1.0 - eps))
+      scaled = logits / tempVal
+      a = scaled - np.max(scaled)
+      expa = np.exp(a)
+      probsScaled = expa / np.sum(expa)
+      outList.append(probsScaled)
+    return outList
+  except Exception:
+    return list(probsList)
+
+
+def Step12FitIsotonicCalibration(predProbs: np.ndarray, trueLabels: np.ndarray):
+  '''Fit a one-vs-rest isotonic regressor per class.
+
+  predProbs is (N, C) and trueLabels is (N,).
+  Returns a list of fitted IsotonicRegression objects.
+  '''
+  nSamples, nClasses = predProbs.shape
+  isotonicList = []
+  for c in range(nClasses):
+    # Prepare target: 1 if sample belongs to class c, else 0.
+    y = (trueLabels == c).astype(float)
+    x = predProbs[:, c]
+    # Fit isotonic with out_of_bounds='clip' to keep predictions in [min, max].
+    iso = IsotonicRegression(out_of_bounds="clip")
+    try:
+      iso.fit(x, y)
+    except Exception:
+      # Fallback: create a trivial regressor that returns input.
+      iso = None
+    isotonicList.append(iso)
+  return isotonicList
+
+
+def Step12ApplyIsotonicCalibration(predProbs: np.ndarray, isotonicList: List[IsotonicRegression]):
+  '''Apply per-class isotonic regressors to probability matrix and renormalize.
+
+  Returns calibrated probabilities as numpy array of shape (N, C).
+  '''
+  calibrated = np.zeros_like(predProbs, dtype=float)
+  nSamples, nClasses = predProbs.shape
+  for c in range(nClasses):
+    iso = isotonicList[c]
+    col = predProbs[:, c]
+    if (iso is None):
+      calibrated[:, c] = col
+    else:
+      try:
+        calibrated[:, c] = iso.transform(col)
+      except Exception:
+        # Transform may fail for constant arrays; fallback to identity.
+        calibrated[:, c] = col
+  # Ensure non-negative and renormalize per sample.
+  calibrated = np.clip(calibrated, 0.0, None)
+  rowSums = calibrated.sum(axis=1, keepdims=True)
+  # Avoid division by zero by replacing zeros with 1.0 before division.
+  rowSums[rowSums == 0.0] = 1.0
+  calibrated = calibrated / rowSums
+  return calibrated
+
+
+def Step12ComputeReliability(probs: np.ndarray, labelsArr: np.ndarray, bins: int = 15) -> Any:
+  confidences = np.max(probs, axis=1)
+  preds = np.argmax(probs, axis=1)
+  correct = (preds == labelsArr).astype(float)
+  boundaries = np.linspace(0.0, 1.0, bins + 1)
+  binAcc = []
+  binConf = []
+  binCounts = []
+  for i in range(bins):
+    lo, hi = boundaries[i], boundaries[i + 1]
+    if (i == 0):
+      inBin = (confidences >= lo) & (confidences <= hi)
+    else:
+      inBin = (confidences > lo) & (confidences <= hi)
+    cnt = int(np.sum(inBin))
+    if (cnt == 0):
+      binAcc.append(0.0)
+      binConf.append(0.0)
+      binCounts.append(0)
+    else:
+      binAcc.append(float(np.mean(correct[inBin])))
+      binConf.append(float(np.mean(confidences[inBin])))
+      binCounts.append(cnt)
+  return {"binAcc": binAcc, "binConf": binConf, "binCounts": binCounts}

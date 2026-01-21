@@ -1043,9 +1043,11 @@ def Step10Args():
   parser.add_argument(
     "--predictions",
     type=str,
-    required=True,
+    required=False,
+    default=None,
     help=(
       "Path to a per-image predictions CSV produced by Step_1_Train (when --savePredictions) or Step_4/Step_2. "
+      "If omitted the script will attempt to discover per-run predictions CSVs under Step9. "
       "Expected columns include image, trueClassIndex/trueClassName, predictedClassIndex/predictedClassName and a 'probabilities' JSON column. "
       "This CSV is the primary input for subgroup and disparity analysis."
     )
@@ -1071,7 +1073,7 @@ def Step10Args():
 # ---------------------------------------------------------------------
 # STEP 11: Drift Detection
 # Purpose: Compare a current predictions CSV to a baseline (or synthesize one) and compute drift metrics.
-# Key args: --current (required), --baseline (optional), --metric (psi|jsd|kl), --threshold, --maxSamples, --dpi
+# Key args: --current (optional), --baseline (optional), --metric (psi|jsd|kl), --threshold, --maxSamples, --dpi
 # Notes: Choose the metric appropriate to your use-case; psi is the default population stability index.
 # ---------------------------------------------------------------------
 def Step11Args():
@@ -1088,10 +1090,9 @@ def Step11Args():
   parser.add_argument(
     "--current",
     type=str,
-    required=True,
+    default=None,
     help=(
-      "Path to the current predictions CSV to analyze for drift. Expected columns are similar to the Step 10 input. "
-      "The script computes per-class drift metrics (PSI/JSD/KL) and flags classes exceeding --threshold."
+      "Path to the current predictions CSV to analyze for drift (optional). If omitted the script will search the project for prediction CSVs to process."
     )
   )
   parser.add_argument(
@@ -1103,20 +1104,20 @@ def Step11Args():
   parser.add_argument(
     "--metric",
     type=str,
-    default="psi",
+    default=None,
     choices=["psi", "jsd", "kl"],
     help="Drift metric to compute: psi (Population Stability Index), jsd (Jensen-Shannon divergence), or kl (Kullback–Leibler)."
   )
   parser.add_argument(
     "--threshold",
     type=float,
-    default=0.1,
-    help="Alert threshold for per-class drift metric; values above this will be flagged."
+    default=None,
+    help="Action threshold for per-class drift metric; values above this will be flagged (watch = half unless defaults are used)."
   )
   parser.add_argument(
     "--maxSamples",
     type=int,
-    default=2000,
+    default=1000,
     help="Maximum number of rows to load from CSV (helps limit memory/time for very large files)."
   )
   parser.add_argument(

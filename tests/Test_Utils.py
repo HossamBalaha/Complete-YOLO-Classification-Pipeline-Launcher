@@ -26,7 +26,7 @@ def test_entropy_from_probs():
 
 
 def test_deterministic_base_acc_range():
-  v = DeterministicBaseAcc("some/path")
+  v = Step9DeterministicBaseAcc("some/path")
   assert 0.55 <= v <= 0.85
 
 
@@ -81,7 +81,7 @@ def test_add_gaussian_noise_changes(tmp_path):
 
 
 def test_deterministic_group_metrics_defaults():
-  rep = DeterministicGroupMetrics(None)
+  rep = Step10DeterministicGroupMetrics(None)
   assert "groups" in rep
   assert "disparity" in rep
   assert isinstance(rep["groups"], dict)
@@ -137,10 +137,10 @@ def test_entropy_and_hash_and_base_acc():
   assert ent > 0
   h = HashScore("some/path")
   assert 0.0 <= h <= 1.0
-  base = DeterministicBaseAcc("something")
+  base = Step9DeterministicBaseAcc("something")
   assert 0.55 <= base <= 0.85
 
-  gm = DeterministicGroupMetrics(None, groups=["A", "B"])  # small smoke test
+  gm = Step10DeterministicGroupMetrics(None, groups=["A", "B"])  # small smoke test
   assert "groups" in gm and "disparity" in gm
 
 
@@ -253,8 +253,8 @@ def test_batch_predict_and_fallback(monkeypatch, tmp_path):
 def test_select_uncertain_samples_fallback_and_model(monkeypatch, tmp_path):
   pool = ["/a/one.jpg", "/b/two.jpg", "/c/three.jpg"]
   # Fallback path (no ultralytics) should return deterministic top-k via HashScore
-  sel1 = SelectUncertainSamples(None, pool, k=2, batchSize=2)
-  sel2 = SelectUncertainSamples(None, pool, k=2, batchSize=2)
+  sel1 = Step8SelectUncertainSamples(None, pool, k=2, batchSize=2)
+  sel2 = Step8SelectUncertainSamples(None, pool, k=2, batchSize=2)
   assert sel1 == sel2
   assert len(sel1) == 2
 
@@ -289,7 +289,7 @@ def test_select_uncertain_samples_fallback_and_model(monkeypatch, tmp_path):
 
   import importlib
   monkeypatch.setattr(importlib, "import_module", lambda name: FakeUltralytics())
-  sel_model = SelectUncertainSamples("m.pt", pool, k=1, batchSize=2)
+  sel_model = Step8SelectUncertainSamples("m.pt", pool, k=1, batchSize=2)
   # highest entropy sample should be '/a/one.jpg'
   assert sel_model[0].endswith("one.jpg")
 

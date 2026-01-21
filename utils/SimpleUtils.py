@@ -618,3 +618,258 @@ def CopyBestCheckpoint(modelPath: Path, projectDir: Path, name: str = None) -> O
   except Exception as error:
     print(f"Warning: could not copy best checkpoint: {error}")
     return None
+
+
+def EntropyFromProbs(probs: List[float]) -> float:
+  import math
+  eps = 1e-12
+  return -sum((max(eps, p) * math.log(max(eps, p)) for p in probs))
+
+
+def HashScore(path: str) -> float:
+  h = hashlib.sha1(path.encode("utf-8")).hexdigest()
+  return (int(h[:8], 16) % 1000000) / 1000000.0
+
+
+def ComputeBrierScore(confidences: List[float], correctness: List[float]) -> float:
+  """Compute Brier score = mean((conf - correct)^2)."""
+  if (not confidences or len(confidences) != len(correctness)):
+    return None
+  try:
+    diffs = [(c - y) ** 2 for c, y in zip(confidences, correctness)]
+    return float(np.mean(diffs))
+  except Exception:
+    return None
+
+
+def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None, seed: int = 42) -> Optional[pd.DataFrame]:
+  '''Load a predictions CSV and normalize common column names.
+
+  This function accepts common variants for true labels, predictions and probabilities.
+  It parses JSON-encoded probability vectors into a new column called "probs_parsed".
+  Returns a pandas DataFrame or None on failure.
+  '''
+  try:
+    dataFrame = pd.read_csv(str(predictionsPath))
+  except Exception as ex:
+    print(f"Warning: Failed to read predictions CSV {predictionsPath}: {ex}")
+    return None
+
+  # Normalize column names into canonical names.
+  columnMap = {}
+  for colName in dataFrame.columns:
+    lc = colName.lower()
+    if (lc in ("label", "true", "trueclassindex", "truelabel")):
+      columnMap[colName] = "true"
+    elif (lc in ("pred", "predicted", "predictedclassindex", "predictedlabel")):
+      columnMap[colName] = "pred"
+    elif (lc in ("probabilities", "probs", "probsJson", "probs_json_str")):
+      columnMap[colName] = "probs"
+    elif (lc in ["trueclassname", "truelabelname", "true_label_name"]):
+      columnMap[colName] = "true_name"
+    elif (lc in ["predictedclassname", "predictedlabelname", "predicted_label_name"]):
+      columnMap[colName] = "pred_name"
+  dataFrame = dataFrame.rename(columns=columnMap)
+
+  # Require at least true label or probability column to be present.
+  if ("true" not in dataFrame.columns) and ("probs" not in dataFrame.columns):
+    print("Warning: predictions CSV does not contain 'true' or 'probs' columns.")
+    return dataFrame
+
+  # Parse probability column when present.
+  if ("probs" in dataFrame.columns):
+    parsedList = []
+    badCount = 0
+    for v in dataFrame["probs"].tolist():
+      try:
+        # Treat missing or NaN values as None.
+        if (v is None) or (isinstance(v, float) and np.isnan(v)):
+          parsedList.append(None)
+          continue
+        # Empty string should be treated as missing.
+        if (isinstance(v, str)):
+          s = v.strip()
+          if (s == ""):
+            parsedList.append(None)
+            continue
+          # Try JSON parsing for string-encoded arrays or numbers.
+          try:
+            loaded = json.loads(s)
+            if (isinstance(loaded, (list, tuple, np.ndarray))):
+              parsedList.append(np.array(loaded, dtype=float))
+            elif (isinstance(loaded, (int, float))):
+              parsedList.append(np.array([float(loaded)], dtype=float))
+            else:
+              # Unknown structure - mark as None and count as bad.
+              parsedList.append(None)
+              badCount += 1
+          except Exception:
+            # If JSON decoding fails, attempt to parse a comma-separated list like "0.1,0.9".
+            try:
+              parts = [p.strip() for p in s.split(",") if p.strip() != ""]
+              nums = [float(p) for p in parts]
+              parsedList.append(np.array(nums, dtype=float))
+            except Exception:
+              parsedList.append(None)
+              badCount += 1
+        elif (isinstance(v, (list, tuple, np.ndarray))):
+          parsedList.append(np.array(v, dtype=float))
+        elif (isinstance(v, (int, float))):
+          # Single numeric probability value - store as 1-element vector.
+          if (isinstance(v, float) and np.isnan(v)):
+            parsedList.append(None)
+          else:
+            parsedList.append(np.array([float(v)], dtype=float))
+        else:
+          parsedList.append(None)
+          badCount += 1
+      except Exception:
+        badCount += 1
+        parsedList.append(None)
+    if (badCount > 0):
+      print(f"Warning: {badCount} rows in probabilities column could not be parsed.")
+    dataFrame["probs_parsed"] = parsedList
+
+  # Optionally downsample for speed.
+  if ((maxSamples is not None) and (len(dataFrame) > maxSamples)):
+    dataFrame = dataFrame.sample(n=maxSamples, random_state=seed).reset_index(drop=True)
+
+  return dataFrame
+
+
+def SafeNormalize(arrayLike: np.ndarray):
+  '''Normalize a numeric vector to sum to 1 with safe fallback.
+
+  Returns a numpy array with the same shape as input.
+  '''
+  arr = np.array(arrayLike, dtype=float)
+  total = arr.sum()
+  if (total == 0):
+    return np.ones_like(arr) / max(1, arr.size)
+  return arr / total
+
+
+def ComputeKL(currentDist: np.ndarray, baselineDist: np.ndarray) -> float:
+  '''
+  Compute Kullback-Leibler Divergence KL(P || Q) between two 1D distributions.
+
+  Inputs are normalized to sum to 1. Returns non-negative float.
+  Note: KL is asymmetric; P=current, Q=baseline.
+  '''
+  try:
+    p = SafeNormalize(np.array(currentDist, dtype=float))
+    q = SafeNormalize(np.array(baselineDist, dtype=float))
+    if (p.shape != q.shape):
+      return float("nan")
+    eps = 1e-12
+    pAdj = p + eps
+    qAdj = q + eps
+    klVal = np.sum(pAdj * np.log(pAdj / qAdj))
+    return float(klVal)
+  except Exception:
+    return float("nan")
+
+
+def ComputePSI(refArray: np.ndarray, currArray: np.ndarray, buckets: int = 10):
+  '''Compute Population Stability Index (PSI) between two arrays.
+
+  Supports categorical (integer) inputs and numeric inputs by binning.
+  Returns a float PSI value or nan on error.
+  '''
+  try:
+    refArr = np.array(refArray)
+    currArr = np.array(currArray)
+    if (refArr.size == 0) or (currArr.size == 0):
+      return float("nan")
+
+    # Treat small-integer domains as categorical.
+    if (np.issubdtype(refArr.dtype, np.integer)) and (np.unique(refArr).size < buckets):
+      categories = sorted(list(set(np.unique(refArr)).union(set(np.unique(currArr)))))
+      refCounts = np.array([np.sum(refArr == c) for c in categories], dtype=float)
+      currCounts = np.array([np.sum(currArr == c) for c in categories], dtype=float)
+      refDist = SafeNormalize(refCounts)
+      currDist = SafeNormalize(currCounts)
+      eps = 1e-8
+      psiVal = np.sum((currDist - refDist) * np.log((currDist + eps) / (refDist + eps)))
+      return float(psiVal)
+
+    # Numeric data: bin by reference quantiles.
+    quantiles = np.linspace(0.0, 1.0, num=buckets + 1)
+    try:
+      bins = np.quantile(refArr, quantiles)
+    except Exception:
+      bins = np.linspace(np.min(refArr), np.max(refArr) + 1e-8, num=buckets + 1)
+    refBinCounts = np.histogram(refArr, bins=bins)[0].astype(float)
+    currBinCounts = np.histogram(currArr, bins=bins)[0].astype(float)
+    refDist = SafeNormalize(refBinCounts)
+    currDist = SafeNormalize(currBinCounts)
+    eps = 1e-8
+    psiVal = np.sum((currDist - refDist) * np.log((currDist + eps) / (refDist + eps)))
+    return float(psiVal)
+  except Exception:
+    return float("nan")
+
+
+def ComputeJSD(pArray: np.ndarray, qArray: np.ndarray):
+  '''Compute Jensen-Shannon Divergence between two 1D distributions.
+
+  Both inputs are normalized and the function returns a non-negative float.
+  '''
+  try:
+    p = SafeNormalize(np.array(pArray, dtype=float))
+    q = SafeNormalize(np.array(qArray, dtype=float))
+    m = 0.5 * (p + q)
+
+    def _kl(a, b):
+      eps = 1e-12
+      aAdj = a + eps
+      bAdj = b + eps
+      return np.sum(aAdj * np.log(aAdj / bAdj))
+
+    jsdVal = 0.5 * _kl(p, m) + 0.5 * _kl(q, m)
+    return float(jsdVal)
+  except Exception:
+    return float("nan")
+
+
+def ExtractClassIndexAndConf(df):
+  '''Extract predicted index, confidence and probability array from a DataFrame row-wise.
+
+  Returns three parallel lists: indices, confidences, and probability arrays.
+  '''
+  idxList = []
+  confList = []
+  probsList = []
+  for _, row in df.iterrows():
+    p = None
+    if ("probs_parsed" in row and row["probs_parsed"] is not None):
+      p = row["probs_parsed"]
+    elif ("probs" in row and isinstance(row["probs"], str)):
+      try:
+        p = np.array(json.loads(row["probs"]))
+      except Exception:
+        p = None
+    if (p is None):
+      pred = row.get("pred") if ("pred" in row) else None
+      try:
+        if (pred is None):
+          idxList.append(None)
+          confList.append(None)
+          probsList.append(None)
+        else:
+          idx = int(pred)
+          idxList.append(idx)
+          confList.append(None)
+          probsList.append(None)
+      except Exception:
+        idxList.append(None)
+        confList.append(None)
+        probsList.append(None)
+    else:
+      arr = np.array(p, dtype=float)
+      probsList.append(arr)
+      predIdx = int(np.argmax(arr)) if (len(arr) > 0) else None
+      conf = float(arr[predIdx]) if (predIdx is not None and len(arr) > 0) else None
+      idxList.append(predIdx)
+      confList.append(conf)
+  return idxList, confList, probsList

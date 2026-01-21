@@ -513,13 +513,13 @@ REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
 set "STEP12_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
 
 REM Method: temperature | platt | isotonic | all.
-set "STEP12_METHOD=all"
+set "STEP12_METHOD=temperature"
 
 REM Fraction to hold out for validation when fitting calibrators (0.0-1.0).
 set "STEP12_VALFRACTION=0.2"
 
 REM Maximum number of prediction samples to use when fitting calibrators.
-set "STEP12_MAXSAMPLES=10000"
+set "STEP12_MAXSAMPLES=20000"
 
 REM DPI for any calibration figures.
 set "STEP12_DPI=720"
@@ -1000,18 +1000,19 @@ REM ========================================================================
 if "%RUN_STEP_11%"=="1" (
     echo.
     echo "[STEP 11] Drift Detection..."
-    set "STEP11_CURRENT=%STEP11_PREDICTIONS%"
+    set "CMD=%PYTHON_CMD% Step_11_DriftDetection.py --project "!ACTUAL_PROJECT_DIR!" --maxSamples %STEP11_MAXSAMPLES% --dpi %STEP11_DPI%"
+    if not "%STEP11_METRIC%"=="" set "CMD=%CMD% --metric %STEP11_METRIC%"
+    if not "%STEP11_THRESHOLD%"=="" set "CMD=%CMD% --threshold %STEP11_THRESHOLD%"
     if not "%STEP11_BASELINE%"=="" (
-        set "STEP11_BASELINE_ARG=--baseline "%STEP11_BASELINE%""
-    ) else (
-        set "STEP11_BASELINE_ARG="
+        set "CMD=%CMD% --baseline "!STEP11_BASELINE!""
     )
-    set "CMD=%PYTHON_CMD% Step_11_DriftDetection.py --project "!ACTUAL_PROJECT_DIR!" --current "%STEP11_CURRENT%" --metric %STEP11_METRIC% --threshold %STEP11_THRESHOLD% --maxSamples %STEP11_MAXSAMPLES% --dpi %STEP11_DPI%"
-    if not "%STEP11_BASELINE_ARG%"=="" set "CMD=%CMD% %STEP11_BASELINE_ARG%"
+    if not "%STEP11_PREDICTIONS%"=="" (
+        set "CMD=%CMD% --current "!STEP11_PREDICTIONS!""
+    )
     echo "Running: %CMD%"
     cmd /c %CMD%
     if errorlevel 1 (
-        echo "ERROR: Step 11 failed!"
+        echo "ERROR: Step 11 failed."
         if "%PAUSE_ON_ERROR%"=="1" (
             set /p CONTINUE="Press Enter to continue..."
         )

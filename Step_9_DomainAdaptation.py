@@ -74,7 +74,7 @@ def main():
         model = YOLO(str(weights), task="classify", verbose=False)
         if (testDir.exists()):
           try:
-            beforeAcc = EvaluateModelOnTestSplit(model, testDir)
+            beforeAcc = Step9EvaluateModelOnTestSplit(model, testDir)
           except Exception:
             beforeAcc = None
         try:
@@ -92,7 +92,7 @@ def main():
           pass
         if (testDir.exists()):
           try:
-            afterAcc = EvaluateModelOnTestSplit(model, testDir)
+            afterAcc = Step9EvaluateModelOnTestSplit(model, testDir)
           except Exception:
             afterAcc = None
     except Exception:
@@ -101,7 +101,7 @@ def main():
 
     # Fallback deterministic estimates when real training/eval not available.
     if (beforeAcc is None and afterAcc is None):
-      base = DeterministicBaseAcc(str(targetData))
+      base = Step9DeterministicBaseAcc(str(targetData))
 
       gain = min(0.2, 0.05 * math.log1p(max(0, args.epochs)))
       beforeAcc = round(base, 4)

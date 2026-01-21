@@ -531,13 +531,13 @@ STEP11_DPI=720
 STEP12_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
 
 # Method: temperature | platt | isotonic | all.
-STEP12_METHOD="all"
+STEP12_METHOD="temperature"
 
 # Fraction to hold out for validation when fitting calibrators (0.0-1.0).
 STEP12_VALFRACTION=0.2
 
 # Maximum number of prediction samples to use when fitting calibrators.
-STEP12_MAXSAMPLES=10000
+STEP12_MAXSAMPLES=20000
 
 # DPI for any calibration figures.
 STEP12_DPI=720
@@ -1068,9 +1068,18 @@ fi
 if [[ "$RUN_STEP_11" -eq 1 ]]; then
     echo
     echo "[STEP 11] Drift Detection..."
-    CMD=("$PYTHON_CMD" "Step_11_DriftDetection.py" "--project" "$ACTUAL_PROJECT_DIR" "--current" "$STEP11_PREDICTIONS" "--metric" "$STEP11_METRIC" "--threshold" "$STEP11_THRESHOLD" "--maxSamples" "$STEP11_MAXSAMPLES" "--dpi" "$STEP11_DPI")
+    CMD=("$PYTHON_CMD" "Step_11_DriftDetection.py" "--project" "$ACTUAL_PROJECT_DIR" "--maxSamples" "$STEP11_MAXSAMPLES" "--dpi" "$STEP11_DPI")
+    if [[ -n "$STEP11_METRIC" ]]; then
+        CMD+=("--metric" "$STEP11_METRIC")
+    fi
+    if [[ -n "$STEP11_THRESHOLD" ]]; then
+        CMD+=("--threshold" "$STEP11_THRESHOLD")
+    fi
     if [[ -n "$STEP11_BASELINE" ]]; then
         CMD+=("--baseline" "$STEP11_BASELINE")
+    fi
+    if [[ -n "$STEP11_PREDICTIONS" ]]; then
+        CMD+=("--current" "$STEP11_PREDICTIONS")
     fi
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
