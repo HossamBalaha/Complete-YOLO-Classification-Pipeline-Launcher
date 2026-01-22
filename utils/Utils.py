@@ -2162,7 +2162,7 @@ def Step11DriftDetection(
     if ("true_name" in currentDf.columns):
       print("Mapping class indices to labels from 'true_name' column.")
       trueNames = currentDf["true_name"].tolist()
-      predIdxs = currentDf["_predIdx"].tolist()
+      predIdxs = currentDf["true"].tolist()
       for idx, name in zip(predIdxs, trueNames):
         if (idx is not None and name is not None and not np.isnan(idx)):
           classIdxToLabel[str(idx)] = str(name)
@@ -2773,6 +2773,7 @@ def Step12ApplyHistogramBinning(
 
 def Step12PlotCorrectIncorrectPerClass(
   labels,
+  labelsNames,
   probsBefore,
   probsAfter,
   storeDir,
@@ -2846,10 +2847,12 @@ def Step12PlotCorrectIncorrectPerClass(
   # Set axis labels, title, tick marks, and legend.
   ax.set_xlabel("Class", fontsize=10)
   ax.set_ylabel("Number of Predictions", fontsize=10)
-  ax.set_title(f"Correct vs Incorrect Predictions per Class\n(Before vs After {method.capitalize()} Calibration)",
-               fontsize=11, fontweight="bold")
+  ax.set_title(
+    f"Correct vs Incorrect Predictions per Class\n(Before vs After {method.capitalize()} Calibration)",
+    fontsize=11, fontweight="bold"
+  )
   ax.set_xticks(index)
-  ax.set_xticklabels([f"Class {c}" for c in classes])
+  ax.set_xticklabels(labelsNames)
   ax.legend(loc="upper right", fontsize=9, frameon=True, fancybox=True, shadow=False)
   ax.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.5)
   ax.set_axisbelow(True)
@@ -3277,6 +3280,22 @@ def Step12ModelCalibration(
   dfOut.to_csv(outCsv, index=False)
   results[method]["calibrated_csv"] = str(outCsv)
 
+  classIdxToLabel = {}
+  if ("true_name" in df.columns):
+    print("Mapping class indices to labels from 'true_name' column.")
+    trueNames = df["true_name"].tolist()
+    predIdxs = df["true"].tolist()
+    for idx, name in zip(predIdxs, trueNames):
+      if (idx is not None and name is not None and not np.isnan(idx)):
+        classIdxToLabel[str(idx)] = str(name)
+  print(f"Discovered {len(classIdxToLabel)} class index to label mappings.")
+  print(f"Class index to label mapping: {classIdxToLabel}")
+  labelsNames = [
+    str(k) + ":" + classIdxToLabel.get(k, f"Class_{k}")
+    for k in classIdxToLabel
+  ]
+  print(f"Class labels for CM: {labelsNames}")
+
   # Save a reliability plot comparing before/after aggregated calibration.
   try:
     relBefore = Step12ComputeReliability(probsArray, labels, bins=15)
@@ -3338,6 +3357,7 @@ def Step12ModelCalibration(
   # Generate bar plot showing correct/incorrect predictions per class before and after calibration.
   Step12PlotCorrectIncorrectPerClass(
     labels=labels,
+    labelsNames=labelsNames,
     probsBefore=probsArray,
     probsAfter=calibratedArray,
     storeDir=storeDir,
@@ -3350,7 +3370,7 @@ def Step12ModelCalibration(
   predAfter = np.argmax(calibratedArray, axis=1)
 
   # Generate class names for CM (e.g., ["Class 0", "Class 1", ...]).
-  classNamesForCm = [f"Class {i}" for i in range(nClasses)]
+  classNamesForCm = labelsNames  # [f"Class {i}" for i in range(nClasses)]
 
   # --- Confusion Matrix: Before ---
   cmBefore = np.zeros((nClasses, nClasses), dtype=int)
