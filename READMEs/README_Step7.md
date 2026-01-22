@@ -204,7 +204,7 @@ F --> G["Aggregate → Interpretation.txt"]
 2. **Validate accuracy**:
    ```bash
    # Example: evaluate quantized model
-   python Step_2_Evaluation.py --model Step7/run/Artifacts_dynamic_0/weights_Quantized.pt --testSet ...
+   python Step_2_Evaluate.py --project "Test" --model Step7/run/Artifacts_dynamic_0/weights_Quantized.pt --split test
    ```
 3. **Benchmark on target hardware**:
     - Use `yolov8 predict` with `--imgsz 224 --device cpu` on edge device.

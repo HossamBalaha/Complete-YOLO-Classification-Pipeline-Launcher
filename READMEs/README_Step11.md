@@ -260,8 +260,9 @@ DRIFT_SUMMARY: metric=psi; global=0.113; alerted=1
 
 1. **Establish baseline**:
    ```bash
-   # After model validation, capture stable period
-   python Step_2_Evaluate.py --exportPredictions --output baseline_stable.csv
+   # After model validation, capture stable period and produce a consolidated predictions CSV.
+   # Option A: Ensure Step 1 was run with `--savePredictions` to produce per-run Predictions.csv and then concatenate them.
+   # Option B: Collect per-run Predictions.csv files from Experiments/ and merge into `baseline_stable.csv`.
    ```
 2. **Daily monitoring**:
    ```bash
@@ -319,4 +320,4 @@ DRIFT_SUMMARY: metric=psi; global=0.113; alerted=1
   → **Step 9 (Domain Adaptation)**: Adapt to new data distribution  
   → **Step 8 (Active Learning)**: Collect samples for drifted classes  
   → **Step 1 (Retrain)**: Full retraining with drifted data  
-  → **Step 2 (Re-evaluate)**: Confirm performance recovery
+  → **Step 2 (Re-evaluate)**: Confirm performance recovery  

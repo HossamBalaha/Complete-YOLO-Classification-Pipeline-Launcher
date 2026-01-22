@@ -107,8 +107,9 @@ python Step_10_Fairness.py \
 
 ```bash
 # Complete fairness-aware pipeline
-python Step_2_Evaluate.py --exportPredictions  # Generate predictions.csv
-# Manually add 'group' column to predictions.csv
+# Option A: Save per-image predictions during training (Step 1):
+#   python Step_1_Train.py --dataset "PH2" --savePredictions
+# Option B: Aggregate per-run Predictions.csv files under `Experiments/` into `predictions.csv`, then:
 python Step_10_Fairness.py --predictions predictions_with_group.csv
 ```
 
@@ -213,12 +214,16 @@ clinical use — regardless of overall performance.**
 
 1. **Prepare predictions**:
    ```bash
-   python Step_2_Evaluate.py --exportPredictions --output predictions.csv
+   # Generate per-image predictions by saving them during training or evaluation.
+   # Option A: In Step 1, enable `--savePredictions` to write Predictions.csv per run:
+   #   python Step_1_Train.py --dataset "PH2" --savePredictions
+   # Option B: If you already have runs, run Step 2 to aggregate results and then collect per-run Predictions.csv files
+   # and concatenate them into a single `predictions.csv` for fairness analysis.
    ```
 2. **Add subgroup metadata**:
-   ```python
-   # Add "group" column to predictions.csv.
-   df["group"] = df["imagePath"].apply(getFitzpatrickFromMetadata)
+   ```text
+   # Add a 'group' column to your predictions.csv (example shown conceptually):
+   # df["group"] = df[...]  # e.g., map imagePath -> Fitzpatrick category
    ```
 3. **Run fairness analysis**:
    ```bash
@@ -255,4 +260,4 @@ clinical use — regardless of overall performance.**
   → **Step 8 (Active Learning)**: Prioritize collecting samples for underperforming subgroups  
   → **Step 1 (Retrain)**: Apply subgroup-specific augmentation  
   → **Step 5 (Explainability)**: Verify model attends to lesions (not skin tone artifacts)  
-  → **Step 2 (Re-evaluate)**: Confirm disparity reduction
+  → **Step 2 (Re-evaluate)**: Confirm disparity reduction  

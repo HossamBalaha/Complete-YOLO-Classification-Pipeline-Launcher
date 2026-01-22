@@ -20,7 +20,7 @@ reliable decision-support tools.
 | ✅ **After domain adaptation (Step 9)** | Recalibrate models fine-tuned on new data | Adaptation often degrades calibration — Step 12 restores reliability |
 | ✅ **For regulatory submissions** | Meet FDA requirements for probabilistic outputs (SaMD) | Required evidence for "confidence = reliability" claims |
 | ✅ **In human-AI collaboration** | Enable clinicians/operators to trust uncertainty signals | Builds trust through statistical honesty |
-| ⚠️ **Not for non-probabilistic models** | Requires probability outputs (softmax/confidence) | Always run after Step 2 (`--exportPredictions`) |
+| ⚠️ **Not for non-probabilistic models** | Requires probability outputs (softmax/confidence) | Always run after Step 2 (`--savePredictions` or aggregate per-run Predictions.csv) |
 
 > 💡 **Bottom Line**: Step 12 answers:  
 > *“Do my model’s confidence scores reflect reality — and which calibration method best fixes the mismatch?”*
@@ -279,7 +279,7 @@ Method: isotonic.
 
 | Risk                            | Mitigation                                                |
 |---------------------------------|-----------------------------------------------------------|
-| **Missing probability columns** | Script synthesizes one-hot vectors — but accuracy suffers | ✅ Always export full probabilities from Step 2 (`--exportPredictions`) |
+| **Missing probability columns** | Script synthesizes one-hot vectors — but accuracy suffers | ✅ Always export full probabilities from Step 1 (`--savePredictions`) or aggregate per-run Predictions.csv |
 | **Small calibration sets**      | <100 samples → unstable calibration                       | ✅ Use `--valFraction 0.2` with ≥500 total samples |
 | **Over-calibration**            | ECE reduction but accuracy drop                           | ✅ Always validate calibrated model with Step 2 |
 | **Class imbalance**             | Rare classes poorly calibrated                            | ✅ Use stratified splitting (`--valFraction` handles this) |
