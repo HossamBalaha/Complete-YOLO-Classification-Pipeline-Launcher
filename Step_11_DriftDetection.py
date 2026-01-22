@@ -16,9 +16,7 @@ def main():
   SeedEverything(seed=randomNumber)
   stepArgs = Step11Args()
 
-  # Validate project directory early.
   projectDir = ValidateProject(stepArgs.project)
-
   metric = ValidateStep11Metric(stepArgs.metric)
   maxSamples = ValidateStep11MaxSamples(stepArgs.maxSamples)
   threshold = ValidateStep11Threshold(stepArgs.threshold)
@@ -64,7 +62,7 @@ def main():
           )
       return
 
-  runs, modelPath = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4")
+  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4")
 
   for run in runs:
     print("\n" + "=" * 60)

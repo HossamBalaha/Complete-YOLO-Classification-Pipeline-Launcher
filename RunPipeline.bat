@@ -512,7 +512,7 @@ REM ========================================================================
 REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
 set "STEP12_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
 
-REM Method: temperature | platt | isotonic | all.
+REM Method: "temperature", "platt", "isotonic", "histogram", "beta", "none", or "" for all.
 set "STEP12_METHOD=temperature"
 
 REM Fraction to hold out for validation when fitting calibrators (0.0-1.0).
@@ -1027,7 +1027,13 @@ if "%RUN_STEP_12%"=="1" (
     echo.
     echo "[STEP 12] Model Calibration..."
     set "STEP12_INPUT=%STEP12_PREDICTIONS%"
-    set "CMD=%PYTHON_CMD% Step_12_ModelCalibration.py --project "!ACTUAL_PROJECT_DIR!" --predictions "%STEP12_INPUT%" --method %STEP12_METHOD% --valFraction %STEP12_VALFRACTION% --maxSamples %STEP12_MAXSAMPLES% --dpi %STEP12_DPI%"
+    set "CMD=%PYTHON_CMD% Step_12_ModelCalibration.py --project "!ACTUAL_PROJECT_DIR!" --valFraction %STEP12_VALFRACTION% --maxSamples %STEP12_MAXSAMPLES% --dpi %STEP12_DPI%"
+    if not "%STEP12_PREDICTIONS%"=="" (
+        set "CMD=%CMD% --predictions "%STEP12_PREDICTIONS%""
+    )
+    if not "%STEP12_METHOD%"=="" (
+        set "CMD=%CMD% --method "%STEP12_METHOD%""
+    )
     echo "Running: %CMD%"
     cmd /c %CMD%
     if errorlevel 1 (

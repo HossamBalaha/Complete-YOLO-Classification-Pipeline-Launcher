@@ -530,7 +530,7 @@ STEP11_DPI=720
 # Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
 STEP12_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
 
-# Method: temperature | platt | isotonic | all.
+# Method: "temperature", "platt", "isotonic", "histogram", "beta", "none", or "" for all.
 STEP12_METHOD="temperature"
 
 # Fraction to hold out for validation when fitting calibrators (0.0-1.0).
@@ -1098,7 +1098,13 @@ fi
 if [[ "$RUN_STEP_12" -eq 1 ]]; then
     echo
     echo "[STEP 12] Model Calibration..."
-    CMD=("$PYTHON_CMD" "Step_12_ModelCalibration.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$STEP12_PREDICTIONS" "--method" "$STEP12_METHOD" "--valFraction" "$STEP12_VALFRACTION" "--maxSamples" "$STEP12_MAXSAMPLES" "--dpi" "$STEP12_DPI")
+    CMD=("$PYTHON_CMD" "Step_12_ModelCalibration.py" "--project" "$ACTUAL_PROJECT_DIR" "--valFraction" "$STEP12_VALFRACTION" "--maxSamples" "$STEP12_MAXSAMPLES" "--dpi" "$STEP12_DPI")
+    if [[ -n "$STEP12_PREDICTIONS" ]]; then
+        CMD+=("--predictions" "$STEP12_PREDICTIONS")
+    fi
+    if [[ -n "$STEP12_METHOD" ]]; then
+        CMD+=("--method" "$STEP12_METHOD")
+    fi
     echo "Running: ${CMD[*]}"
     "${CMD[@]}"
     if [[ $? -ne 0 ]]; then

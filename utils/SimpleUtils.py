@@ -873,3 +873,27 @@ def ExtractClassIndexAndConf(df):
       idxList.append(predIdx)
       confList.append(conf)
   return idxList, confList, probsList
+
+
+def JsonSafeConvert(obj):
+  """
+  Convert common non-JSON-serializable types (especially NumPy) to JSON-safe equivalents.
+  """
+  import numpy as np
+  if isinstance(obj, dict):
+    return {key: JsonSafeConvert(value) for key, value in obj.items()}
+  elif isinstance(obj, (list, tuple)):
+    return [JsonSafeConvert(item) for item in obj]
+  elif isinstance(obj, np.ndarray):
+    return obj.tolist()
+  elif isinstance(obj, (np.integer, np.int64, np.int32, np.int16, np.int8)):
+    return int(obj)
+  elif isinstance(obj, (np.floating, np.float64, np.float32, np.float16)):
+    return float(obj)
+  elif isinstance(obj, np.bool_):
+    return bool(obj)
+  elif obj is None or isinstance(obj, (str, int, float, bool)):
+    return obj
+  else:
+    # Fallback: convert to string if unknown (prevents crash)
+    return str(obj)

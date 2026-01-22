@@ -1142,9 +1142,15 @@ def Step12Args():
     description="Step 12: Model probability calibration (Platt / Isotonic / Temperature)."
   )
   parser.add_argument(
+    "--project",
+    type=str,
+    default="Experiments",
+    help="Project folder to store calibrated outputs and visualizations."
+  )
+  parser.add_argument(
     "--predictions",
     type=str,
-    required=True,
+    default=None,
     help=(
       "Path to a predictions CSV with per-sample probabilities and true labels (produced by Step_1/Step_4). "
       "This CSV is used to fit calibrators (temperature, isotonic) and to evaluate calibration performance."
@@ -1153,15 +1159,9 @@ def Step12Args():
   parser.add_argument(
     "--method",
     type=str,
-    default="temperature",
-    choices=["temperature", "platt", "isotonic", "all"],
+    default=None,
+    choices=["temperature", "platt", "isotonic", "histogram", "beta", "none"],
     help="Calibration method to apply. 'temperature' fits a single scalar temperature; 'isotonic' fits per-class isotonic regressors."
-  )
-  parser.add_argument(
-    "--project",
-    type=str,
-    default="Experiments",
-    help="Project folder to store calibrated outputs and visualizations."
   )
   parser.add_argument(
     "--valFraction",

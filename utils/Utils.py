@@ -5,14 +5,15 @@ from pathlib import Path
 from ultralytics import YOLO
 import matplotlib.pyplot as plt
 from collections import Counter
-from PIL import Image, ImageFilter
+from PIL import Image
 from matplotlib.patches import Patch
 from typing import Optional, Dict, List, Tuple, Any
+from sklearn.cluster import KMeans
 from sklearn.isotonic import IsotonicRegression
 from sklearn.calibration import calibration_curve
-from sklearn.model_selection import train_test_split
 from sklearn.metrics import confusion_matrix, accuracy_score, log_loss
-from sklearn.cluster import KMeans
+from sklearn.model_selection import train_test_split
+from sklearn.linear_model import LogisticRegression
 import torchvision.transforms as T
 from torchvision.models import resnet18
 from utils.SimpleUtils import *
@@ -1609,7 +1610,7 @@ def Step6EvaluateOnPerturbations(
         try:
           confArr = np.array(confidences, dtype=float)
           corrArr = np.array(correctness, dtype=float)
-          if corrArr.ndim == 1 and not set(np.unique(corrArr)).issubset({0.0, 1.0}):
+          if (corrArr.ndim == 1 and not set(np.unique(corrArr)).issubset({0.0, 1.0})):
             pass
           else:
             bins = np.linspace(0, 1, 11)
@@ -2120,7 +2121,6 @@ def Step11DriftDetection(
   on per-class confidence distributions. Designed for research use with interpretable outputs.
   '''
 
-  # Attempt to load current predictions with optional sample cap.
   try:
     fileName = str(curPred.name)
     postfixFile = fileName.replace(".csv", "") + f"_{metric}_{threshold}"
@@ -2473,16 +2473,10 @@ def Step11DriftDetection(
 
     # Generate enhanced bar plot of per-class drift metrics with class names.
     labels = list(perClassMetrics.keys())
-    # Map class indices to human-readable labels if available.
-    labelsNames = []
-    for l in labels:
-      # Check if class index has a corresponding label name.
-      if (l in classIdxToLabel.keys()):
-        # Format as "index:name" for clarity.
-        labelsNames.append(f"{l}:{classIdxToLabel[l]}")
-      else:
-        # Fallback to raw index if no name is available.
-        labelsNames.append(l)
+    labelsNames = [
+      str(k) + ":" + classIdxToLabel.get(k, f"Class_{k}")
+      for k in labels
+    ]
 
     # Extract metric values, defaulting to 0.0 for missing entries.
     values = [perClassMetrics[k]["Metric"] if (perClassMetrics[k]["Metric"] is not None) else 0.0 for k in labels]
@@ -2493,10 +2487,10 @@ def Step11DriftDetection(
     # Create a new figure and axis for the plot.
     fig, ax = plt.subplots(figsize=(figWidth, figHeight))
 
-    # Create colored bars based on judgement category.
+    # Create colored bars based on the judgement category.
     bars = ax.bar(labelsNames, values)
     for i, bar in enumerate(bars):
-      # Retrieve judgement for the current class index.
+      # Retrieve the judgement for the current class index.
       judgement = perClassMetrics[labels[i]]["Judgement"]
       # Assign color and transparency based on judgement.
       if (judgement == "Action"):
@@ -2695,3 +2689,1011 @@ def Step12ComputeReliability(probs: np.ndarray, labelsArr: np.ndarray, bins: int
       binConf.append(float(np.mean(confidences[inBin])))
       binCounts.append(cnt)
   return {"binAcc": binAcc, "binConf": binConf, "binCounts": binCounts}
+
+
+def Step12ApplyHistogramBinning(
+  probsTrain,
+  labelsTrain,
+  probsTest,
+  nBins=10
+):
+  """
+  Apply histogram binning calibration to multiclass probabilities.
+
+  Args:
+      probsTrain: Training probability matrix (N x C).
+      labelsTrain: True labels for training set (N,).
+      probsTest: Test probability matrix to calibrate (M x C).
+      nBins: Number of confidence bins (default: 10).
+
+  Returns:
+      Calibrated probability matrix (M x C).
+  """
+  # Extract top confidence and correctness on training set.
+  confTrain = np.max(probsTrain, axis=1)
+  predTrain = np.argmax(probsTrain, axis=1)
+  correctTrain = (predTrain == labelsTrain).astype(int)
+
+  # Define bin edges (equal-width bins from 0 to 1).
+  binEdges = np.linspace(0.0, 1.0, nBins + 1)
+  binIndices = np.digitize(confTrain, binEdges) - 1
+  # Clip indices to valid range [0, nBins - 1].
+  binIndices = np.clip(binIndices, 0, nBins - 1)
+
+  # Compute empirical accuracy per bin.
+  binAccuracies = np.zeros(nBins)
+  binCounts = np.zeros(nBins, dtype=int)
+  for i in range(nBins):
+    mask = (binIndices == i)
+    if (np.any(mask)):
+      binAccuracies[i] = np.mean(correctTrain[mask])
+      binCounts[i] = np.sum(mask)
+    else:
+      # If empty, use identity (no change).
+      binAccuracies[i] = (binEdges[i] + binEdges[i + 1]) / 2.0
+
+  # Apply calibration to test confidences.
+  confTest = np.max(probsTest, axis=1)
+  predTest = np.argmax(probsTest, axis=1)
+  binIndicesTest = np.digitize(confTest, binEdges) - 1
+  binIndicesTest = np.clip(binIndicesTest, 0, nBins - 1)
+  calibratedConf = binAccuracies[binIndicesTest]
+
+  # Clip to valid probability range.
+  calibratedConf = np.clip(calibratedConf, 1e-6, 1.0 - 1e-6)
+
+  # Reconstruct full probability vectors.
+  calibratedProbs = np.copy(probsTest)
+  for i in range(len(probsTest)):
+    idx = predTest[i]
+    oldConf = confTest[i]
+    newConf = calibratedConf[i]
+
+    if (oldConf > 1e-8):
+      # Redistribute non-top mass proportionally.
+      others = np.arange(probsTest.shape[1]) != idx
+      restSum = np.sum(calibratedProbs[i, others])
+      if (restSum > 1e-8):
+        calibratedProbs[i, others] *= (1.0 - newConf) / restSum
+      else:
+        calibratedProbs[i, others] = (1.0 - newConf) / (probsTest.shape[1] - 1)
+    else:
+      # Uniform fallback if original confidence was zero.
+      calibratedProbs[i] = np.full(probsTest.shape[1], 1.0 / probsTest.shape[1])
+
+    calibratedProbs[i, idx] = newConf
+
+  # Final renormalization for numerical stability.
+  rowSums = calibratedProbs.sum(axis=1, keepdims=True)
+  rowSums[rowSums == 0] = 1.0
+  calibratedProbs = calibratedProbs / rowSums
+
+  return calibratedProbs
+
+
+def Step12PlotCorrectIncorrectPerClass(
+  labels,
+  probsBefore,
+  probsAfter,
+  storeDir,
+  method,
+  dpi=300
+):
+  # Get predicted class indices from probability arrays.
+  predBefore = np.argmax(probsBefore, axis=1)
+  predAfter = np.argmax(probsAfter, axis=1)
+
+  # Determine number of classes from the probability array shape.
+  nClasses = probsBefore.shape[1]
+  classes = np.arange(nClasses)
+
+  # Initialize count arrays for correct and incorrect predictions per class.
+  correctBefore = np.zeros(nClasses, dtype=int)
+  incorrectBefore = np.zeros(nClasses, dtype=int)
+  correctAfter = np.zeros(nClasses, dtype=int)
+  incorrectAfter = np.zeros(nClasses, dtype=int)
+
+  # Iterate over each class to compute correct/incorrect counts for both before and after calibration.
+  for c in classes:
+    mask = (labels == c)
+    if (not np.any(mask)):
+      continue
+    correctBefore[c] = np.sum(predBefore[mask] == c)
+    incorrectBefore[c] = np.sum(predBefore[mask] != c)
+    correctAfter[c] = np.sum(predAfter[mask] == c)
+    incorrectAfter[c] = np.sum(predAfter[mask] != c)
+
+  # Set up bar positions: 4 bars per class (correct/incorrect × before/after).
+  barWidth = 0.2
+  index = np.arange(nClasses)
+
+  # Create figure and axis for the grouped bar plot.
+  fig, ax = plt.subplots(figsize=(9, 5))
+
+  # Define x positions for each group.
+  xCorrectBefore = index - 1.5 * barWidth
+  xIncorrectBefore = index - 0.5 * barWidth
+  xCorrectAfter = index + 0.5 * barWidth
+  xIncorrectAfter = index + 1.5 * barWidth
+
+  # Plot bars with distinct colors.
+  bar1 = ax.bar(xCorrectBefore, correctBefore, barWidth, label="Correct (Before)", color="tab:blue", alpha=0.85)
+  bar2 = ax.bar(xIncorrectBefore, incorrectBefore, barWidth, label="Incorrect (Before)", color="lightcoral", alpha=0.85)
+  bar3 = ax.bar(xCorrectAfter, correctAfter, barWidth, label="Correct (After)", color="tab:green", alpha=0.85)
+  bar4 = ax.bar(xIncorrectAfter, incorrectAfter, barWidth, label="Incorrect (After)", color="orange", alpha=0.85)
+
+  # Add value labels in the center of each bar.
+  def addBarLabels(bars, values):
+    for bar, value in zip(bars, values):
+      height = bar.get_height()
+      ax.text(
+        bar.get_x() + bar.get_width() / 2.0,
+        height / 2.0,
+        str(int(value)),
+        ha="center",
+        va="center",
+        fontsize=8,
+        color="white" if height > 5 else "black",
+        fontweight="bold"
+      )
+
+  # Apply label annotation to all bar groups.
+  addBarLabels(bar1, correctBefore)
+  addBarLabels(bar2, incorrectBefore)
+  addBarLabels(bar3, correctAfter)
+  addBarLabels(bar4, incorrectAfter)
+
+  # Set axis labels, title, tick marks, and legend.
+  ax.set_xlabel("Class", fontsize=10)
+  ax.set_ylabel("Number of Predictions", fontsize=10)
+  ax.set_title(f"Correct vs Incorrect Predictions per Class\n(Before vs After {method.capitalize()} Calibration)",
+               fontsize=11, fontweight="bold")
+  ax.set_xticks(index)
+  ax.set_xticklabels([f"Class {c}" for c in classes])
+  ax.legend(loc="upper right", fontsize=9, frameon=True, fancybox=True, shadow=False)
+  ax.grid(axis="y", linestyle="--", linewidth=0.5, alpha=0.5)
+  ax.set_axisbelow(True)
+
+  # Adjust layout and save the plot.
+  plt.tight_layout()
+  plotPath = storeDir / f"CorrectIncorrectPerClass_{method.capitalize()}.png"
+  fig.savefig(plotPath, dpi=dpi, bbox_inches="tight")
+  plt.close(fig)
+
+
+def Step12ModelCalibration(
+  curPred: Path,
+  method: str,
+  storeDir: Path,
+  maxSamples: int,
+  valFraction: float = 0.2,
+  dpi: int = 300,
+  seed: int = 42,
+  eps: float = 1e-6,
+) -> None:
+  # try:
+  fileName = str(curPred.name)
+  postfixFile = fileName.replace(".csv", "")
+  storeDir = Path(storeDir) / f"Calibration_{postfixFile}_{method}"
+  storeDir.mkdir(parents=True, exist_ok=True)
+  print(f"\nProcessing model calibration for file: {curPred}.")
+
+  # Load current predictions CSV using utility.
+  df = LoadPredictionsCSV(str(curPred), maxSamples=maxSamples, seed=seed)
+  # Validate successful loading.
+  if (df is None):
+    print(f"Warning: Failed to load current predictions: {curPred}. Skipping this file.")
+    return
+
+  # Extract probability vectors and true labels.
+  probList = []
+  for _, row in df.iterrows():
+    p = None
+    if ("probs_parsed" in row and row["probs_parsed"] is not None):
+      p = row["probs_parsed"]
+    elif ("probs" in row and isinstance(row["probs"], str)):
+      try:
+        p = np.array(json.loads(row["probs"]))
+      except Exception:
+        p = None
+    elif ("probabilities" in row and isinstance(row["probabilities"], str)):
+      try:
+        p = np.array(json.loads(row["probabilities"]))
+      except Exception:
+        p = None
+    probList.append(None if (p is None) else np.array(p, dtype=float))
+
+  # Collect indices with valid probability vectors.
+  validIdx = [i for i, p in enumerate(probList) if (p is not None)]
+
+  # If no valid probability vectors, attempt to synthesize one-hot using predicted index and confidence.
+  if (len(validIdx) == 0):
+    print("No explicit probability vectors found, attempting to synthesize from predicted indices.")
+
+    # Determine target number of classes from any available signal: existing prob lengths, true labels, or predicted indices.
+    maxProbLen = 0
+    try:
+      existingLens = [len(p) for p in probList if (p is not None)]
+      if (len(existingLens) > 0):
+        maxProbLen = int(max(existingLens))
+    except Exception:
+      maxProbLen = 0
+
+    maxTrue = -1
+    try:
+      if ("true" in df.columns):
+        vals = pd.to_numeric(df["true"], errors="coerce")
+        if (vals.notna().any()):
+          maxTrue = int(np.nanmax(vals))
+      if ("trueClassIndex" in df.columns):
+        vals2 = pd.to_numeric(df["trueClassIndex"], errors="coerce")
+        if (vals2.notna().any()):
+          maxTrue = max(maxTrue, int(np.nanmax(vals2)))
+    except Exception:
+      maxTrue = maxTrue
+
+    maxPred = -1
+    try:
+      if ("pred" in df.columns):
+        predsSeries = df["pred"].apply(lambda x: float(x) if (pd.notna(x)) else np.nan)
+        if (predsSeries.notna().any()):
+          maxPred = int(np.nanmax(predsSeries))
+      if ("predictedClassIndex" in df.columns):
+        preds2 = df["predictedClassIndex"].apply(lambda x: float(x) if (pd.notna(x)) else np.nan)
+        if (preds2.notna().any()):
+          maxPred = max(maxPred, int(np.nanmax(preds2)))
+    except Exception:
+      maxPred = maxPred
+
+    # Compute number of classes as maximum signal + 1, at least 1.
+    inferredNumClasses = max(
+      1, max(
+        maxProbLen,
+        (maxTrue + 1) if (maxTrue >= 0) else 0,
+        (maxPred + 1) if (maxPred >= 0) else 0
+      )
+    )
+
+    # Use a fixed number of classes for all synthesized vectors to avoid shape mismatch.
+    numClasses = inferredNumClasses
+
+    synthList = []
+    for _, row in df.iterrows():
+      predVal = None
+      if ("pred" in row and row["pred"] is not None):
+        predVal = row["pred"]
+      elif ("predictedClassIndex" in row and row["predictedClassIndex"] is not None):
+        predVal = row["predictedClassIndex"]
+      conf = None
+      if ("predictedConfidence" in row and row["predictedConfidence"] is not None):
+        try:
+          conf = float(row["predictedConfidence"])
+        except Exception:
+          conf = None
+      if (conf is not None):
+        conf = np.clip(float(conf), eps, 1.0 - eps)
+      try:
+        if (predVal is None):
+          synthList.append(None)
+        else:
+          idx = int(float(predVal))
+          # If a predicted index exceeds the inferred class count, grow numClasses and adjust previously created vectors.
+          if (idx >= numClasses):
+            # Grow existing synthList elements to accommodate the larger index.
+            oldNum = numClasses
+            numClasses = idx + 1
+            for i, v in enumerate(synthList):
+              if (v is None):
+                continue
+              newv = np.ones(numClasses, dtype=float) * 1e-6
+              newv[:oldNum] = v * (1.0 - (numClasses - oldNum) * 1e-6) if (oldNum > 0) else newv
+              synthList[i] = SafeNormalize(newv)
+          eps = 1e-6
+          vec = np.ones(numClasses, dtype=float) * eps
+          if (conf is None):
+            vec[idx] = 1.0 - (numClasses - 1) * eps
+          else:
+            vec[idx] = float(conf)
+          vec = SafeNormalize(vec)
+          synthList.append(vec)
+      except Exception:
+        synthList.append(None)
+    probList = synthList
+    validIdx = [i for i, p in enumerate(probList) if (p is not None)]
+
+  if (len(validIdx) == 0):
+    print("ERROR: No valid probability vectors available in predictions or could be synthesized.")
+    return
+
+  # Ensure all probability vectors have the same length by padding shorter ones
+  # with a small epsilon and renormalizing.
+  maxLen = max([len(probList[i]) for i in validIdx])
+  for i in validIdx:
+    p = probList[i]
+    if (p is None):
+      continue
+    if (len(p) < maxLen):
+      newp = np.ones(maxLen, dtype=float) * eps
+      newp[: len(p)] = p
+      probList[i] = SafeNormalize(newp)
+    else:
+      # ensure numeric dtype and normalization.
+      probList[i] = SafeNormalize(np.array(p, dtype=float))
+  probsArray = np.stack([probList[i] for i in validIdx])
+
+  # Sanitize probability matrix: replace NaN/inf, clip negatives, and renormalize rows.
+  nanOrInfMask = ~np.isfinite(probsArray)
+  numBad = int(np.sum(nanOrInfMask))
+  if (numBad > 0):
+    print(
+      f"Warning: Detected {numBad} NaN/inf entries in probability matrix; "
+      f"replacing with eps and renormalizing."
+    )
+  probsArray = np.nan_to_num(probsArray, nan=eps, posinf=eps, neginf=eps)
+  # Clip small/negative values and ensure non-negative.
+  probsArray[probsArray < 0.0] = eps
+  # Renormalize rows to sum to 1.
+  rowSums = probsArray.sum(axis=1, keepdims=True)
+  rowSums[rowSums == 0.0] = 1.0
+  probsArray = probsArray / rowSums
+
+  # Resolve true labels column.
+  if ("true" in df.columns):
+    labels = np.array([int(df.loc[i, "true"]) for i in validIdx], dtype=int)
+  elif ("trueClassIndex" in df.columns):
+    labels = np.array([int(df.loc[i, "trueClassIndex"]) for i in validIdx], dtype=int)
+  else:
+    print("ERROR: Could not find true labels in CSV. Please include a 'true' column or 'trueClassIndex'.")
+    return
+
+  nSamples, nClasses = probsArray.shape
+  print(f"Loaded {nSamples} samples with {nClasses} classes for calibration.")
+
+  # Split into train/val for calibrator fitting when requested.
+  if (valFraction is None):
+    trainIdx = np.arange(nSamples)
+    valIdx = np.array([], dtype=int)
+  else:
+    trainIdx, valIdx = train_test_split(
+      np.arange(nSamples),
+      test_size=valFraction,
+      stratify=labels,
+      random_state=seed,
+    )
+  print(f"Using {len(trainIdx)} samples for training calibrator and {len(valIdx)} for validation.")
+
+  report: dict = {"input": str(curPred), "method": method, "samples": int(nSamples)}
+  results: dict = {}
+
+  # Heuristics for accepting a calibration method based on relative improvement thresholds.
+  acceptCriteria = {
+    "minRelativeLogLossImprovement": 0.01,  # 1% relative improvement.
+    "minAbsoluteEceImprovement"    : 0.002,  # 0.2 percentage points absolute improvement in ECE.
+  }
+
+  print(f"Running calibration method: {method}")
+  if (method == "temperature"):
+    # Fit temperature scaling on training subset when available.
+    fitProbs = probsArray[trainIdx] if (len(valIdx) > 0) else probsArray
+    fitLabels = labels[trainIdx] if (len(valIdx) > 0) else labels
+    temperature = Step12FitTemperatureScaling([p for p in fitProbs], fitLabels.tolist())
+    calibratedList = Step12ApplyTemperatureScaling([p for p in probsArray], temperature)
+    calibratedArray = np.stack([np.array(p, dtype=float) for p in calibratedList])
+    # Save calibrator.
+    calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+    with open(calibPath, "wb") as f:
+      pickle.dump({"temperature": float(temperature)}, f)
+    results[method] = {"temperature": float(temperature), "calibrator_path": str(calibPath)}
+  elif (method == "platt"):
+    # Multiclass Platt using multinomial logistic regression on probability vectors.
+    # clf = LogisticRegression(multi_class="multinomial", solver="lbfgs", max_iter=2000)
+    clf = LogisticRegression(solver="lbfgs", max_iter=2000)
+    xTrain = probsArray[trainIdx]
+    yTrain = labels[trainIdx]
+    clf.fit(xTrain, yTrain)
+    calibratedArray = clf.predict_proba(probsArray)
+    # Save calibrator.
+    calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+    with open(calibPath, "wb") as f:
+      pickle.dump(clf, f)
+    results[method] = {"PlattCoeffShape": clf.coef_.shape, "calibrator_path": str(calibPath)}
+  elif (method == "isotonic"):
+    isoList = Step12FitIsotonicCalibration(
+      probsArray[trainIdx] if (len(valIdx) > 0) else probsArray,
+      labels[trainIdx] if (len(valIdx) > 0) else labels
+    )
+    calibratedArray = Step12ApplyIsotonicCalibration(probsArray, isoList)
+    nonTrivial = sum(1 for iso in isoList if (iso is not None))
+    # Save list of isotonic regressors.
+    calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+    with open(calibPath, "wb") as f:
+      pickle.dump(isoList, f)
+    results[method] = {"NontrivialIsotonic": int(nonTrivial), "calibrator_path": str(calibPath)}
+  elif (method == "histogram"):
+    # Apply custom histogram binning calibration using empirical bin accuracy.
+    fitProbs = probsArray[trainIdx] if (len(valIdx) > 0) else probsArray
+    fitLabels = labels[trainIdx] if (len(valIdx) > 0) else labels
+    calibratedArray = Step12ApplyHistogramBinning(
+      probsTrain=fitProbs,
+      labelsTrain=fitLabels,
+      probsTest=probsArray,
+      nBins=10
+    )
+    # Save bin edges and accuracies
+    confTrain = np.max(fitProbs, axis=1)
+    predTrain = np.argmax(fitProbs, axis=1)
+    correctTrain = (predTrain == fitLabels).astype(int)
+    binEdges = np.linspace(0.0, 1.0, 11)
+    binIndices = np.digitize(confTrain, binEdges) - 1
+    binIndices = np.clip(binIndices, 0, 9)
+    binAcc = np.array([
+      np.mean(correctTrain[binIndices == i]) if np.any(binIndices == i) else (binEdges[i] + binEdges[i + 1]) / 2
+      for i in range(10)
+    ])
+
+    calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+    with open(calibPath, "wb") as f:
+      pickle.dump({"bin_edges": binEdges, "bin_accuracies": binAcc}, f)
+
+    results[method] = {"HistogramBins": 10, "calibrator_path": str(calibPath)}
+  elif (method == "beta"):
+    # Beta calibration applied to top-label confidence (max probability).
+    try:
+      from betacal import BetaCalibration
+    except ImportError:
+      print("Warning: 'betacal' not installed. Skipping beta calibration.")
+      results[method] = {"error": "betacal library not found"}
+      calibratedArray = probsArray  # fallback
+      # Still save a placeholder
+      calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+      with open(calibPath, "wb") as f:
+        pickle.dump({"error": "betacal not available"}, f)
+      results[method]["calibrator_path"] = str(calibPath)
+    else:
+      # Extract top confidence and correctness.
+      confidences = np.max(probsArray, axis=1)
+      predictions = np.argmax(probsArray, axis=1)
+      correct = (predictions == labels).astype(int)
+
+      # Fit on training subset.
+      if (len(valIdx) > 0):
+        trainConf = confidences[trainIdx]
+        trainCorrect = correct[trainIdx]
+      else:
+        trainConf = confidences
+        trainCorrect = correct
+
+      bc = BetaCalibration(parameters="abm")
+      bc.fit(trainConf, trainCorrect)
+
+      # Apply to all.
+      calibratedConf = bc.predict(confidences)
+
+      # Reconstruct full probabilities (as before).
+      calibratedArray = np.copy(probsArray)
+      for i in range(len(probsArray)):
+        oldConf = confidences[i]
+        newConf = min(max(calibratedConf[i], 1e-6), 1.0 - 1e-6)
+        idx = predictions[i]
+        calibratedArray[i, idx] = newConf
+        others = np.arange(len(probsArray[i])) != idx
+        restSum = np.sum(calibratedArray[i, others])
+        if (restSum > 1e-8):
+          calibratedArray[i, others] *= (1.0 - newConf) / restSum
+        else:
+          calibratedArray[i, others] = (1.0 - newConf) / (len(probsArray[i]) - 1)
+
+      # >>> SAVE BETA CALIBRATOR <<<
+      calibPath = storeDir / f"Calibrator_{method.capitalize()}.pkl"
+      with open(calibPath, "wb") as f:
+        pickle.dump({
+          "method"  : "beta",
+          "params"  : bc.params_.tolist() if hasattr(bc, 'params_') else None,
+          "nClasses": nClasses  # needed for reconstruction
+        }, f)
+
+      results[method] = {
+        "BetaParams"     : bc.params_.tolist() if hasattr(bc, 'params_') else None,
+        "calibrator_path": str(calibPath)
+      }
+  elif (method == "none"):
+    # No calibration: identity mapping (baseline for comparison).
+    calibratedArray = probsArray.copy()
+    # No calibrator needed, but save identity for consistency.
+    calibPath = storeDir / "Calibrator_None.pkl"
+    with open(calibPath, "wb") as f:
+      pickle.dump({"method": "none"}, f)
+    results[method] = {"note": "No calibration applied (baseline)", "calibrator_path": str(calibPath)}
+  else:
+    print(f"Unknown method: {method}")
+    return
+
+  # Evaluate metrics before and after.
+  try:
+    beforeMetrics = {
+      "log_loss": float(log_loss(labels, probsArray)),
+      "ece"     : float(ComputeECE(probsArray, labels, binCount=15)),
+    }
+  except Exception:
+    beforeMetrics = {"log_loss": None, "ece": None}
+  try:
+    afterMetrics = {
+      "log_loss": float(log_loss(labels, calibratedArray)),
+      "ece"     : float(ComputeECE(calibratedArray, labels, binCount=15)),
+    }
+  except Exception:
+    afterMetrics = {"log_loss": None, "ece": None}
+
+  results[method]["metrics_before"] = beforeMetrics
+  results[method]["metrics_after"] = afterMetrics
+
+  # Decide accept/reject using heuristics.
+  judgement = "ManualReview"
+  try:
+    bl = beforeMetrics.get("log_loss")
+    al = afterMetrics.get("log_loss")
+    be = beforeMetrics.get("ece")
+    ae = afterMetrics.get("ece")
+    if ((bl is not None) and (al is not None) and (bl > 0)):
+      rel = (bl - al) / bl
+    else:
+      rel = None
+    absEceDelta = (be - ae) if ((be is not None) and (ae is not None)) else None
+    # Accept when relative log loss improvement >= threshold OR abs ECE improvement >= threshold.
+    if (
+      (rel is not None and rel >= acceptCriteria["minRelativeLogLossImprovement"]) or
+      (absEceDelta is not None and absEceDelta >= acceptCriteria["minAbsoluteEceImprovement"])
+    ):
+      judgement = "Accept"
+    else:
+      judgement = "Reject" if ((rel is not None) or (absEceDelta is not None)) else "ManualReview"
+  except Exception:
+    judgement = "ManualReview"
+
+  results[method]["judgement"] = judgement
+
+  # Save calibrated CSV for this method using CamelCase filename.
+  outCsv = storeDir / f"Calibrated_{method.capitalize()}.csv"
+  dfOut = df.copy()
+  # Fill new column aligned to original rows.
+  calibratedFull = [None] * len(df)
+  for pos, idxOrig in enumerate(validIdx):
+    calibratedFull[idxOrig] = calibratedArray[pos]
+
+  # Build probsJson safely to avoid static-analysis warnings.
+  probsJson = []
+  for c in calibratedFull:
+    if (c is None):
+      probsJson.append(None)
+    else:
+      try:
+        probsJson.append(json.dumps(c.tolist()))
+      except Exception:
+        # Fallback: convert to Python list then dump.
+        probsJson.append(json.dumps(list(map(float, c))))
+
+  dfOut["probs_calibrated"] = probsJson
+  dfOut["predictedClassIndex_calibrated"] = np.argmax(calibratedArray, axis=1)
+  dfOut.to_csv(outCsv, index=False)
+  results[method]["calibrated_csv"] = str(outCsv)
+
+  # Save a reliability plot comparing before/after aggregated calibration.
+  try:
+    relBefore = Step12ComputeReliability(probsArray, labels, bins=15)
+    relAfter = Step12ComputeReliability(calibratedArray, labels, bins=15)
+
+    # Create figure with improved styling.
+    fig, ax = plt.subplots(figsize=(6, 4.5))
+
+    # Plot reliability curves with markers and line styles.
+    ax.plot(
+      relBefore["binConf"], relBefore["binAcc"],
+      marker="o", linestyle="-", color="tab:blue", label="Before", linewidth=1.8, markersize=5
+    )
+    ax.plot(
+      relAfter["binConf"], relAfter["binAcc"],
+      marker="s", linestyle="--", color="tab:red", label="After", linewidth=1.8, markersize=5
+    )
+
+    # Add ideal calibration diagonal.
+    ax.plot([0, 1], [0, 1], linestyle=":", color="gray", linewidth=1.2, label="Perfect Calibration")
+
+    # Improve axis labels and title.
+    ax.set_xlabel("Mean Predicted Confidence", fontsize=10)
+    ax.set_ylabel("Observed Accuracy", fontsize=10)
+    ax.set_title(f"Reliability Diagram ({method.capitalize()})", fontsize=11, fontweight="bold")
+
+    # Set axis limits and grid.
+    ax.set_xlim(0.0, 1.0)
+    ax.set_ylim(0.0, 1.0)
+    ax.grid(True, linestyle="-", linewidth=0.5, alpha=0.3)
+
+    # Add legend for visibility.
+    ax.legend(loc="lower right", fontsize=9, frameon=True, fancybox=True, shadow=False)
+
+    # Annotate ECE values near the curves (optional but informative).
+    eceBefore = beforeMetrics.get("ece")
+    eceAfter = afterMetrics.get("ece")
+    if (eceBefore is not None) and (eceAfter is not None):
+      ax.text(
+        0.02, 0.92,
+        f"ECE: {eceBefore:.3f} → {eceAfter:.3f}",
+        transform=ax.transAxes,
+        fontsize=9,
+        bbox=dict(boxstyle="round,pad=0.3", facecolor="white", alpha=0.8)
+      )
+
+    # Ensure tight layout to prevent clipping.
+    plt.tight_layout()
+
+    # Save with high DPI and proper filename.
+    plotPath = storeDir / f"CalibrationPlot_{method.capitalize()}.png"
+    fig.savefig(plotPath, dpi=dpi, bbox_inches="tight")
+    plt.close(fig)
+    results[method]["plot"] = str(plotPath)
+  except Exception as plotErr:
+    print(f"Warning: Failed to generate reliability plot: {plotErr}")
+    pass
+
+  # Generate bar plot showing correct/incorrect predictions per class before and after calibration.
+  Step12PlotCorrectIncorrectPerClass(
+    labels=labels,
+    probsBefore=probsArray,
+    probsAfter=calibratedArray,
+    storeDir=storeDir,
+    method=method,
+    dpi=dpi
+  )
+
+  # Compute predicted class indices before and after calibration.
+  predBefore = np.argmax(probsArray, axis=1)
+  predAfter = np.argmax(calibratedArray, axis=1)
+
+  # Generate class names for CM (e.g., ["Class 0", "Class 1", ...]).
+  classNamesForCm = [f"Class {i}" for i in range(nClasses)]
+
+  # --- Confusion Matrix: Before ---
+  cmBefore = np.zeros((nClasses, nClasses), dtype=int)
+  for true, pred in zip(labels, predBefore):
+    cmBefore[true, pred] += 1
+
+  # --- Confusion Matrix: After ---
+  cmAfter = np.zeros((nClasses, nClasses), dtype=int)
+  for true, pred in zip(labels, predAfter):
+    cmAfter[true, pred] += 1
+
+  # Save confusion matrix plots.
+  cmDir = storeDir / "CMs"
+  cmDir.mkdir(exist_ok=True)
+
+  PlotConfusionMatrix(
+    cmBefore,
+    classNamesForCm,
+    normalize=False,
+    roundDigits=3,
+    title=f"Confusion Matrix - Before Calibration",
+    cmap=plt.cm.Blues,
+    display=False,
+    save=True,
+    fileName=str(cmDir / f"CM_Before_{method.capitalize()}.pdf"),
+    fontSize=10,
+    annotate=True,
+    figSize=(6, 6),
+    colorbar=True,
+    returnFig=False,
+    dpi=dpi,
+  )
+
+  PlotConfusionMatrix(
+    cmAfter,
+    classNamesForCm,
+    normalize=False,
+    roundDigits=3,
+    title=f"Confusion Matrix - After {method.capitalize()} Calibration",
+    cmap=plt.cm.Blues,
+    display=False,
+    save=True,
+    fileName=str(cmDir / f"CM_After_{method.capitalize()}.pdf"),
+    fontSize=10,
+    annotate=True,
+    figSize=(6, 6),
+    colorbar=True,
+    returnFig=False,
+    dpi=dpi,
+  )
+
+  # --- Compute performance metrics before and after ---
+  metricsBefore = CalculatePerformanceMetrics(
+    cmBefore, eps=1e-10, addWeightedAverage=True, addPerClass=True
+  )
+  metricsAfter = CalculatePerformanceMetrics(
+    cmAfter, eps=1e-10, addWeightedAverage=True, addPerClass=True
+  )
+
+  # Prepare a CSV-friendly comparison of metrics before and after calibration.
+  metricsCsvPath = storeDir / f"MetricsComparison_{method.capitalize()}.csv"
+
+  # Initialize rows for CSV.
+  csvRows = []
+
+  for k, v in metricsBefore.items():
+    row = {"Metric": k, "Before": v, "After": metricsAfter.get(k, None)}
+    csvRows.append(row)
+
+  # Convert to DataFrame and save.
+  metricsDf = pd.DataFrame(csvRows)
+  metricsDf.to_csv(metricsCsvPath, index=False, float_format="%.6f")
+  results[method]["metrics_comparison_csv"] = str(metricsCsvPath)
+
+  # Store metrics in results dict.
+  results[method]["metrics_before"] = {
+    **beforeMetrics,  # log_loss, ECE
+    "classification_metrics": metricsBefore
+  }
+  results[method]["metrics_after"] = {
+    **afterMetrics,
+    "classification_metrics": metricsAfter
+  }
+
+  # Persist report JSON with CamelCase name.
+  reportPath = storeDir / f"CalibrationReport.json"
+  # DumpJsonFile(str(reportPath), {"summary": report, "results": results})
+  # Sanitize all NumPy types before JSON serialization.
+  safeReport = JsonSafeConvert({"summary": report, "results": results})
+  DumpJsonFile(str(reportPath), safeReport)
+
+  # Short human-readable interpretation.
+  interp = storeDir / f"CalibrationInterpretation.txt"
+  lines = []
+  lines.append(f"Calibration run for: {curPred}.")
+  lines.append("")
+  # Detailed method and metric explanations.
+  lines.append("Overview:")
+  lines.append(
+    "  This step evaluates and applies probability calibration to model outputs. "
+    "Calibration methods adjust predicted probability distributions so that "
+    "reported confidences better reflect true empirical accuracy."
+  )
+  lines.append("")
+  lines.append("Methods covered:")
+  lines.append(
+    "  - temperature: Scalar temperature scaling applied to logits (simple, low-risk). "
+    "Good when model is systematically over- or under-confident."
+  )
+  lines.append(
+    "  - platt: Multiclass Platt scaling implemented via multinomial LogisticRegression "
+    "trained on predicted probability vectors. Can correct complex systematic "
+    "miscalibrations but needs sufficient data and no NaNs."
+  )
+  lines.append(
+    "  - isotonic: Per-class isotonic regression (non-parametric). "
+    "Flexible but can overfit when data per-class is small."
+  )
+  lines.append("")
+  lines.append("Metrics reported:")
+  lines.append(
+    "  - log_loss: Negative log-likelihood; lower is better and more sensitive to "
+    "confidence calibration across classes."
+  )
+  lines.append(
+    "  - ECE: Expected Calibration Error; measures the average absolute gap between "
+    "confidence and accuracy across confidence bins. Lower is better."
+  )
+  lines.append("")
+  for method, info in results.items():
+    lines.append(f"Method: {method}.")
+    if ("metrics_before" in info and info["metrics_before"] is not None):
+      mb = info["metrics_before"]
+      ma = info.get("metrics_after")
+      lines.append(f"  - Before log_loss: {mb.get('log_loss')}")
+      lines.append(f"  - Before ECE: {mb.get('ece')}")
+      if (ma is not None):
+        lines.append(f"  - After log_loss: {ma.get('log_loss')}")
+        lines.append(f"  - After ECE: {ma.get('ece')}")
+      lines.append(f"  - Judgement: {info.get('judgement')}")
+      # Interpret the judgement meaning and suggested actions.
+      if (info.get("judgement") == "Accept"):
+        lines.append(
+          "    Interpretation: This calibrator produced a meaningful improvement by our heuristics. "
+          "Consider adopting the calibrated probabilities in downstream systems."
+        )
+        lines.append(
+          "    Suggested action: Replace model output probabilities with calibrated versions, "
+          "re-run downstream validation, and monitor for regressions."
+        )
+      elif (info.get("judgement") == "Reject"):
+        lines.append("    Interpretation: This calibrator did not improve calibration according to our heuristics.")
+        lines.append(
+          "    Suggested action: Do not apply automatically. Investigate whether more data, "
+          "alternative methods, or preprocessing fixes are needed."
+        )
+      else:
+        lines.append("    Interpretation: Mixed or inconclusive results; manual review recommended.")
+        lines.append(
+          "    Suggested action: Inspect reliability diagrams, per-bin sample counts, "
+          "and class-level calibration statistics. Consider more data or simpler "
+          "methods like temperature scaling."
+        )
+    else:
+      lines.append("  - No metrics available or method failed.")
+    lines.append("")
+
+  # Additional notes.
+  lines.append("Notes and caveats:")
+  lines.append(
+    "  - Platt (LogisticRegression) requires no NaNs in the input feature matrix. "
+    "We sanitize NaN/inf values by replacing them with a tiny epsilon and renormalizing; "
+    "however, heavy sanitization can reduce effectiveness."
+  )
+  lines.append(
+    "  - Isotonic calibration can overfit when per-class sample counts are low; "
+    "check NontrivialIsotonic count in the report to see how many classes were fit."
+  )
+  lines.append(
+    "  - Temperature scaling is simple and low-variance; it is often a good first "
+    "choice when model is globally miscalibrated."
+  )
+  lines.append(
+    "  - Always validate any calibrated probabilities on a held-out set or in a "
+    "controlled canary before deploying to production."
+  )
+  lines.append("")
+
+  # --- Decision guide for accepting calibrators ---
+  lines.append("Decision guide and acceptance policy:")
+  lines.append("- Acceptance heuristics used in this run:")
+  lines.append(
+    f"  * Min relative log-loss improvement: "
+    f"{acceptCriteria['minRelativeLogLossImprovement'] * 100:.1f}%"
+  )
+  lines.append(
+    f"  * Min absolute ECE improvement: {acceptCriteria['minAbsoluteEceImprovement']:.3f}"
+  )
+  lines.append("")
+  lines.append("- Quick policy:")
+  lines.append(
+    "  1) If a method is ACCEPTED, prefer temperature/platt if model-level stability is required; "
+    "isotonic only with ample data."
+  )
+  lines.append(
+    "  2) If multiple methods are ACCEPTED, choose the one with simplest deployment "
+    "and smallest variance across multi-trial fits."
+  )
+  lines.append(
+    "  3) If none are ACCEPTED, collect more labeled validation data or "
+    "try regularization/simpler methods."
+  )
+
+  lines.append("")
+  # Practical next steps.
+  lines.append("Practical next steps:")
+  lines.append(
+    "  1) If a method is ACCEPTED, use the supplied calibrated CSV for downstream "
+    "tasks and archive the original probabilities."
+  )
+  lines.append(
+    "  2) If none of the methods are ACCEPTED, gather more labeled validation data "
+    "and retry calibration, or try regularization/simpler methods."
+  )
+  lines.append("  3) Add monitoring for log_loss and ECE over time to detect re-emergence of miscalibration.")
+  lines.append("")
+  with open(interp, "w", encoding="utf-8") as f:
+    f.write("\n".join(lines))
+
+  print(f"Calibration report saved to: {reportPath}")
+
+  # Generate human-readable guide for using the calibrator in future inference.
+  howToPath = storeDir / "HowToUseCalibrator.txt"
+  with open(howToPath, "w", encoding="utf-8") as f:
+    f.write("HOW TO USE THIS CALIBRATOR IN FUTURE INFERENCE\n")
+    f.write("=" * 50 + "\n\n")
+    f.write(f"Calibration Method: {method.capitalize()}\n")
+    f.write(f"Saved Calibrator File: Calibrator_{method.capitalize()}.pkl\n\n")
+
+    f.write("General Workflow:\n")
+    f.write("  1. Load your trained model (e.g., YOLOv8 classifier).\n")
+    f.write("  2. For each new input, obtain raw probabilities (or logits).\n")
+    f.write("  3. Load this calibrator and apply it to the raw probabilities.\n")
+    f.write("  4. Use the calibrated probabilities for decision-making.\n\n")
+
+    if (method == "temperature"):
+      f.write("Example (Python):\n")
+      f.write("```python\n")
+      f.write("import pickle\n")
+      f.write("import numpy as np\n\n")
+      f.write("# Load calibrator\n")
+      f.write(f"with open('Calibrator_Temperature.pkl', 'rb') as f:\n")
+      f.write("  calib = pickle.load(f)\n\n")
+      f.write("# During inference:\n")
+      f.write("logits = model(input)  # shape: (C,) or (N, C)\n")
+      f.write("temperature = calib['temperature']\n")
+      f.write("calibratedProbs = np.exp(logits / temperature)\n")
+      f.write("calibratedProbs /= calibratedProbs.sum(axis=-1, keepdims=True)\n")
+      f.write("```\n")
+
+    elif (method == "platt"):
+      f.write("Example (Python):\n")
+      f.write("```python\n")
+      f.write("import pickle\n\n")
+      f.write("# Load calibrator\n")
+      f.write(f"with open('Calibrator_Platt.pkl', 'rb') as f:\n")
+      f.write("  clf = pickle.load(f)\n\n")
+      f.write("# During inference:\n")
+      f.write("rawProbs = model.predict_proba(input)  # shape: (N, C)\n")
+      f.write("calibratedProbs = clf.predict_proba(rawProbs)\n")
+      f.write("```\n")
+      f.write("\nNote: Requires scikit-learn at inference time.\n")
+
+    elif (method == "isotonic"):
+      f.write("Example (Python):\n")
+      f.write("```python\n")
+      f.write("import pickle\n")
+      f.write("import numpy as np\n\n")
+      f.write("# Load calibrator\n")
+      f.write(f"with open('Calibrator_Isotonic.pkl', 'rb') as f:\n")
+      f.write("  isoList = pickle.load(f)\n\n")
+      f.write("# During inference:\n")
+      f.write("rawProbs = model.predict_proba(input)  # shape: (N, C)\n")
+      f.write("calibratedProbs = np.copy(rawProbs)\n")
+      f.write("for i, iso in enumerate(isoList):\n")
+      f.write("  if iso is not None:\n")
+      f.write("    calibratedProbs[:, i] = iso.transform(rawProbs[:, i])\n")
+      f.write("# Renormalize if needed\n")
+      f.write("calibratedProbs /= calibratedProbs.sum(axis=1, keepdims=True)\n")
+      f.write("```\n")
+
+    elif (method == "histogram"):
+      f.write("Example (Python):\n")
+      f.write("```python\n")
+      f.write("import pickle\n")
+      f.write("import numpy as np\n\n")
+      f.write("# Load calibrator\n")
+      f.write(f"with open('Calibrator_Histogram.pkl', 'rb') as f:\n")
+      f.write("  calib = pickle.load(f)\n\n")
+      f.write("# During inference:\n")
+      f.write("raw_probs = model.predict_proba(input)\n")
+      f.write("conf = np.max(raw_probs, axis=1)\n")
+      f.write("pred = np.argmax(raw_probs, axis=1)\n")
+      f.write("binIdx = np.digitize(conf, calib['bin_edges']) - 1\n")
+      f.write("binIdx = np.clip(binIdx, 0, len(calib['bin_accuracies']) - 1)\n")
+      f.write("calConf = calib['bin_accuracies'][binIdx]\n\n")
+      f.write("# Reconstruct full vector (simplified)\n")
+      f.write("calibrated_probs = np.copy(rawProbs)\n")
+      f.write("for i in range(len(rawProbs)):\n")
+      f.write("  idx = pred[i]\n")
+      f.write("  calibratedProbs[i, idx] = calConf[i]\n")
+      f.write("  # Redistribute rest proportionally or uniformly\n")
+      f.write("```\n")
+
+    elif (method == "beta"):
+      f.write("Example (Python):\n")
+      f.write("```python\n")
+      f.write("import pickle\n")
+      f.write("import numpy as np\n\n")
+      f.write("# Option A: With betacal installed\n")
+      f.write("from betacal import BetaCalibration\n")
+      f.write("with open('Calibrator_Beta.pkl', 'rb') as f:\n")
+      f.write("  calib = pickle.load(f)\n")
+      f.write("bc = BetaCalibration(parameters='abm')\n")
+      f.write("bc.params_ = np.array(calib['params'])\n\n")
+      f.write("# During inference:\n")
+      f.write("rawProbs = model.predict_proba(input)\n")
+      f.write("conf = np.max(rawProbs, axis=1)\n")
+      f.write("calConf = bc.predict(conf)\n")
+      f.write("# Then reconstruct full probability vector as done during training.\n\n")
+      f.write("# Option B: Without betacal (use saved params directly)\n")
+      f.write("# The Beta CDF mapping is: calibrated = sigmoid(a * logit(conf) + b) + m\n")
+      f.write("# But for simplicity, use the stored params with a custom function.\n")
+      f.write("```\n")
+
+    else:  # none
+      f.write("No calibration applied. Use raw model outputs.\n")
+
+    f.write("\n⚠️ Important Notes:\n")
+    f.write("- Always validate calibrated outputs on a hold-out set before deployment.\n")
+    f.write("- Calibration is sensitive to data distribution; re-calibrate if data drifts.\n")
+    f.write("- This guide assumes you have access to raw model probabilities (not just predicted class).\n")
+
+  print(f"How-to-use guide saved to: {howToPath}")
+
+  print("Done.")

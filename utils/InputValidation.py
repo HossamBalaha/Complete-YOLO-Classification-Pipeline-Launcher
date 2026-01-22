@@ -12,6 +12,7 @@ ALL_PERTURBATIONS = [
 ]
 ALL_DRIFT_METRICS = ["psi", "jsd", "kl"]
 DEFAULT_DRIFT_THRESHOLDS = [0.05, 0.1, 0.2, 0.25, 0.3, 0.5]
+DEFAULT_MODEL_CALIBRATION_METHODS = ["temperature", "platt", "isotonic", "histogram", "beta", "none"]
 
 
 def ValidateProject(projectDir):
@@ -142,6 +143,19 @@ def ValidateDPI(dpi):
     dpi = 100
   print(f"Using DPI: {dpi}")
   return dpi
+
+
+def ValidateValidationFraction(valFraction):
+  try:
+    valFraction = float(valFraction)
+    if (valFraction < 0.0 or valFraction > 1.0):
+      print(f"ERROR: Validation fraction must be in range [0.0, 1.0]; defaulting to 0.2.")
+      valFraction = 0.2
+  except Exception as e:
+    print(f"ERROR: Unable to parse validation fraction '{valFraction}': {e}; defaulting to 0.2.")
+    valFraction = 0.2
+  print(f"Using validation fraction: {valFraction}")
+  return valFraction
 
 
 def ValidateStep5CamTechniques(techsStr):
@@ -297,3 +311,32 @@ def ValidationStep11Current(curPath):
     print(f"ERROR: Specified current predictions file is not a CSV file: {curPath}")
     sys.exit(1)
   return curPath
+
+
+def ValidateStep12CalibrationMethod(methodsStr):
+  if (methodsStr is not None):
+    methodsStr = methodsStr.lower().strip()
+    if ("all" in methodsStr or len(methodsStr) == 0):
+      methods = DEFAULT_MODEL_CALIBRATION_METHODS
+    else:
+      try:
+        methods = [m.strip() for m in methodsStr.split(",")]
+      except Exception as e:
+        print(f"ERROR: Unable to parse calibration methods from input '{methodsStr}': {e}")
+        print("Will use default calibration methods instead.")
+        methods = DEFAULT_MODEL_CALIBRATION_METHODS
+  else:
+    methods = DEFAULT_MODEL_CALIBRATION_METHODS
+
+  validatedMethods = []
+  for m in methods:
+    if (m in DEFAULT_MODEL_CALIBRATION_METHODS):
+      validatedMethods.append(m)
+    else:
+      print(f"Warning: requested calibration method " + str(m) + " is not supported and will be skipped.")
+
+  if (not validatedMethods):
+    print("ERROR: No valid model calibration methods requested.")
+    sys.exit(1)
+
+  return validatedMethods
