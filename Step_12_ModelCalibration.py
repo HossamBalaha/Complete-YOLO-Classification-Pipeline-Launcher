@@ -52,7 +52,7 @@ def main():
   for run in runs:
     print("\n" + "=" * 60)
     print(f"Processing model calibration for run: {run}")
-    storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step12")
+    storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step12-ModelCalibration")
 
     # Get all CSV files that exist in the run directory and inner folders.
     temp = run

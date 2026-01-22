@@ -14,6 +14,106 @@ from utils.InputValidation import *
 ConfigureLogger("ERROR")
 
 
+def Step5Explainability(args, run, weights, inputDir, outputDir, validatedTechs, randomNumber):
+  print(f"\n--- Explainability for run: {run} ---")
+  # Create YOLO model once per run and load class names.
+  try:
+    yolo = YOLO(str(weights), task="classify", verbose=False)
+  except Exception as e:
+    print(f"ERROR: Failed to load YOLO model from {weights}: {e}")
+    return
+
+  # Load class names.
+  classNames = Step5LoadTrainedModelClassNames(str(run), yolo)
+  print(f"Loaded {len(classNames)} class names.")
+
+  imageGroups = GroupImagesByClass(inputDir)
+  print(f"Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }")
+  if (args.balanced):
+    imageFiles = SelectBalancedImages(
+      imageGroups,
+      args.maxImages,
+      seed=randomNumber,
+    )
+    print(f"Selected {len(imageFiles)} balanced images across {len(imageGroups)} classes")
+  else:
+    imageFiles = []
+    for classImages in imageGroups.values():
+      imageFiles.extend(classImages)
+    imageFiles = sorted(imageFiles)[: args.maxImages]
+  print(f"Found {len(imageFiles)} images in {inputDir}")
+
+  # Apply each technique; create separate output subfolder per technique.
+  for tech in validatedTechs:
+    print(f"Applying technique: {tech} (run: {run})")
+    outputBase = Path(args.outputDir) if (args.outputDir) else outputDir
+    print(f"Output base directory: {outputBase}")
+
+    obj = CAMExplainerPyTorch(
+      torchModel=None,
+      yoloModel=yolo,
+      device=args.device,
+      camType=tech,
+      imgSize=args.imgSize,
+      alpha=args.alpha,
+      outputBase=outputBase,
+      figsize=tuple(int(x) for x in args.figsize.lower().split("x")),
+      dpi=args.dpi,
+      fontSize=args.fontSize,
+      topN=args.topN,
+      debug=True,
+    )
+
+    results = []
+    uncertaintyHeap = []
+    confidenceHeap = []
+
+    # Iterate through images and compute saliency maps, overlays, and annotations.
+    for idx, imagePath in enumerate(imageFiles, 1):
+      try:
+        result = obj.ProcessImage(
+          imagePath,
+          classNames=classNames,
+          overlaysDir=None,
+          heatmapsDir=None,
+          contrast=args.contrast,
+        )
+
+        confidence = result.get("confidence", 0.0)
+
+        heapq.heappush(uncertaintyHeap, (confidence, imagePath))
+        if (len(uncertaintyHeap) > args.topN):
+          heapq.heappop(uncertaintyHeap)
+        heapq.heappush(confidenceHeap, (-confidence, imagePath))
+        if (len(confidenceHeap) > args.topN):
+          heapq.heappop(confidenceHeap)
+
+        results.append(result)
+        if ((idx % 10) == 0):
+          print(f"Processed {idx}/{len(imageFiles)} images...")
+      except Exception as error:
+        print(f"WARNING: Failed to process {imagePath}: {error}")
+        if (args.debug):
+          import traceback
+          traceback.print_exc()
+
+    resultsFrame = pd.DataFrame(results)
+    # Save results and parameters to the step output folder.
+    csvPath = obj.outputBase / "ExplainabilityResults.csv"
+    csvPath.parent.mkdir(parents=True, exist_ok=True)
+    resultsFrame.to_csv(csvPath, index=False)
+    paramsPath = obj.outputBase / "Params.json"
+    DumpJsonFile(str(paramsPath), vars(args), indent=2)
+
+    if ((len(uncertaintyHeap) > 0) or (len(confidenceHeap) > 0)):
+      # Use helper to save Top-N summary.
+      topNSummaryFile = obj.outputBase / "TopNSummary.json"
+      summaryPath = Step5SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
+      print(f"Top-N uncertainty/confidence summary saved: {summaryPath}")
+
+    print(f"Results for technique '{tech}' saved to: {csvPath}")
+
+
 def main():
   randomNumber = np.random.randint(0, 10000)
   SeedEverything(seed=randomNumber)
@@ -34,104 +134,9 @@ def main():
     print(f"Using weights file: {weights}")
 
     # Create storage directory for this run after validation.
-    outputDir = ValidateCreateStorageDir(projectDir, run, stepName="Step5")
+    outputDir = ValidateCreateStorageDir(projectDir, run, stepName="Step5-Explainability")
 
-    # Create YOLO model once per run and load class names.
-    try:
-      yolo = YOLO(str(weights), task="classify", verbose=False)
-    except Exception as e:
-      print(f"ERROR: Failed to load YOLO model from {weights}: {e}")
-      continue
-
-    # Load class names.
-    classNames = Step5LoadTrainedModelClassNames(str(run), yolo)
-    print(f"Loaded {len(classNames)} class names.")
-
-    imageGroups = GroupImagesByClass(inputDir)
-    print(f"Images per class: { {classKey: len(imagePaths) for classKey, imagePaths in imageGroups.items()} }")
-    if (args.balanced):
-      imageFiles = SelectBalancedImages(
-        imageGroups,
-        args.maxImages,
-        seed=randomNumber,
-      )
-      print(f"Selected {len(imageFiles)} balanced images across {len(imageGroups)} classes")
-    else:
-      imageFiles = []
-      for classImages in imageGroups.values():
-        imageFiles.extend(classImages)
-      imageFiles = sorted(imageFiles)[: args.maxImages]
-    print(f"Found {len(imageFiles)} images in {inputDir}")
-
-    # Apply each technique; create separate output subfolder per technique.
-    for tech in validatedTechs:
-      print(f"Applying technique: {tech} (run: {run})")
-      outputBase = Path(args.outputDir) if (args.outputDir) else outputDir
-      print(f"Output base directory: {outputBase}")
-
-      obj = CAMExplainerPyTorch(
-        torchModel=None,
-        yoloModel=yolo,
-        device=args.device,
-        camType=tech,
-        imgSize=args.imgSize,
-        alpha=args.alpha,
-        outputBase=outputBase,
-        figsize=tuple(int(x) for x in args.figsize.lower().split("x")),
-        dpi=args.dpi,
-        fontSize=args.fontSize,
-        topN=args.topN,
-        debug=True,
-      )
-
-      results = []
-      uncertaintyHeap = []
-      confidenceHeap = []
-
-      # Iterate through images and compute saliency maps, overlays, and annotations.
-      for idx, imagePath in enumerate(imageFiles, 1):
-        try:
-          result = obj.ProcessImage(
-            imagePath,
-            classNames=classNames,
-            overlaysDir=None,
-            heatmapsDir=None,
-            contrast=args.contrast,
-          )
-
-          confidence = result.get("confidence", 0.0)
-
-          heapq.heappush(uncertaintyHeap, (confidence, imagePath))
-          if (len(uncertaintyHeap) > args.topN):
-            heapq.heappop(uncertaintyHeap)
-          heapq.heappush(confidenceHeap, (-confidence, imagePath))
-          if (len(confidenceHeap) > args.topN):
-            heapq.heappop(confidenceHeap)
-
-          results.append(result)
-          if ((idx % 10) == 0):
-            print(f"Processed {idx}/{len(imageFiles)} images...")
-        except Exception as error:
-          print(f"WARNING: Failed to process {imagePath}: {error}")
-          if (args.debug):
-            import traceback
-            traceback.print_exc()
-
-      resultsFrame = pd.DataFrame(results)
-      # Save results and parameters to the step output folder.
-      csvPath = obj.outputBase / "ExplainabilityResults.csv"
-      csvPath.parent.mkdir(parents=True, exist_ok=True)
-      resultsFrame.to_csv(csvPath, index=False)
-      paramsPath = obj.outputBase / "Params.json"
-      DumpJsonFile(str(paramsPath), vars(args), indent=2)
-
-      if ((len(uncertaintyHeap) > 0) or (len(confidenceHeap) > 0)):
-        # Use helper to save Top-N summary.
-        topNSummaryFile = obj.outputBase / "TopNSummary.json"
-        summaryPath = Step5SaveTopNSummary(topNSummaryFile, uncertaintyHeap, confidenceHeap, args.topN)
-        print(f"Top-N uncertainty/confidence summary saved: {summaryPath}")
-
-      print(f"Results for technique '{tech}' saved to: {csvPath}")
+    Step5Explainability(args, run, weights, inputDir, outputDir, validatedTechs, randomNumber)
 
   print("\n✅ All Explainability runs complete!")
 

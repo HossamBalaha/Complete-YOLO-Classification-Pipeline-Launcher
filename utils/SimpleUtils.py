@@ -123,29 +123,6 @@ def ParseSplits(s: str):
   return result
 
 
-def PrintHyperParamsList(hparamsFile):
-  hparamsPath = Path(hparamsFile)
-  try:
-    with open(hparamsPath, "r", encoding="utf-8") as file:
-      try:
-        data = json.load(file)
-      except Exception:
-        file.seek(0)
-        data = yaml.safe_load(file)
-    if (not isinstance(data, list)):
-      print(f"ERROR: hyperparameters file does not contain a list: {hparamsPath}")
-      sys.exit(1)
-    print("Hyperparameter sets (name - active):")
-    for idx, hp in enumerate(data, start=1):
-      name = hp.get("name", f"unnamed_{idx}") if isinstance(hp, dict) else str(hp)
-      active = bool(hp.get("active", False)) if isinstance(hp, dict) else False
-      print(f"  {idx}. {name} - active={active}")
-    sys.exit(0)
-  except Exception as e:
-    print(f"ERROR: Could not read hyperparameters file for listing: {e}")
-    sys.exit(1)
-
-
 def PrintModelsList(modelsFile):
   modelsList = LoadModelsList(modelsFile)
   if (modelsList is None):
@@ -506,7 +483,7 @@ def ExtractConfigName(runName: str) -> str:
 
 
 def LoadHyperparameters(hparamsJsonPath: Path, configName: str):
-  '''Load hyperparameters from hyperparameters.json based on config name.'''
+  '''Load hyperparameters from hyperparameters-yolo.json based on config name.'''
   with open(hparamsJsonPath, "r") as file:
     allConfigs = json.load(file)
   for config in allConfigs:

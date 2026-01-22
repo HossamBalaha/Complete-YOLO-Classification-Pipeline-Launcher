@@ -242,7 +242,7 @@ STEP1_BALANCE_TARGET="max"
 STEP1_ENABLE_TUNING=1
 # TUNE_EPOCHS: number of epochs to use for each tuning experiment.
 STEP1_TUNE_EPOCHS=5
-# HYPERPARAMS_FILE: path to hyperparameters.json used by the tuning workflow.
+# HYPERPARAMS_FILE: path to hyperparameters-yolo.json used by the tuning workflow.
 STEP1_HYPERPARAMS_FILE="hyperparameters.json"
 # INCLUDE_INACTIVE: 1 = include hyperparameter sets marked inactive (adds --includeInactive), 0 = exclude.
 STEP1_INCLUDE_INACTIVE=0

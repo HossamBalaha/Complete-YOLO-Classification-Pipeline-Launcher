@@ -1,9 +1,10 @@
 import numpy as np
-from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
+from utils.LoggerConfigurator import ConfigureLogger
+from utils.InputValidation import ValidateDPI
 from Args import Step0Args
-from HMB.DatasetsHelper import GenericImagesDatasetHandler
 from HMB.Initializations import SeedEverything
+from HMB.DatasetsHelper import GenericImagesDatasetHandler
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -19,6 +20,8 @@ def main():
   if (not datasetPath.exists()):
     print(f"ERROR: Dataset directory does not exist: {datasetPath}", flush=True)
     sys.exit(1)
+
+  dpi = ValidateDPI(args.dpi)
 
   # Determine output path for config file.
   if (args.output):
@@ -80,8 +83,8 @@ def main():
       title="Class Distribution",
       save=True,
       display=False,
-      fontSize=12,
-      dpi=720,
+      fontSize=14,
+      dpi=dpi,
     )
     print(f"Class distribution plot saved.")
   except Exception:

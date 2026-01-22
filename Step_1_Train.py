@@ -1,11 +1,10 @@
 import numpy as np
 from ultralytics import YOLO
-from HMB.Initializations import SeedEverything
 from HMB.DatasetsHelper import GenericImagesDatasetHandler
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
 from Args import Step1Args
-from HMB.Initializations import EnsureCUDAAvailable
+from HMB.Initializations import EnsureCUDAAvailable, SeedEverything
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -23,6 +22,7 @@ def main():
   # If user requested to list hyperparameters, load hparams file and print names and active flags then exit.
   if (getattr(args, "listHparams", False)):
     PrintHyperParamsList(args.hparamsFile)
+    sys.exit(0)
 
   # If user only wants to list models, parse the models file and print them then exit.
   if (args.listModels):
@@ -171,4 +171,4 @@ if __name__ == "__main__":
   # python Step_1_Train.py --dataset "PH2 Dataset" --outputDatasetDir "PH2-YOLO" --datasetConfig "PH2 Dataset/DatasetConfig.json" --balanceDataset --balanceMethod "augmentation" --balanceTarget "max" --model "yolo11n-cls.pt" --epochs 10 --batch 16 --project "Test" --name "PH2-Exp"
   # python Step_1_Train.py --dataset "PH2 Dataset" --outputDatasetDir "PH2-YOLO" --datasetConfig "PH2 Dataset/DatasetConfig.json" --balanceDataset --balanceMethod "augmentation" --balanceTarget "max" --model "yolo11n-cls.pt" --epochs 10 --batch 16 --project "Test" --name "PH2-Exp" --cuda --clean
   # python Step_1_Train.py --dataset "PH2 Dataset" --outputDatasetDir "PH2-YOLO" --datasetConfig "PH2 Dataset/DatasetConfig.json" --balanceDataset --balanceMethod "augmentation" --balanceTarget "max" --model "yolo11n-cls.pt" --epochs 10 --batch 16 --project "Test" --name "PH2-Exp" --cuda --clean --valSplit 0.25 --testSplit 0.25
-  # python Step_1_Train.py --dataset "PH2 Dataset" --outputDatasetDir "PH2-YOLO" --datasetConfig "PH2 Dataset/DatasetConfig.json" --balanceDataset --balanceMethod "augmentation" --balanceTarget "max" --project "Test" --name "PH2-Exp" --cuda --clean --valSplit 0.25 --testSplit 0.25 --tune --tuneEpochs 3 --hparamsFile "hyperparameters.json" --maxExperiments 2 --savePredictions --modelsFile "ModelsToTest.json" --includeInactive
+  # python Step_1_Train.py --dataset "PH2 Dataset" --outputDatasetDir "PH2-YOLO" --datasetConfig "PH2 Dataset/DatasetConfig.json" --balanceDataset --balanceMethod "augmentation" --balanceTarget "max" --project "Test" --name "PH2-Exp" --cuda --clean --valSplit 0.25 --testSplit 0.25 --tune --tuneEpochs 3 --hparamsFile "hyperparameters-yolo.json" --maxExperiments 2 --savePredictions --modelsFile "ModelsToTest.json" --includeInactive

@@ -63,6 +63,12 @@ def Step0Args():
       "Stored inside the generated JSON and shown in pipeline logs for traceability."
     ),
   )
+  parser.add_argument(
+    "--dpi",
+    type=int,
+    default=720,
+    help="DPI (dots per inch) for the saved figure (higher = larger file and better quality)."
+  )
   args = parser.parse_args()
   PrintArgs(args)
   return args
@@ -83,7 +89,7 @@ def Step0Args():
 #   --includeInactive    Include hparams marked inactive during tuning.
 #   --savePredictions    Save per-image predictions to CSV (useful for Step 10/11/12).
 # Examples:
-#   python Step_1_Train.py --dataset ./data --outputDatasetDir PreparedDataset-YOLO --tune --hparamsFile hyperparameters.json
+#   python Step_1_Train.py --dataset ./data --outputDatasetDir PreparedDataset-YOLO --tune --hparamsFile hyperparameters-yolo.json
 # Notes: Flags using action='store_true' are passed from the launcher only when enabled.
 # ---------------------------------------------------------------------
 def Step1Args():
@@ -248,7 +254,7 @@ def Step1Args():
     action="store_true",
     help=(
       "Enable hyperparameter tuning mode. When set Step_1 will read --hparamsFile and run experiments for each hparam set. "
-      "See hyperparameters.json for expected structure; tuning behavior implemented in utils.PerformComprehensiveTuning."
+      "See hyperparameters-yolo.json for expected structure; tuning behavior implemented in utils.PerformComprehensiveTuning."
     )
   )
   parser.add_argument(
@@ -271,10 +277,10 @@ def Step1Args():
   parser.add_argument(
     "--hparamsFile",
     type=str,
-    default=str((Path(__file__).parent / "hyperparameters.json").resolve()),
+    default=str((Path(__file__).parent / "hyperparameters-yolo.json").resolve()),
     help=(
       "Path to a JSON/YAML file containing hyperparameter sets for tuning. "
-      "Each entry should include keys like lr0, lrf, batch, etc. (See hyperparameters.json for examples)."
+      "Each entry should include keys like lr0, lrf, batch, etc. (See hyperparameters-yolo.json for examples)."
     )
   )
   parser.add_argument(
