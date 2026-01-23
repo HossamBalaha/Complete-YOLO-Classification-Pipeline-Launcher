@@ -47,6 +47,12 @@ def Step0Args():
     ),
   )
   parser.add_argument(
+    "--preSplitNames",
+    required=False,
+    default="train,val,test",
+    help=("Comma-separated names of pre-existing split folders inside the dataset (default: train,val,test). "),
+  )
+  parser.add_argument(
     "--minSamples",
     type=int,
     required=False,
@@ -118,6 +124,7 @@ def Step1Args():
   parser.add_argument(
     "--balanceDataset",
     action="store_true",
+    default=False,
     help=(
       "Enable simple balancing of the training set (oversampling). "
       "When set the script will duplicate or augment minority class images so each class has similar sample counts. "

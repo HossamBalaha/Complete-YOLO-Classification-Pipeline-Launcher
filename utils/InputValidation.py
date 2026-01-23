@@ -145,6 +145,22 @@ def ValidateDPI(dpi):
   return dpi
 
 
+def ValidatePreSplitNames(preSplitNames):
+  names = [name.strip() for name in preSplitNames.split(",") if (name.strip())]
+  if (not names):
+    print("ERROR: No valid pre-split names provided; defaulting to empty list.")
+    names = []
+  print(f"Using pre-split names: {names}")
+  return names
+
+def ValidateSplitsRatios(splits):
+  total = sum(splits.values())
+  if (not abs(total - 1.0) < 1e-6):
+    print(f"ERROR: Provided splits do not sum to 1.0 (sum={total}). Provided splits: {splits}")
+    sys.exit(1)
+  return splits
+
+
 def ValidateValidationFraction(valFraction):
   try:
     valFraction = float(valFraction)

@@ -1,7 +1,7 @@
 import numpy as np
 from utils.Utils import *
 from utils.LoggerConfigurator import ConfigureLogger
-from utils.InputValidation import ValidateDPI
+from utils.InputValidation import *
 from Args import Step0Args
 from HMB.Initializations import SeedEverything
 from HMB.DatasetsHelper import GenericImagesDatasetHandler
@@ -15,39 +15,25 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step0Args()
 
-  # Verify dataset path exists.
-  datasetPath = Path(args.dataset)
-  if (not datasetPath.exists()):
-    print(f"ERROR: Dataset directory does not exist: {datasetPath}", flush=True)
-    sys.exit(1)
-
+  datasetPath = ValidateDatasetDir(args.dataset)
   dpi = ValidateDPI(args.dpi)
-
+  preSplitNames = ValidatePreSplitNames(args.preSplitNames)
   # Determine output path for config file.
-  if (args.output):
-    outPath = Path(args.output)
-  else:
-    outPath = datasetPath / "DatasetConfig.json"
+  outPath = Path(args.output) if (args.output) else datasetPath / "DatasetConfig.json"
 
   # Instantiate handler which auto-detects structure and class mappings.
-  handler = GenericImagesDatasetHandler(datasetPath)
-  # Print a summary of detected structure.
-  handler.PrintSummary()
+  handler = GenericImagesDatasetHandler(datasetPath, requiredSplits=set(preSplitNames))
 
-  splits = ParseSplits(args.splits) if (args.splits) else None
-  if (splits is None):
-    print("No splits provided, will use default splitting strategy.")
-    splits = {
-      "train": 0.70,
-      "val"  : 0.15,
-      "test" : 0.15,
-    }
-
-  # Validate splits sum to 1.0.
-  total = sum(splits.values())
-  if (not np.isclose(total, 1.0)):
-    print(f"ERROR: Provided splits do not sum to 1.0 (sum={total}). Provided splits: {splits}", flush=True)
-    sys.exit(1)
+  if (handler.DetectPreSplitStructure()):
+    print("Detected pre-split dataset structure.")
+    print("No splits will be applied during config generation.")
+    splits = None
+  else:
+    splits = ParseSplits(args.splits) if (args.splits) else None
+    if (splits is None):
+      print("No splits provided, will use default splitting strategy.")
+      splits = {"train": 0.70, "val": 0.15, "test": 0.15}
+    ValidateSplitsRatios(splits)
 
   configPath = handler.CreateConfigFile(
     outputPath=outPath,  # Path to write config file to.
@@ -56,47 +42,34 @@ def main():
     description=args.description,  # Optional description text.
   )
   print(f"Generated dataset config: {configPath}")
+  handler.PrintSummary()
 
   # Write a short interpretation text for quick consumption.
-  try:
-    interpPath = Path(configPath).parent / "Interpretation.txt"
-    report = {
-      "dataset"           : str(datasetPath),
-      "config"            : str(configPath),
-      "splits"            : splits,
-      "minSamplesPerClass": args.minSamples,
-      "description"       : args.description,
-      **handler.CollectSummary(),
-    }
-    lines = [
-      f"DatasetConfig generated for: {report['dataset']}",
-      f"ConfigFile: {report['config']}",
-      f"Description: {report['description']}",
-      f"Splits:",
-      f"  " + ", ".join([f"{k}: {v:.2f}" for k, v in report['splits'].items()]),
-    ]
-    WriteTextFile(str(interpPath), "\n".join(lines))
-    print(f"Interpretation written to: {interpPath}")
+  interpPath = Path(configPath).parent / "Interpretation.txt"
+  configs = handler.GetConfig()
+  lines = []
+  lines.append(f"Dataset Configuration Interpretation")
+  lines.append(f"------------------------------------")
+  for k, v in configs.items():
+    if (type(configs[k]) == dict):
+      for k2, v2 in configs[k].items():
+        lines.append(f"{k}.{k2}: {v2}")
+    else:
+      lines.append(f"{k}: {v}")
+  lines.append(f"------------------------------------")
+  WriteTextFile(str(interpPath), "\n".join(lines))
+  print(f"Interpretation written to: {interpPath}")
 
-    handler.PlotClassDistribution(
-      fileName=str(Path(configPath).parent / "ClassDistribution.png"),
-      title="Class Distribution",
-      save=True,
-      display=False,
-      fontSize=14,
-      dpi=dpi,
-    )
-    print(f"Class distribution plot saved.")
-  except Exception:
-    pass
+  handler.PlotClassDistribution(
+    fileName=str(Path(configPath).parent / "ClassDistribution.png"),
+    title="Class Distribution",
+    save=True,
+    display=False,
+    fontSize=14,
+    dpi=dpi,
+  )
+  print(f"Class distribution plot saved.")
 
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_0_GenerateConfig.py:
-  # python Step_0_GenerateConfig.py --dataset "PH2 Dataset"
-  # python Step_0_GenerateConfig.py --dataset "PH2 Dataset" --output "PH2 Dataset\DatasetConfig.json"
-  # python Step_0_GenerateConfig.py --dataset "PH2 Dataset" --output "PH2 Dataset\DatasetConfig.json" --splits "train:0.7,val:0.15,test:0.15"
-  # python Step_0_GenerateConfig.py --dataset "PH2 Dataset" --output "PH2 Dataset\DatasetConfig.json" --splits "train:0.7,val:0.15,test:0.15" --minSamples 20
-  # python Step_0_GenerateConfig.py --dataset "PH2 Dataset" --output "PH2 Dataset\DatasetConfig.json" --splits "train:0.7,val:0.15,test:0.15" --minSamples 20 --description "PH2 Dermoscopic Image Dataset"
