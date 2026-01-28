@@ -17,8 +17,8 @@ def main():
   stepArgs = Step11Args()
 
   projectDir = ValidateProject(stepArgs.project)
+  maxSamples = ValidateMaxSamples(stepArgs.maxSamples)
   metric = ValidateStep11Metric(stepArgs.metric)
-  maxSamples = ValidateStep11MaxSamples(stepArgs.maxSamples)
   threshold = ValidateStep11Threshold(stepArgs.threshold)
   dpi = ValidateDPI(stepArgs.dpi)
   metrics = [metric] if (metric is not None) else ALL_DRIFT_METRICS
@@ -102,10 +102,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_11_DriftDetection.py:
-  # python Step_11_DriftDetection.py --project "Test" --current "Test/Step1/Predictions.csv"
-  # python Step_11_DriftDetection.py --project "Test" --current "Test/Step1/Predictions.csv" --metric psi --threshold 0.1
-  # python Step_11_DriftDetection.py --project "Test" --current "Test/Step1/Predictions.csv" --metric jsd --threshold 0.05 --maxSamples 50
-  # python Step_11_DriftDetection.py --project "Test" --current "Test/Step1/Predictions.csv" --metric jsd --threshold 0.05 --maxSamples 50 --dpi 600
-  # python Step_11_DriftDetection.py --project "Test" --current "Test/Step1/Predictions.csv" --baseline "Test/Step1/BasePredictions.csv" --metric jsd --threshold 0.05 --maxSamples 50 --dpi 600

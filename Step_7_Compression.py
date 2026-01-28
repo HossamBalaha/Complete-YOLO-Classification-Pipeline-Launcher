@@ -297,12 +297,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_7_Compression.py:
-  # python Step_7_Compression.py --project "Test" --method "quantize" --levels "0.1,0.2,0.3" --runs 10
-  # python Step_7_Compression.py --project "Test" --method "jit" --levels "0.1,0.2,0.3" --runs 10
-  # python Step_7_Compression.py --project "Test" --method "onnx" --levels "0.1,0.2,0.3" --runs 10
-  # python Step_7_Compression.py --project "Test" --method "all" --levels "all" --runs 20
-  # python Step_7_Compression.py --project "Test" --method "dynamic" --levels "0.2,0.4,0.6" --runs 20
-  # python Step_7_Compression.py --project "Test" --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --method "dynamic" --levels "0.1,0.2,0.3" --runs 5
-  # python Step_7_Compression.py --project "Test" --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --method "simulate" --levels "0.2,0.4,0.6" --runs 5

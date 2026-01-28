@@ -1,4 +1,4 @@
-import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib, pathlib
+import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib, pathlib, re
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -6,7 +6,7 @@ from ultralytics import YOLO
 import matplotlib.pyplot as plt
 from collections import Counter
 from PIL import Image
-from matplotlib.patches import Patch
+from datetime import datetime, timezone
 from typing import Optional, Dict, List, Tuple, Any
 from sklearn.cluster import KMeans
 from sklearn.isotonic import IsotonicRegression
@@ -463,104 +463,168 @@ def Step2EvaluateRun(
     return resultDict, str(error)
 
 
-def Step3GenerateBubblePlot(
+def Step3PrepareAndPlotBubble(
   evaluationCsv: Path,
-  outputPath: Path = None,
-  figureSize: tuple = (12, 12),
+  outputPath: Optional[Path] = None,
+  figureSize: Tuple[int, int] = (12, 12),
   dpiValue: int = 300,
   targetColumn: str = "Weighted Average",
-):
-  '''Generate a bubble plot showing model size vs weighted average with config coloring.'''
-  # Load evaluation CSV and validate required columns.
-  dataFrame = pd.read_csv(evaluationCsv)
-  if (targetColumn not in dataFrame.columns):
+) -> bool:
+  r'''
+  Step 3: Load evaluation results, extract metadata, and generate a bubble plot.
+
+  This function prepares the data by extracting model size and config name from 'runName',
+  then delegates plotting to GenerateGenericBubblePlot.
+
+  Parameters:
+    evaluationCsv (Path): Path to the evaluation CSV file.
+    outputPath (Path|None): Optional override for output plot path.
+    figureSize (tuple): Figure dimensions.
+    dpiValue (int): DPI for output images.
+    targetColumn (str): Column to use for x-axis (performance metric).
+
+  Returns:
+    bool: True if successful, False otherwise.
+  '''
+
+  # Load data.
+  df = pd.read_csv(evaluationCsv)
+  if (targetColumn not in df.columns):
     print(f"ERROR: '{targetColumn}' column not found in CSV.")
-    print("Available columns:", dataFrame.columns.tolist())
+    print("Available columns:", df.columns.tolist())
     return False
-  dataFrame["ModelSize"] = dataFrame["runName"].apply(ExtractYOLOModelSize)
-  dataFrame["ConfigName"] = dataFrame["runName"].apply(ExtractConfigName)
-  uniqueModels = sorted(dataFrame["ModelSize"].unique())
-  uniqueConfigs = sorted(dataFrame["ConfigName"].unique())
-  print(f"Found {len(uniqueModels)} unique models: {uniqueModels}")
-  print(f"Found {len(uniqueConfigs)} unique configs: {uniqueConfigs}")
-  figure, axis = plt.subplots(figsize=figureSize)
-  colors = plt.cm.tab20(np.linspace(0, 1, len(uniqueConfigs)))
-  colorMap = {config: colors[index] for index, config in enumerate(uniqueConfigs)}
-  for _, row in dataFrame.iterrows():
-    weightedAvg = float(row[targetColumn])
-    modelIndex = uniqueModels.index(row["ModelSize"])
-    top1Accuracy = float(row.get("Top1Accuracy", 0.5))
-    bubbleSize = 800 + (top1Accuracy * 1700)
-    bubbleColor = colorMap[row["ConfigName"]]
-    axis.scatter(weightedAvg, modelIndex, s=bubbleSize, c=[bubbleColor], alpha=0.7, edgecolors="black", linewidth=2)
-  for lineIndex in range(1, len(uniqueModels)):
-    axis.axhline(y=lineIndex - 0.5, color="gray", linestyle="-", linewidth=0.8, alpha=0.4)
-  xLimits = axis.get_xlim()
-  xMin, xMax = xLimits[0], xLimits[1]
-  xRange = xMax - xMin
-  lowThreshold = xMin + (xRange * 0.33)
-  highThreshold = xMin + (xRange * 0.66)
-  axis.axvspan(xMin, lowThreshold, alpha=0.03, color="red", label="Low Performance Zone")
-  axis.axvspan(lowThreshold, highThreshold, alpha=0.03, color="yellow", label="Medium Performance Zone")
-  axis.axvspan(highThreshold, xMax, alpha=0.03, color="green", label="High Performance Zone")
-  weightedAvgs = dataFrame[targetColumn].values
-  bins = np.linspace(weightedAvgs.min(), weightedAvgs.max(), 4)
-  binCounts = np.histogram(weightedAvgs, bins=bins)[0]
-  maxBinIndex = np.argmax(binCounts)
-  densestStart = bins[maxBinIndex]
-  densestEnd = bins[maxBinIndex + 1]
-  axis.axvspan(
-    densestStart, densestEnd, alpha=0.15, facecolor="gold", edgecolor="orange", linestyle="--",
-    label="Concentration Peak"
-  )
-  axis.set_yticks(range(len(uniqueModels)))
-  axis.set_yticklabels(uniqueModels, fontsize=12, fontweight="bold")
-  minAvg = dataFrame[targetColumn].min()
-  maxAvg = dataFrame[targetColumn].max()
-  padding = (maxAvg - minAvg) * 0.05
-  xMin = max(0, minAvg - padding)
-  xMax = min(1.0, maxAvg + padding)
-  if ((xMax - xMin) < 0.1):
-    xMax = min(1.0, xMin + 0.1)
-  axis.set_xlim(xMin, xMax)
-  tickInterval = 0.05 if ((xMax - xMin) > 0.2) else 0.02
-  axis.set_xticks(np.arange(int(xMin * 100) / 100, xMax + tickInterval, tickInterval))
-  axis.set_xlabel("Weighted Average Metric", fontsize=14, fontweight="bold")
-  axis.set_ylabel("Model Size", fontsize=14, fontweight="bold")
-  axis.set_title(
-    "Model Performance Analysis\n(Bubble Size = Top-1 Accuracy | Color = Config | Zones = Performance Tiers)",
-    fontsize=16, fontweight="bold"
-  )
-  axis.grid(True, alpha=0.3, linestyle="--", axis="x")
-  legendElements = [Patch(facecolor=colorMap[config], edgecolor="black", label=config) for config in uniqueConfigs]
-  legendElements.append(Patch(facecolor="red", alpha=0.2, edgecolor="none", label="Low Performance Zone"))
-  legendElements.append(Patch(facecolor="yellow", alpha=0.2, edgecolor="none", label="Medium Performance Zone"))
-  legendElements.append(Patch(facecolor="green", alpha=0.2, edgecolor="none", label="High Performance Zone"))
-  legendElements.append(
-    Patch(facecolor="gold", alpha=0.5, edgecolor="orange", linestyle="--", label="Concentration Peak")
-  )
-  axis.legend(
-    handles=legendElements, loc="upper left",
-    bbox_to_anchor=(1.02, 1), fontsize=10, title="Legend",
-    title_fontsize=12, frameon=True, fancybox=True
-  )
-  plt.tight_layout()
+
+  # Extract derived fields.
+  df["ModelSize"] = df["runName"].apply(ExtractYOLOModelSize)
+  df["ConfigName"] = df["runName"].apply(ExtractConfigName)
+
+  # Determine output path.
   if (outputPath is None):
-    stepDir = evaluationCsv.parent
-    # Check if the parent is named Step2 and adjust accordingly.
-    if (evaluationCsv.parent.name in ("Step2",)):
-      stepDir = evaluationCsv.parent.parent
-    stepDir = stepDir / "Step3"
-  else:
-    stepDir = outputPath.parent
-  stepDir.mkdir(parents=True, exist_ok=True)
-  outputPath = stepDir / "BubblePlot.png"
-  figure.savefig(outputPath, dpi=dpiValue, bbox_inches="tight")
-  pdfOutputPath = outputPath.with_suffix(".pdf")
-  figure.savefig(pdfOutputPath, dpi=dpiValue, bbox_inches="tight")
-  print(f"\nBubble plot saved to: {outputPath}")
-  plt.close(figure)
-  return True
+    parentDir = evaluationCsv.parent
+    if (parentDir.name == "Step2-Evaluation"):
+      stepDir = parentDir.parent / "Step3-Bubble"
+    else:
+      stepDir = parentDir / "Step3-Bubble"
+    outputPath = stepDir / "BubblePlot.png"
+
+  # Call generic plotter.
+  success = GenerateGenericBubblePlot(
+    data=df,
+    xColumn=targetColumn,
+    yColumn="ModelSize",
+    sizeColumn="Top1Accuracy",  # Assumed to exist or default handled upstream.
+    colorColumn="ConfigName",
+    outputPath=outputPath,
+    figureSize=figureSize,
+    dpiValue=dpiValue,
+    title="Model Performance Analysis\n(Bubble Size = Top-1 Accuracy | Color = Config | Zones = Performance Tiers)",
+    xlabel="Weighted Average Metric",
+    ylabel="Model Size",
+    performanceZones=True,
+    concentrationPeak=True,
+  )
+
+  return success
+
+
+# def Step3GenerateBubblePlot(
+#   evaluationCsv: Path,
+#   outputPath: Path = None,
+#   figureSize: tuple = (12, 12),
+#   dpiValue: int = 300,
+#   targetColumn: str = "Weighted Average",
+# ):
+#   '''Generate a bubble plot showing model size vs weighted average with config coloring.'''
+#   # Load evaluation CSV and validate required columns.
+#   dataFrame = pd.read_csv(evaluationCsv)
+#   if (targetColumn not in dataFrame.columns):
+#     print(f"ERROR: '{targetColumn}' column not found in CSV.")
+#     print("Available columns:", dataFrame.columns.tolist())
+#     return False
+#   dataFrame["ModelSize"] = dataFrame["runName"].apply(ExtractYOLOModelSize)
+#   dataFrame["ConfigName"] = dataFrame["runName"].apply(ExtractConfigName)
+#   uniqueModels = sorted(dataFrame["ModelSize"].unique())
+#   uniqueConfigs = sorted(dataFrame["ConfigName"].unique())
+#   print(f"Found {len(uniqueModels)} unique models: {uniqueModels}")
+#   print(f"Found {len(uniqueConfigs)} unique configs: {uniqueConfigs}")
+#   figure, axis = plt.subplots(figsize=figureSize)
+#   colors = plt.cm.tab20(np.linspace(0, 1, len(uniqueConfigs)))
+#   colorMap = {config: colors[index] for index, config in enumerate(uniqueConfigs)}
+#   for _, row in dataFrame.iterrows():
+#     weightedAvg = float(row[targetColumn])
+#     modelIndex = uniqueModels.index(row["ModelSize"])
+#     top1Accuracy = float(row.get("Top1Accuracy", 0.5))
+#     bubbleSize = 800 + (top1Accuracy * 1700)
+#     bubbleColor = colorMap[row["ConfigName"]]
+#     axis.scatter(weightedAvg, modelIndex, s=bubbleSize, c=[bubbleColor], alpha=0.7, edgecolors="black", linewidth=2)
+#   for lineIndex in range(1, len(uniqueModels)):
+#     axis.axhline(y=lineIndex - 0.5, color="gray", linestyle="-", linewidth=0.8, alpha=0.4)
+#   xLimits = axis.get_xlim()
+#   xMin, xMax = xLimits[0], xLimits[1]
+#   xRange = xMax - xMin
+#   lowThreshold = xMin + (xRange * 0.33)
+#   highThreshold = xMin + (xRange * 0.66)
+#   axis.axvspan(xMin, lowThreshold, alpha=0.03, color="red", label="Low Performance Zone")
+#   axis.axvspan(lowThreshold, highThreshold, alpha=0.03, color="yellow", label="Medium Performance Zone")
+#   axis.axvspan(highThreshold, xMax, alpha=0.03, color="green", label="High Performance Zone")
+#   weightedAvgs = dataFrame[targetColumn].values
+#   bins = np.linspace(weightedAvgs.min(), weightedAvgs.max(), 4)
+#   binCounts = np.histogram(weightedAvgs, bins=bins)[0]
+#   maxBinIndex = np.argmax(binCounts)
+#   densestStart = bins[maxBinIndex]
+#   densestEnd = bins[maxBinIndex + 1]
+#   axis.axvspan(
+#     densestStart, densestEnd, alpha=0.15, facecolor="gold", edgecolor="orange", linestyle="--",
+#     label="Concentration Peak"
+#   )
+#   axis.set_yticks(range(len(uniqueModels)))
+#   axis.set_yticklabels(uniqueModels, fontsize=12, fontweight="bold")
+#   minAvg = dataFrame[targetColumn].min()
+#   maxAvg = dataFrame[targetColumn].max()
+#   padding = (maxAvg - minAvg) * 0.05
+#   xMin = max(0, minAvg - padding)
+#   xMax = min(1.0, maxAvg + padding)
+#   if ((xMax - xMin) < 0.1):
+#     xMax = min(1.0, xMin + 0.1)
+#   axis.set_xlim(xMin, xMax)
+#   tickInterval = 0.05 if ((xMax - xMin) > 0.2) else 0.02
+#   axis.set_xticks(np.arange(int(xMin * 100) / 100, xMax + tickInterval, tickInterval))
+#   axis.set_xlabel("Weighted Average Metric", fontsize=14, fontweight="bold")
+#   axis.set_ylabel("Model Size", fontsize=14, fontweight="bold")
+#   axis.set_title(
+#     "Model Performance Analysis\n(Bubble Size = Top-1 Accuracy | Color = Config | Zones = Performance Tiers)",
+#     fontsize=16, fontweight="bold"
+#   )
+#   axis.grid(True, alpha=0.3, linestyle="--", axis="x")
+#   legendElements = [Patch(facecolor=colorMap[config], edgecolor="black", label=config) for config in uniqueConfigs]
+#   legendElements.append(Patch(facecolor="red", alpha=0.2, edgecolor="none", label="Low Performance Zone"))
+#   legendElements.append(Patch(facecolor="yellow", alpha=0.2, edgecolor="none", label="Medium Performance Zone"))
+#   legendElements.append(Patch(facecolor="green", alpha=0.2, edgecolor="none", label="High Performance Zone"))
+#   legendElements.append(
+#     Patch(facecolor="gold", alpha=0.5, edgecolor="orange", linestyle="--", label="Concentration Peak")
+#   )
+#   axis.legend(
+#     handles=legendElements, loc="upper left",
+#     bbox_to_anchor=(1.02, 1), fontsize=10, title="Legend",
+#     title_fontsize=12, frameon=True, fancybox=True
+#   )
+#   plt.tight_layout()
+#   if (outputPath is None):
+#     stepDir = evaluationCsv.parent
+#     # Check if the parent is named Step2 and adjust accordingly.
+#     if (evaluationCsv.parent.name in ("Step2-Evaluation",)):
+#       stepDir = evaluationCsv.parent.parent
+#     stepDir = stepDir / "Step3"
+#   else:
+#     stepDir = outputPath.parent
+#   stepDir.mkdir(parents=True, exist_ok=True)
+#   outputPath = stepDir / "BubblePlot.png"
+#   figure.savefig(outputPath, dpi=dpiValue, bbox_inches="tight")
+#   pdfOutputPath = outputPath.with_suffix(".pdf")
+#   figure.savefig(pdfOutputPath, dpi=dpiValue, bbox_inches="tight")
+#   print(f"\nBubble plot saved to: {outputPath}")
+#   plt.close(figure)
+#   return True
 
 
 def Step4GetTop1ModelFromEvaluation(evaluationCsv: Path, columnsMapping: dict):
@@ -1112,6 +1176,7 @@ def Step5SaveTopNSummary(topNSummaryFile: Path, uncertaintyHeap, confidenceHeap,
 
 
 def Step6EvaluateOnPerturbations(
+  run: Path,
   datasetDir: Path,
   modelPath: str,
   storeDir: Path,
@@ -1128,7 +1193,7 @@ def Step6EvaluateOnPerturbations(
     "Perturbations": []
   }
   testDir = datasetDir / "test"
-  if not testDir.exists():
+  if (not testDir.exists()):
     raise FileNotFoundError(f"Test split not found: {testDir}")
 
   try:
@@ -1137,7 +1202,7 @@ def Step6EvaluateOnPerturbations(
     print("Loaded from:", modelPath)
   except Exception:
     model = None
-  if model is None:
+  if (model is None):
     print("Warning: Could not load model; returning without evaluation.")
     return None
 
@@ -1695,7 +1760,279 @@ def Step6EvaluateOnPerturbations(
       pname_log = perturbEntry.get("perturbation") or perturbEntry.get("Perturbation") or "unknown"
       print(f"WARNING: Could not create figure for perturbation '{pname_log}'. Reason: {perr}")
 
-  return reportPath
+      # Announce where the robustness report was saved.
+      # Show where the report was saved.
+      print(f"Robustness report saved to: {reportPath}")
+      report = ReadJsonFile(str(reportPath))
+
+      perturbations = report["Perturbations"]
+      baselineRecord = [p for p in perturbations if (p["Perturbation"] == "baseline")]
+      if (not baselineRecord):
+        raise ValueError("Baseline record not found in robustness report.")
+      baselineRecord = baselineRecord[0]["Levels"][0]
+      baselineAcc = baselineRecord["Accuracy"]
+      robustnessMetrics = report["RobustnessMetrics"]
+      overallMCE = robustnessMetrics["OverallMce"]
+      relativeDropOverall = robustnessMetrics["RelativeDropOverall"]
+      perPerturbMetrics = robustnessMetrics["PerPerturbMetrics"]
+      baselineMinusWorst = relativeDropOverall["BaselineMinusWorst"]
+      baselineMinusMean = relativeDropOverall["BaselineMinusMean"]
+      avg = report["AverageAccuracy"]
+      worst = report["WorstAccuracy"]
+      perturbSummaries = report["PerturbSummaries"]
+
+      # Build a detailed interpretation report with per-perturbation analysis and actionable guidance.
+      lines = [
+        "Robustness Interpretation",
+        f"Generated: {datetime.now(timezone.utc).isoformat()}",  # UTC timestamp.
+        f"Dataset: {report['Dataset']}",  # Dataset name.
+        f"Model run: {run.name} | Weights: {str(weights)}",  # Model run and weights.
+        "",
+        "This report summarizes the robustness evaluation results of the model "
+        "across various perturbations and severity levels. It highlights key metrics, "
+        "identifies potential weaknesses, and provides actionable recommendations "
+        "to improve model robustness.",
+        "",
+        "Overall summary:",
+        f"- Best observed accuracy (baseline): {baselineAcc:.3f}",
+        f"- Average accuracy across all perturbations/levels: {avg:.3f}",
+        f"- Worst observed accuracy: {worst:.3f}",
+        f"- mean Corruption Error (mCE-like): {overallMCE} (fraction of baseline)",
+        "- Lower mCE values indicate better robustness; aim for mCE < 0.5 for good robustness.",
+        f"- Relative drops: baseline-worst={baselineMinusWorst}, baseline-mean={baselineMinusMean}",
+        "",
+        "Per-perturbation details:"
+      ]
+
+      # Iterate through the earlier-built perturbation summaries.
+      for dictRecord in perturbSummaries:
+        # Extract perturbation name and level summary details.
+        pname = dictRecord["Perturbation"]
+        meanAcc = dictRecord["MeanAcc"]
+        bestAcc = dictRecord["BestAcc"]
+        worstAcc = dictRecord["WorstAcc"]
+        details = dictRecord["Details"]
+        # Compute drop from baseline for this perturbation's worst level.
+        dropFromBaseline = baselineAcc - worstAcc
+        # Append header for this perturbation.
+        lines.extend([
+          f"\n{pname}:",
+          f"  - mean accuracy: {meanAcc:.3f} | best: {bestAcc:.3f} | worst: {worstAcc:.3f}",
+          f"  - max drop from baseline: {dropFromBaseline * 100:.1f}%"
+        ])
+        # Level-by-level breakdown when details are present.
+        for detail in details:
+          # Extract level, accuracy, samples and ECE from the level detail dictionary.
+          levelVal = detail["Level"]
+          acc = detail["Accuracy"]
+          samples = detail["Samples"]
+          ece = detail["ECE"]
+          # Decide whether to add a low-sample warning.
+          sampleNote = "" if (samples >= 30) else " (low sample count - interpret with caution)"
+          # Build an ECE note string based on available types.
+          eceNote = (
+            f" | ECE={ece:.3f}"
+            if (isinstance(ece, (int, float)))
+            else (f" | ECE={ece}" if (ece is not None) else "")
+          )
+          # Append a line describing this severity level's accuracy and sample count.
+          lines.append(f"    - Level {levelVal}: acc={acc:.3f}, samples={samples}{sampleNote}{eceNote}")
+
+        # Add compact per-perturbation metrics if available from extended metrics.
+        perpm = next((p for p in perPerturbMetrics if (p["Perturbation"] == pname)), None)
+        # Append computed metrics to the interpretation when available.
+        if (perpm is not None):
+          try:
+            # Append AUC and normalized AUC lines.
+            lines.append(
+              f"  - AUC (accuracy vs severity): {perpm['AUC']:.4f} | normalized AUC: {perpm['NormAUC']:.4f}"
+            )
+            # Append mean ECE when present.
+            # if (perpm.get("MeanECE") is not None):
+            lines.append(f"  - mean ECE across levels: {perpm['MeanEce']:.4f}")
+            # Append mean confidence when present.
+            #             if (perpm["MeanConfidence"] is not None):
+            lines.append(f"  - mean confidence: {perpm['MeanConfidence']:.4f}")
+            # Append mean latency when present.
+            #             if (perpm.get("MeanDurationSeconds") is not None):
+            latencyMs = perpm["MeanDurationSeconds"] * 1000
+            lines.append(f"  - mean latency: {latencyMs:.2f} ms")
+          except Exception:
+            # Ignore errors while formatting per-perturbation metrics.
+            pass
+
+        # Actionable recommendation for this perturbation based on drop magnitude.
+        if (dropFromBaseline > 0.15):
+          lines.append(
+            "  => Recommendation: Large drop observed. Strongly consider adding this perturbation "
+            "to training augmentation, use adversarial/robust training, monitor calibration, or ensemble models."
+          )
+        elif (dropFromBaseline > 0.05):
+          lines.append(
+            "  => Recommendation: Moderate degradation. Try targeted augmentation, "
+            "temperature scaling for calibration, or collect more data at problematic levels."
+          )
+        else:
+          lines.append(
+            "  => Recommendation: Model performs reasonably; validate on larger sample sizes "
+            "and consider expanding perturbation types."
+          )
+
+      # High-level recommendations and next steps.
+      lines.append("")
+      lines.append("High-level recommendations:")
+      # Add tiered advice based on the worst-case drop across perturbations.
+      if ((baselineAcc - worst) > 0.15):
+        lines.append(
+          "- Significant robustness issues detected across tested perturbations (>15% drop). "
+          "Prioritize: augmentation with specific perturbations, adversarial/robust training, "
+          "evaluation on holdout sets, and model ensembling where appropriate."
+        )
+      elif ((baselineAcc - worst) > 0.05):
+        lines.append(
+          "- Moderate robustness variation detected. Consider targeted augmentations, "
+          "calibration (e.g., temperature scaling or label smoothing), and gathering "
+          "more evaluation samples for weak conditions."
+        )
+      else:
+        lines.append(
+          "- Minimal robustness degradation observed. Confirm findings by increasing "
+          "sample sizes and testing additional perturbation types (e.g., occlusion, blur, domain shifts)."
+        )
+
+      # Confidence Calibration Insights
+      lines.append("")
+      lines.append("Confidence Calibration Insights:")
+      # Compute average confidence-accuracy gap across non-baseline perturbations
+      nonBaselineMetrics = [p for p in perPerturbMetrics if p["Perturbation"] != "baseline"]
+      gaps = [p["MeanConfAccGap"] for p in nonBaselineMetrics if (p["MeanConfAccGap"] is not None)]
+      if (gaps):
+        avgGap = float(np.mean(gaps))
+        if (avgGap > 0.05):
+          lines.append(
+            f"- Model is overconfident under perturbation (mean confidence exceeds accuracy by {avgGap:.3f}).")
+          lines.append("  => Consider temperature scaling or recalibration to align confidence with accuracy.")
+        elif (avgGap < -0.05):
+          lines.append(
+            f"- Model is underconfident under perturbation (accuracy exceeds mean confidence by {-avgGap:.3f})."
+          )
+          lines.append(
+            "  => May indicate conservative predictions; consider confidence recalibration or threshold tuning."
+          )
+        else:
+          lines.append(f"- Confidence is well-aligned with accuracy (mean gap: {avgGap:.3f}).")
+      else:
+        lines.append("- Confidence–accuracy gap data not available.")
+
+      # Brier score insight (if available).
+      brierScores = []
+      for p in perturbations:
+        if (p["Perturbation"] == "baseline"):
+          continue
+        for lvl in p["Levels"]:
+          if "Brier" in lvl and lvl["Brier"] is not None:
+            brierScores.append(lvl["Brier"])
+      if (brierScores):
+        avgBrier = np.mean(brierScores)
+        lines.append(f"- Average Brier score across perturbed levels: {avgBrier:.4f} (lower is better).")
+
+      # Classwise Robustness Analysis.
+      lines.append("")
+      lines.append("Classwise Robustness Analysis:")
+      allClassDrops = {}
+      for p in nonBaselineMetrics:
+        drops = p["ClasswiseDrops"]
+        for cls, drop_val in drops.items():
+          if (cls not in allClassDrops):
+            allClassDrops[cls] = []
+          allClassDrops[cls].append(drop_val)
+
+      if (allClassDrops):
+        # Compute mean drop per class
+        meanDrops = {cls: np.mean(drops) for cls, drops in allClassDrops.items()}
+        # Sort by drop (largest first)
+        topFragile = sorted(meanDrops.items(), key=lambda x: x[1], reverse=True)[:5]
+        lines.append("- Top fragile classes (mean accuracy drop under perturbation):")
+        for cls, drop in topFragile:
+          lines.append(f"  - Class '{cls}': -{drop:.1%}")
+        # Suggest action
+        lines.append(
+          "  => Recommendation: Inspect misclassifications for these classes, augment training data with "
+          "perturbed examples of these classes, or use class-balanced robust training."
+        )
+      else:
+        lines.append("- Classwise robustness data not available (requires per-class predictions).")
+
+      # Notes and cautions to help interpret the results.
+      lines.extend([
+        # Notes and cautions to help interpret the results.
+        "",
+        "Notes and cautions:",
+        "- ECE (expected calibration error) values, when present, "
+        "indicate how well model confidences match accuracy; high ECE suggests recalibration is needed.",
+        "- Small sample sizes per level reduce confidence in the measured accuracy; ",
+        "aim for >=30 samples per level when possible.",
+        "- If making deployment decisions, always re-evaluate accuracy on ",
+        "your target environment and downstream tasks.",
+        # Add an explanatory section describing the step and benefits.
+        "",
+        "Interpretation Help:",
+        "- What this step does: Evaluates how model accuracy and calibration change under controlled data ",
+        "perturbations (for example: noise, brightness shifts, JPEG compression). This helps quantify model ",
+        "sensitivity to input degradations.",
+        "- Why it matters: Understanding robustness highlights failure modes that may occur in deployment ",
+        "(poor lighting, compression artifacts, sensor noise). Addressing these can reduce unexpected model failures.",
+        "- Practical next steps: If large drops are observed for a perturbation, augment training data with ",
+        "that perturbation, consider robust/adversarial training, or apply calibration techniques like ",
+        "temperature scaling. Validate any mitigation on a held-out test set before deployment.",
+        "- How to use results: Use the per-perturbation and per-level breakdown to prioritize which corruptions ",
+        "to simulate during training and which to collect more real-world data for.",
+        # Additional decision-oriented guidance and ranking.
+        "",
+        "Decision guide and ranking:",
+        "- Quick decision thresholds (example): <5% worst-drop=OK for deployment, "
+        "5-15%=Moderate (fix before high-risk ",
+        "deployments), >15%=High risk (mitigate before deployment). ",
+        "Adjust thresholds to your business risk.",
+      ])
+
+      # Build a simple ranking of perturbations by max drop from baseline for human prioritization.
+      # ranked = sorted(perturbSummaries, key=lambda x: (baselineAcc - x[3]), reverse=True)
+      # ranked = sorted(perturbSummaries, key=lambda x: (baselineAcc - (x["WorstAcc"] or 0.0)), reverse=True)
+      # Build a simple ranking of perturbations by max drop from baseline.
+      ranked = sorted(
+        perturbSummaries,
+        key=lambda x: baselineAcc - (x["WorstAcc"] if (x["WorstAcc"] is not None) else 0.0),
+        reverse=True
+      )
+      # Append ranking header.
+      lines.append("- Ranked perturbations by worst-case impact (largest drop first):")
+      # Append each perturbation's worst-case information to the interpretation.
+      for dictRecord in ranked:
+        # Extract perturbation name and worst accuracy.
+        pname = dictRecord["Perturbation"]
+        worstAcc = dictRecord["WorstAcc"]
+        # Compute the drop from baseline for reporting.
+        drop = baselineAcc - worstAcc
+        # Append a line describing the worst-case impact for this perturbation.
+        lines.append(f"  - {pname}: worst acc={worstAcc:.3f}, dropFromBaseline={drop * 100:.1f}%")
+      # Add a short recommendation on how to prioritize fixes using this ranking.
+      lines.append("")
+      lines.append("- Prioritization advice:")
+      lines.append(
+        " 1) Focus on perturbations at the top of the ranking with large drops and reasonable sample counts. "
+        " 2) For moderate drops, prototype lightweight augmentations and recalibrate confidence. "
+        " 3) For large drops, prefer stronger interventions (robust training or collecting targeted data)."
+      )
+
+      # Save interpretation file.
+      interpTxt = storeDir / "Interpretation.txt"
+      with open(interpTxt, "w", encoding="utf-8") as f:
+        # Write the joined interpretation lines to disk.
+        f.write("\n".join(lines))
+      # Announce that the interpretation file was written.
+      # Show where the interpretation file was written.
+      print(f"Interpretation written to: {interpTxt}")
 
 
 def Step8SelectUncertainSamples(

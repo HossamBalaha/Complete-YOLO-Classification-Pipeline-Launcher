@@ -81,7 +81,7 @@ def main():
 
   # ================================================================== #
   # Ensure YOLO project outputs also go into a step-specific subdirectory under the project.
-  projectBase = Path(args.project) / "Step1-Train"
+  projectBase = Path(args.project) / "Step1-Training"
   # Redirect args.project so code and helper functions saving under args.project use the step dir.
   args.project = str(projectBase)
   print(f"\nUsing project base directory: {projectBase}")

@@ -5,6 +5,8 @@ from utils.Utils import *
 from Args import Step10Args
 from utils.InputValidation import *
 
+ConfigureLogger("ERROR")
+
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 def BuildInterpretationAndWrite(report: dict, predPath: Path | None, storeDir: Path, args):
@@ -305,9 +307,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_10_Fairness.py:
-  # python Step_10_Fairness.py --project Test-Experiments/MyProject
-  # python Step_10_Fairness.py --project Test-Experiments/MyProject --predictions Test-Experiments/MyProject/Step_9_Predictions/predictions.csv
-
-ConfigureLogger("ERROR")

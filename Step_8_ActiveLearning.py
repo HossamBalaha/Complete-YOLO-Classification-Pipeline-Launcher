@@ -726,11 +726,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_8_ActiveLearning.py:
-  # python Step_8_ActiveLearning.py --project "Test" --unlabeled "All" --iterations 3 --numClasses 3
-  # python Step_8_ActiveLearning.py --project "Test" --unlabeled "All" --iterations 3 --batch 50 --numClasses 3
-  # python Step_8_ActiveLearning.py --project "Test" --unlabeled "All" --iterations 10 --batch 50 --numClasses 3
-  # python Step_8_ActiveLearning.py --project "Test" --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --unlabeled "All" --iterations 4 --batch 10 --numClasses 3 --selectBatchSize 8
-  # python Step_8_ActiveLearning.py --project "Test" --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --unlabeled "All" --iterations 2 --batch 20 --numClasses 3
-  # python Step_8_ActiveLearning.py --project "Test" --unlabeled "All" --iterations 10 --batch 10 --numClasses 3 --diversitySampling

@@ -1,11 +1,9 @@
-import yaml
 import numpy as np
 import pandas as pd
-from ultralytics import YOLO
-from sklearn.metrics import confusion_matrix
 from HMB.Initializations import SeedEverything
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
+from utils.InputValidation import *
 from Args import Step2Args
 from HMB.Utils import *
 
@@ -18,25 +16,17 @@ def main():
   SeedEverything(seed=randomNumber)
   args = Step2Args()
 
-  projectDir = Path(args.project)
-  if (not projectDir.exists()):
-    print(f"ERROR: Project directory does not exist: {projectDir}")
-    sys.exit(1)
-
-  # Create a step-specific output folder to organize results for Step 2.
-  projectStep = projectDir / "Step2"
+  projectDir = ValidateProject(args.project)
+  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step1-Training")
+  print(f"Found {len(runs)} run(s) to evaluate under '{projectDir}'. Subset='{args.subset}'.")
+  projectStep = projectDir / "Step2-Evaluation"
   projectStep.mkdir(parents=True, exist_ok=True)
-  runDirs = DiscoverRunDirs(projectDir, args.subset)
 
-  if (not runDirs):
-    print(f"ERROR: No run directories found under {projectDir} (subset='{args.subset}').")
-    sys.exit(1)
-
-  print(f"Found {len(runDirs)} run(s) to evaluate under '{projectDir}'. Subset='{args.subset}'.")
+  # ================================================================== #
   allResults: List[Dict] = []
   failures: List[Tuple[str, str]] = []
-  for index, runDir in enumerate(runDirs, 1):
-    print(f"[{index}/{len(runDirs)}] Evaluating: {runDir}")
+  for index, runDir in enumerate(runs, 1):
+    print(f"[{index}/{len(runs)}] Evaluating: {runDir}")
     result, error = Step2EvaluateRun(
       runDir,
       split=args.split,  # "val" or "test".
@@ -53,7 +43,9 @@ def main():
         break
     else:
       print(f"  -> Evaluation completed successfully for: {runDir.name}")
+  # ================================================================== #
 
+  # ================================================================== #
   # Normalize output path so files are written under the Step2 folder by default.
   outputCandidate = Path(args.outputFileName)
   if (outputCandidate.is_absolute()):
@@ -100,17 +92,7 @@ def main():
       for key, value in row.items():
         if ("Weighted" in key):
           print(f"       {key}: {value:.4f}")
-
+  # ================================================================== #
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_2_Evaluate.py:
-  # python Step_2_Evaluate.py --project "Test"
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning"
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test"
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test" --figuresDir "Figures"
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test" --figuresDir "Figures" --heavy
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test" --figuresDir "Figures" --heavy --ece
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test" --figuresDir "Figures" --heavy --ece --exportFailures
-  # python Step_2_Evaluate.py --project "Test" --subset "tuning" --split "test" --figuresDir "Figures" --heavy --ece --exportFailures --output "EvaluationResults.csv"

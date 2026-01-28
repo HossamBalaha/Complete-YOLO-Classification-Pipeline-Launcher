@@ -143,12 +143,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_5_Explainability.py:
-  # python Step_5_Explainability.py --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5
-  # python Step_5_Explainability.py --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5 --camType "all"
-  # python Step_5_Explainability.py --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5
-  # python Step_5_Explainability.py --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5 --camType "gradcampp" --contrast
-  # python Step_5_Explainability.py --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5 --camType "scorecam" --contrast --dpi 150 --fontSize 14
-  # python Step_5_Explainability.py --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5 --camType "smoothgradcampp" --contrast --dpi 150 --fontSize 14 --balanced
-  # python Step_5_Explainability.py --model "Test/Step1/Tuning/yolov8m-cls_LightAug" --project "Test" --inputDir "PH2-YOLO/test" --maxImages 5 --balanced --topN 5 --camType "gradxinput" --contrast --dpi 150 --fontSize 14 --balanced --alpha 0.8

@@ -105,11 +105,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_4_MultiTrial.py:
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO"
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO" --numTrials 3
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO" --output "Test/Step4" --reevalOnly
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO" --numTrials 3 --output "Test/Step4"
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO" --numTrials 3 --output "Test/Step4" --trainSplit 0.8 --epochs 10 --batchSize 16
-  # python Step_4_MultiTrial.py --evalCsv "Test/Step2/EvaluationResults.csv" --dataset "PH2-YOLO" --numTrials 3 --output "Test/Step4" --trainSplit 0.8 --epochs 10 --batchSize 16 --reevalOnly

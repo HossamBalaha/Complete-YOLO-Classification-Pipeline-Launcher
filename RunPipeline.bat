@@ -123,7 +123,7 @@ REM ========================================================================
 REM PIPELINE EXECUTION CONTROL - Set to 1 to enable, 0 to disable.
 REM ========================================================================
 REM Enable Step 0 (generate dataset config)? 1 = yes, 0 = no.
-set "RUN_STEP_0=0"
+set "RUN_STEP_0=1"
 REM Enable Step 1 (training/tuning)? 1 = yes, 0 = no.
 set "RUN_STEP_1=0"
 REM Enable Step 2 (evaluation)? 1 = yes, 0 = no.
@@ -173,15 +173,15 @@ REM   "path/to/your/dataset"
 REM   "path/to/cifar10"
 REM   "medical_images"
 REM Set DATASET_PATH to your dataset root before running Step 1.
-set "DATASET_PATH=C:\Users\Hossam\Downloads\Dataset"
+set "DATASET_PATH=path/to/your/Dataset"
 
 REM Dataset configuration file (use template or one of the sample configs in the repo).
-set "DATASET_CONFIG=DatasetConfig.json"
+set "DATASET_CONFIG=path/to/your/DatasetConfig.json"
 
 REM Output directory for prepared YOLO format dataset.
-set "OUTPUT_DIR=C:\Users\Hossam\Downloads\Dataset-YOLO"
+set "OUTPUT_DIR=path/to/your/Dataset-YOLO"
 
-REM Optional Step 0 (Generate dataset config) settings (Args: --dataset, --output, --splits, --minSamples, --description)
+REM Optional Step 0 (Generate dataset config) settings (Args: --dataset, --output, --splits, --minSamples, --description, --preSplitNames, --dpi)
 REM e.g.: "%DATASET_PATH%/DatasetConfig.json"
 set "STEP0_OUTPUT="
 REM e.g.: "train=0.8,val=0.1,test=0.1"
@@ -190,6 +190,10 @@ REM Minimum samples per class when preparing splits (integer or empty)
 set "STEP0_MIN_SAMPLES="
 REM Optional description to embed in generated dataset config
 set "STEP0_DESCRIPTION="
+REM Optional comma-separated names of pre-existing split folders inside the dataset (default: train,val,test)
+set "STEP0_PRE_SPLIT_NAMES="
+REM DPI for any saved figures from Step 0 (defaults to 720)
+set "STEP0_DPI=720"
 
 REM Append timestamp to project directory name?
 REM 1 = yes (e.g., Experiments_20231216_143052).
@@ -197,7 +201,7 @@ REM 0 = no (use project name as-is).
 set "TIMESTAMP_POSTFIX=0"
 
 REM Project directory where all results will be saved.
-set "PROJECT_DIR=C:\Users\Hossam\Downloads\Experiments"
+set "PROJECT_DIR=path/to/your/Experiments"
 
 REM ========================================================================
 REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
@@ -289,25 +293,25 @@ REM STEP 4 CONFIGURATION - Multi-Trial Evaluation.
 REM ========================================================================
 
 REM Path to prepared dataset for multi-trial (defaults to OUTPUT_DIR).
-set "MULTITRIAL_DATASET=%OUTPUT_DIR%"
+set "STEP4_DATASET=%OUTPUT_DIR%"
 
 REM Optional override of evaluation CSV used as input for multi-trial.
-set "MULTITRIAL_EVALCSV="
+set "STEP4_EVALCSV="
 
 REM Number of independent trials to run.
-set "NUM_TRIALS=3"
+set "STEP4_NUM_TRIALS=3"
 
 REM Train split ratio for each trial (e.g., 0.8 means 80% train).
-set "TRIAL_TRAIN_SPLIT=0.8"
+set "STEP4_TRAIN_SPLIT=0.8"
 
 REM Number of epochs for each trial's training.
-set "TRIAL_EPOCHS=4"
+set "STEP4_EPOCHS=4"
 
 REM Batch size for trial training.
-set "TRIAL_BATCH_SIZE=16"
+set "STEP4_BATCH_SIZE=16"
 
 REM Output directory for multi-trial results (defaults to ACTUAL_PROJECT_DIR if empty).
-set "MULTITRIAL_OUTPUT="
+set "STEP4_OUTPUT="
 
 REM ========================================================================
 REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants).
@@ -633,6 +637,8 @@ if !RUN_STEP_0! equ 1 (
             if not "!STEP0_SPLITS!"=="" set "CMD=!CMD! --splits "!STEP0_SPLITS!""
             if not "!STEP0_MIN_SAMPLES!"=="" set "CMD=!CMD! --minSamples !STEP0_MIN_SAMPLES!"
             if not "!STEP0_DESCRIPTION!"=="" set "CMD=!CMD! --description "!STEP0_DESCRIPTION!""
+            if not "!STEP0_PRE_SPLIT_NAMES!"=="" set "CMD=!CMD! --preSplitNames "!STEP0_PRE_SPLIT_NAMES!""
+            if not "!STEP0_DPI!"=="" set "CMD=!CMD! --dpi !STEP0_DPI!"
             echo "Running: !CMD!"
             cmd /c !CMD!
         )
@@ -773,25 +779,25 @@ if !RUN_STEP_3! equ 1 (
      echo "Step 4: Multi-Trial Robust Validation."
      echo "========================================================================"
      echo "NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests."
-     if not "!MULTITRIAL_EVALCSV!"=="" (
-         set "EVAL_CSV_ARG=!MULTITRIAL_EVALCSV!"
+     if not "!STEP4_EVALCSV!"=="" (
+         set "EVAL_CSV_ARG=!STEP4_EVALCSV!"
      ) else (
          set "EVAL_CSV_ARG=!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
      )
-     echo "Dataset:      !MULTITRIAL_DATASET!"
-     echo "Trials:       !NUM_TRIALS!"
-     echo "Train Split:  !TRIAL_TRAIN_SPLIT!"
-     echo "Epochs:       !TRIAL_EPOCHS!"
-     echo "Batch Size:   !TRIAL_BATCH_SIZE!"
+     echo "Dataset:      !STEP4_DATASET!"
+     echo "Trials:       !STEP4_NUM_TRIALS!"
+     echo "Train Split:  !STEP4_TRAIN_SPLIT!"
+     echo "Epochs:       !STEP4_EPOCHS!"
+     echo "Batch Size:   !STEP4_BATCH_SIZE!"
      echo.
 
-     set "CMD=python Step_4_MultiTrial.py --evalCsv "!EVAL_CSV_ARG!" --dataset "!MULTITRIAL_DATASET!" --numTrials !NUM_TRIALS! --trainSplit !TRIAL_TRAIN_SPLIT! --epochs !TRIAL_EPOCHS! --batchSize !TRIAL_BATCH_SIZE!"
-     if not "!MULTITRIAL_OUTPUT!"=="" (
-         set "CMD=!CMD! --output "!MULTITRIAL_OUTPUT!""
+     set "CMD=python Step_4_MultiTrial.py --evalCsv "!EVAL_CSV_ARG!" --dataset "!STEP4_DATASET!" --numTrials !STEP4_NUM_TRIALS! --trainSplit !STEP4_TRAIN_SPLIT! --epochs !STEP4_EPOCHS! --batchSize !STEP4_BATCH_SIZE!"
+     if not "!STEP4_OUTPUT!"=="" (
+         set "CMD=!CMD! --output "!STEP4_OUTPUT!""
      ) else (
          set "CMD=!CMD! --output "!ACTUAL_PROJECT_DIR!""
      )
-     if !MULTITRIAL_REEVAL_ONLY! equ 1 set "CMD=!CMD! --reevalOnly"
+     if !STEP4_REEVAL_ONLY! equ 1 set "CMD=!CMD! --reevalOnly"
 
      echo "Running: !CMD!"
      cmd /c !CMD!

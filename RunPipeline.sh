@@ -183,16 +183,18 @@ PAUSE_ON_ERROR=1
 DATASET_PATH="path/to/your/dataset"
 
 # Dataset configuration file (use template or one of the sample configs in the repo).
-DATASET_CONFIG="dataset_config_template.json"
+DATASET_CONFIG="path/to/your/DatasetConfig.json"
 
 # Output directory for prepared YOLO format dataset.
 OUTPUT_DIR="PreparedDataset-YOLO"
 
-# Optional Step 0 (Generate dataset config) settings (Args: --dataset, --output, --splits, --minSamples, --description)
+# Optional Step 0 (Generate dataset config) settings (Args: --dataset, --output, --splits, --minSamples, --description, --preSplitNames, --dpi)
 STEP0_OUTPUT=""          # e.g. "$DATASET_PATH/DatasetConfig.json" (if empty Step0 uses default)
 STEP0_SPLITS=""          # e.g. "train=0.8,val=0.1,test=0.1"
 STEP0_MIN_SAMPLES=""     # integer or empty
 STEP0_DESCRIPTION=""     # optional description for dataset
+STEP0_PRE_SPLIT_NAMES="" # optional comma-separated names of pre-existing split folders (default: train,val,test)
+STEP0_DPI=720             # DPI for any saved figures from Step 0 (default: 720)
 
 # Append timestamp to project directory name?
 # 1 = yes (e.g., Experiments_20231216_143052).
@@ -307,25 +309,25 @@ STEP3_VIZ_DPI=720
 # ========================================================================
 
 # Path to prepared dataset for multi-trial (defaults to OUTPUT_DIR).
-MULTITRIAL_DATASET="$OUTPUT_DIR"
+STEP4_DATASET="$OUTPUT_DIR"
 
 # Optional override of evaluation CSV used as input for multi-trial.
-MULTITRIAL_EVALCSV=""
+STEP4_EVALCSV=""
 
 # Number of independent trials to run.
-NUM_TRIALS=3
+STEP4_NUM_TRIALS=3
 
 # Train split ratio for each trial (e.g., 0.8 means 80% train).
-TRIAL_TRAIN_SPLIT=0.8
+STEP4_TRAIN_SPLIT=0.8
 
 # Number of epochs for each trial's training.
-TRIAL_EPOCHS=4
+STEP4_EPOCHS=4
 
 # Batch size for trial training.
-TRIAL_BATCH_SIZE=16
+STEP4_BATCH_SIZE=16
 
 # Output directory for multi-trial results (defaults to ACTUAL_PROJECT_DIR if empty).
-MULTITRIAL_OUTPUT=""
+STEP4_OUTPUT=""
 
 # ========================================================================
 # STEP 5 CONFIGURATION - Explainability (Gradient-Based Saliency).
@@ -656,6 +658,12 @@ if [[ $RUN_STEP_0 -eq 1 ]]; then
         if [[ -n "$STEP0_DESCRIPTION" ]]; then
             CMD+=(--description "$STEP0_DESCRIPTION")
         fi
+        if [[ -n "$STEP0_PRE_SPLIT_NAMES" ]]; then
+            CMD+=(--preSplitNames "$STEP0_PRE_SPLIT_NAMES")
+        fi
+        if [[ -n "$STEP0_DPI" ]]; then
+            CMD+=(--dpi "$STEP0_DPI")
+        fi
         echo "Running: ${CMD[*]}"
         "${CMD[@]}"
     fi
@@ -778,12 +786,22 @@ fi
 
 if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo
-    echo "[STEP 4] Multi-trial validation..."
-    EVAL_CSV_ARG="${MULTITRIAL_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
-    CMD=("$PYTHON_CMD" "Step_4_MultiTrial.py" "--evalCsv" "$EVAL_CSV_ARG" "--dataset" "$MULTITRIAL_DATASET" "--numTrials" "$NUM_TRIALS" "--epochs" "$TRIAL_EPOCHS" "--output" "${MULTITRIAL_OUTPUT:-$ACTUAL_PROJECT_DIR}")
-    CMD+=("--trainSplit" "$TRIAL_TRAIN_SPLIT")
-    if [[ -n "$TRIAL_BATCH_SIZE" ]]; then
-        CMD+=("--batchSize" "$TRIAL_BATCH_SIZE")
+    echo "========================================================================"
+    echo "Step 4: Multi-Trial Robust Validation."
+    echo "========================================================================"
+    echo "NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests."
+    EVAL_CSV_ARG="${STEP4_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
+    echo "Dataset:      $STEP4_DATASET"
+    echo "Trials:       $STEP4_NUM_TRIALS"
+    echo "Train Split:  $STEP4_TRAIN_SPLIT"
+    echo "Epochs:       $STEP4_EPOCHS"
+    echo "Batch Size:   $STEP4_BATCH_SIZE"
+    echo
+
+    CMD=("$PYTHON_CMD" "Step_4_MultiTrial.py" "--evalCsv" "$EVAL_CSV_ARG" "--dataset" "$STEP4_DATASET" "--numTrials" "$STEP4_NUM_TRIALS" "--epochs" "$STEP4_EPOCHS" "--output" "${STEP4_OUTPUT:-$ACTUAL_PROJECT_DIR}")
+    CMD+=("--trainSplit" "$STEP4_TRAIN_SPLIT")
+    if [[ -n "$STEP4_BATCH_SIZE" ]]; then
+        CMD+=("--batchSize" "$STEP4_BATCH_SIZE")
     fi
     if [[ -n "$maybeReevalOnly" ]]; then
         for flag in $maybeReevalOnly; do

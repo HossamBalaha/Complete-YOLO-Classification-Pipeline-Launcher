@@ -80,7 +80,7 @@ def ValidateRuns(projectDir, modelPath, weightsPath=None, stepName="Step1", dyna
   if (((modelPath is None) or (not modelPath.exists())) and ((weightsPath is None) or (not weightsPath.exists()))):
     print("No specific model or weights file provided; discovering all runs under project directory.")
     print("Attempting to work on all runs under the project directory instead.")
-    runs = DiscoverRunDirs(projectDir / stepName, subset="all")
+    runs = DiscoverRunDirs(projectDir / stepName)
     print(f"Found {len(runs)} run(s) under project directory.")
   elif (modelPath is not None):
     if (modelPath.is_file()):
@@ -145,6 +145,48 @@ def ValidateDPI(dpi):
   return dpi
 
 
+def ValidateMaxSamples(maxSamples):
+  try:
+    maxSamples = int(maxSamples)
+    if (maxSamples <= 0):
+      print(f"ERROR: maxSamples must be a positive integer; defaulting to 1000.")
+      maxSamples = 1000
+  except Exception as e:
+    print(f"ERROR: Unable to parse maxSamples '{maxSamples}': {e}; defaulting to 1000.")
+    maxSamples = 1000
+  print(f"Using max samples: {maxSamples}")
+  return maxSamples
+
+
+def ValidateCSV(csvPath):
+  csvPath = Path(csvPath)
+  if (not csvPath.exists()):
+    print(f"ERROR: Specified CSV file does not exist: {csvPath}")
+    sys.exit(1)
+  if (not csvPath.is_file()):
+    print(f"ERROR: Specified CSV path is not a file: {csvPath}")
+    sys.exit(1)
+  if (csvPath.suffix.lower() != ".csv"):
+    print(f"ERROR: Specified file is not a CSV file: {csvPath}")
+    sys.exit(1)
+  return csvPath
+
+
+def ValidateFigureSize(figureSizeStr):
+  try:
+    widthStr, heightStr = figureSizeStr.split("x")
+    width = float(widthStr.strip())
+    height = float(heightStr.strip())
+    if (width <= 0.0 or height <= 0.0):
+      print(f"ERROR: Figure dimensions must be positive numbers; defaulting to (8.0x6.0).")
+      width, height = 8.0, 6.0
+  except Exception as e:
+    print(f"ERROR: Unable to parse figure size '{figureSizeStr}': {e}; defaulting to (8.0x6.0).")
+    width, height = 8.0, 6.0
+  print(f"Using figure size: ({width}, {height})")
+  return (width, height)
+
+
 def ValidatePreSplitNames(preSplitNames):
   names = [name.strip() for name in preSplitNames.split(",") if (name.strip())]
   if (not names):
@@ -152,6 +194,7 @@ def ValidatePreSplitNames(preSplitNames):
     names = []
   print(f"Using pre-split names: {names}")
   return names
+
 
 def ValidateSplitsRatios(splits):
   total = sum(splits.values())
@@ -285,19 +328,6 @@ def ValidateStep11Metric(metric):
     print(f"ERROR: Drift metric '{metric}' is not recognized; defaulting to None.")
     metric = None
   return metric
-
-
-def ValidateStep11MaxSamples(maxSamples):
-  try:
-    maxSamples = int(maxSamples)
-    if (maxSamples <= 0):
-      print(f"ERROR: maxSamples must be a positive integer; defaulting to 1000.")
-      maxSamples = 1000
-  except Exception as e:
-    print(f"ERROR: Unable to parse maxSamples '{maxSamples}': {e}; defaulting to 1000.")
-    maxSamples = 1000
-  print(f"Using max samples: {maxSamples}")
-  return maxSamples
 
 
 def ValidateStep11Threshold(threshold):

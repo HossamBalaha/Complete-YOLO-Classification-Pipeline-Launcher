@@ -252,7 +252,7 @@ def LoadModelsList(filePath: str):
   return uniqueModels
 
 
-def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
+def DiscoverRunDirs(projectDir: Path) -> List[Path]:
   '''
   Discover experiment run directories under the project folder.
   This function is more permissive than before: it will look for runs not only
@@ -280,15 +280,9 @@ def DiscoverRunDirs(projectDir: Path, subset: str) -> List[Path]:
   runSet = []
 
   # If subset includes tuning, collect Tuning/* (also inside Step* folders).
-  if (subset in ("tuning", "all")):
-    # direct Tuning folder
-    tuningRoot = projectDir / "Tuning"
-    if (not tuningRoot.exists()):
-      tuningRoot = projectDir
-  elif (subset == "runs"):
+  tuningRoot = projectDir / "Tuning"
+  if (not tuningRoot.exists()):
     tuningRoot = projectDir
-  else:
-    tuningRoot = None
 
   if (tuningRoot is not None):
     print(f"Searching for tuning runs under: {tuningRoot}")

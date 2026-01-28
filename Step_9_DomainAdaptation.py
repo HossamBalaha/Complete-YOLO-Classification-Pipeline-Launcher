@@ -322,9 +322,3 @@ def main():
 
 if __name__ == "__main__":
   main()
-
-  # Usage examples for Step_9_DomainAdaptation.py:
-  # python Step_9_DomainAdaptation.py --project "Test" --sourceData "PH2-YOLO" --targetData "PH2-YOLO"
-  # python Step_9_DomainAdaptation.py --project "Test" --sourceData "PH2-YOLO" --targetData "PH2-YOLO" --sourceModel "Test/Step1/Tuning/yolov8m-cls_LightAug"
-  # python Step_9_DomainAdaptation.py --project "Test" --sourceData "PH2-YOLO" --targetData "PH2-YOLO" --sourceModel "Test/Step1/Tuning/yolov8m-cls_LightAug" --epochs 10 --imgsz 256 --batch 16
-  # python Step_9_DomainAdaptation.py --project "Test" --sourceData "PH2-YOLO" --targetData "PH2-YOLO" --sourceModel "Test/Step1/Tuning/yolov8m-cls_LightAug" --epochs 10 --imgsz 256 --batch 16 --dpi 450

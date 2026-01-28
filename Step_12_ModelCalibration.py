@@ -19,7 +19,7 @@ def main():
   args = Step12Args()
 
   projectDir = ValidateProject(args.project)
-  maxSamples = ValidateStep11MaxSamples(args.maxSamples)
+  maxSamples = ValidateMaxSamples(args.maxSamples)
   dpi = ValidateDPI(args.dpi)
   valFraction = ValidateValidationFraction(args.valFraction)
   methods = ValidateStep12CalibrationMethod(args.method)
