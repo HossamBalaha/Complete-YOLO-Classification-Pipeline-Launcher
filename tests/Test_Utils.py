@@ -176,7 +176,7 @@ def test_load_test_images_and_evaluate_on_perturbations(tmp_path, monkeypatch):
   import importlib
   monkeypatch.setattr(importlib, "import_module", lambda name: (_ for _ in ()).throw(ImportError()))
 
-  out = Step6EvaluateOnPerturbations(
+  out = EvaluateModelOnPerturbations(
     dataset, modelPath="", projectDir=tmp_path,
     perturbations=["gaussian", "brightness", "jpeg"], levels=[1.0, 1.2, 50], batchSize=1,
     maxSamples=4

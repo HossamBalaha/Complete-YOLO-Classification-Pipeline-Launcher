@@ -14,12 +14,7 @@ from pathlib import Path
 from ultralytics import YOLO
 from matplotlib.patches import Patch
 from typing import Optional, Dict, List, Tuple, Any
-from sklearn.isotonic import IsotonicRegression
-from sklearn.calibration import calibration_curve
-from sklearn.model_selection import train_test_split
-from sklearn.metrics import confusion_matrix, accuracy_score, log_loss
 from HMB.YOLOHelper import *
-from HMB.ImagesHelper import *
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
 from HMB.Initializations import EnsureCUDAAvailable
@@ -69,30 +64,6 @@ DEFAULT_YOLO_MODELS_CLASSIFICATION = [
   "yolo11l-cls.pt",
   "yolo11x-cls.pt",
 ]
-
-# Map perturbation name to handler function.
-PERTURBATION_MAP = {
-  "baseline"   : lambda im, lv, p: im,
-  "gaussian"   : lambda im, lv, p: AddGaussianNoise(im, sigma=lv, seed=p),
-  "brightness" : lambda im, lv, p: ChangeBrightness(im, factor=lv),
-  "jpeg"       : lambda im, lv, p: ApplyJPEGCompression(im, quality=int(max(1, min(95, int(lv))))),
-  "speckle"    : lambda im, lv, p: AddSpeckleNoise(im, var=lv, seed=p),
-  "saltPepper" : lambda im, lv, p: AddSaltPepperNoise(im, amount=lv, seed=p),
-  "contrast"   : lambda im, lv, p: ChangeContrast(im, factor=lv),
-  "shotNoise"  : lambda im, lv, p: AddShotNoise(im, scale=lv, seed=p),
-  "motionBlur" : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
-  "downscale"  : lambda im, lv, p: DownscaleImage(im, lv),
-  "occlusion"  : lambda im, lv, p: OccludeImage(im, lv),
-  "colorJitter": lambda im, lv, p: ColorJitter(im, lv),
-  "fog"        : lambda im, lv, p: FogImage(im, lv),
-  "snow"       : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.5, lv), seed=p),
-  "spatter"    : lambda im, lv, p: AddSaltPepperNoise(im, amount=min(0.3, lv), seed=p),
-  "glassBlur"  : lambda im, lv, p: PixelateImage(im, max(1, int(lv))).filter(ImageFilter.GaussianBlur(radius=1)),
-  "pixelate"   : lambda im, lv, p: PixelateImage(im, lv),
-  "saturate"   : lambda im, lv, p: SaturateImage(im, lv),
-  "zoomBlur"   : lambda im, lv, p: im.filter(ImageFilter.GaussianBlur(radius=max(1, int(lv)))),
-  "shadow"     : lambda im, lv, p: Image.blend(im, Image.new("RGB", im.size, (0, 0, 0)), min(0.7, lv * 0.02)),
-}
 
 # Ensure all prints flush by default to make logs appear promptly.
 # Save the original built-in print function for delegation.
@@ -602,15 +573,7 @@ def HashScore(path: str) -> float:
   return (int(h[:8], 16) % 1000000) / 1000000.0
 
 
-def ComputeBrierScore(confidences: List[float], correctness: List[float]) -> float:
-  """Compute Brier score = mean((conf - correct)^2)."""
-  if (not confidences or len(confidences) != len(correctness)):
-    return None
-  try:
-    diffs = [(c - y) ** 2 for c, y in zip(confidences, correctness)]
-    return float(np.mean(diffs))
-  except Exception:
-    return None
+
 
 
 def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None, seed: int = 42) -> Optional[pd.DataFrame]:

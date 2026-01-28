@@ -1,22 +1,26 @@
-from argparse import Namespace
-from pathlib import Path
-from typing import Any
-
 import numpy as np
+from pathlib import Path
+from ultralytics import YOLO
 import matplotlib.pyplot as plt
-from utils.LoggerConfigurator import ConfigureLogger
-from utils.Utils import *
 from Args import Step7Args
+from utils.LoggerConfigurator import ConfigureLogger
+from utils.Utils import DumpJsonFile, SelectWeights
 from HMB.Initializations import SeedEverything
 from HMB.PyTorchHelper import ApplyDynamicQuantizationTorch
-from HMB.YOLOHelper import *
-from utils.InputValidation import *
+from HMB.YOLOHelper import (
+  ExportYOLO2ONNX, ExportYOLO2TorchScript,
+  ApplyYOLOPruning, MeasureLatencyWithUltralytics
+)
+from utils.InputValidation import (
+  ValidateProject, ValidateRuns, ValidateStep7Levels,
+  ValidateStep7Methods, ValidateCreateStorageDir,
+)
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
 
 
-def Step7Compression(levels, selectedMethods, storeDir, weights, numOfRuns=20, dpi=300):
+def Step7Compression(levels, selectedMethods, storeDir, weights, numOfRuns=20, imgsz=224, dpi=300):
   results, reportEntries = [], []
   sizePairs, latencyVals = [], []
   perMethod = {}
@@ -33,12 +37,12 @@ def Step7Compression(levels, selectedMethods, storeDir, weights, numOfRuns=20, d
         if (selectedMethod == "jit"):
           print("  Exporting to TorchScript (jit)...")
           outPath = artDir / (Path(weights).stem + "_JIT.pt")
-          exported = ExportYOLO2TorchScript(str(weights), str(outPath), imgsz=224, device="cpu")
+          exported = ExportYOLO2TorchScript(str(weights), str(outPath), imgsz=imgsz, device="cpu")
           target = exported or str(weights)
         elif (selectedMethod == "onnx"):
           print("  Exporting to ONNX format...")
           outPath = artDir / (Path(weights).stem + "_ONNX.onnx")
-          exported = ExportYOLO2ONNX(str(weights), str(outPath), imgsz=224)
+          exported = ExportYOLO2ONNX(str(weights), str(outPath), imgsz=imgsz)
           target = exported or str(weights)
         elif (selectedMethod == "pruneUnstructured"):
           print("  Applying unstructured pruning...")
@@ -280,7 +284,6 @@ def main():
 
   for run in runs:
     print("\n" + "=" * 60)
-    print(f"Processing compression for run: {run}")
     weights = run if (run.is_file()) else SelectWeights(run)
     if (weights is None):
       print(f"Skipping run (no weights found): {run}")
@@ -290,9 +293,29 @@ def main():
     # Create storage directory for this run after validation.
     storeDir = ValidateCreateStorageDir(projectDir, run, stepName="Step7-Compression")
 
-    Step7Compression(levels, selectedMethods, storeDir, weights, args.runs, args.dpi)
+    model = YOLO(str(weights), task="classify", verbose=False)
+    print("Model loaded successfully for evaluation.")
+    print("Loaded from:", modelPath)
 
-  print("All done.")
+    if (model is None):
+      print("ERROR: Failed to load model; skipping this run.")
+      continue
+
+    # Get the imgsz from model config if available.
+    try:
+      imgsz = int(model.model.cfg["imgsz"][0])
+    except Exception:
+      imgsz = 224  # Default to 224 if not found.
+
+    Step7Compression(
+      levels,  # Levels of compression to apply.
+      selectedMethods,  # Compression methods to use.
+      storeDir,  # Directory to store results.
+      weights,  # Weights file to compress.
+      numOfRuns=args.runs,  # Number of runs for latency measurement.
+      dpi=args.dpi,  # DPI for saved figures.
+      imgsz=imgsz,
+    )
 
 
 if __name__ == "__main__":

@@ -41,8 +41,8 @@ def main():
   print(f"Initial output directory: {outputDir}")
 
   # Check if the output directory is the parent of Step2.
-  if (evalCsvPath.parent.name == "Step2" and outputDir == evalCsvPath.parent.parent):
-    outputDir = outputDir / "Step4"
+  if (evalCsvPath.parent.name == "Step2-Evaluation" and outputDir == evalCsvPath.parent.parent):
+    outputDir = outputDir / "Step4-MultiTrial"
     print(f"Adjusted output directory to: {outputDir}")
   else:
     print(f"Using output directory: {outputDir}")
