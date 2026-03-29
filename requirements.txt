@@ -1,11 +1,11 @@
-# YOLO11 Classification Pipeline Requirements
+# YOLO26 Classification Pipeline Requirements
 # Python 3.8+ required
 
 # Core Deep Learning Framework
 torch>=2.0.0
 torchvision>=0.15.0
 
-# YOLO11 and Computer Vision
+# YOLO26 and Computer Vision
 ultralytics>=8.*
 
 # Data Processing

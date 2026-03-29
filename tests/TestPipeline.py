@@ -226,7 +226,7 @@ def CreateTestPipelineConfig(datasetDir: Path, projectDir: Path, epochs: int = 2
     "datasetPath"  : str(datasetDir),
     "datasetConfig": str(datasetDir / "DatasetConfig.json"),
     "projectDir"   : str(projectDir),
-    "model"        : "yolo11n-cls.pt",
+    "model"        : "yolo26n-cls.pt",
     "epochs"       : epochs,
     "imgsz"        : 224,
     "batchSize"    : 8,
@@ -260,8 +260,8 @@ def RunStep0GenerateConfig(datasetPath: str):
 
 
 def RunStep1(
-  datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
-  minSamples: int = None, preprocessOutput: str = None, tune: bool = False
+    datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
+    minSamples: int = None, preprocessOutput: str = None, tune: bool = False
 ):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.
@@ -278,7 +278,7 @@ def RunStep1(
     f"--dataset \"{datasetPath}\" "
     f"--datasetConfig \"{datasetConfig}\" "
     f"--outputDatasetDir \"{outputDirStr}\" "
-    f"--model yolo11n-cls.pt "
+    f"--model yolo26n-cls.pt "
     f"--epochs {epochs} "
     f"--imgsz 224 "
     f"--batch 8 "

@@ -12,7 +12,7 @@
 # ========================================================================
 # This script runs the complete workflow for image classification:
 #   Step 0: Generate dataset config.
-#   Step 1: Train/Tune YOLO11 models.
+#   Step 1: Train/Tune YOLO26 models.
 #   Step 2: Evaluate all experiments.
 #   Step 3: Visualize results.
 #   Step 4: Multi-trial robust validation.
@@ -63,7 +63,7 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
-    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from the hyperparameters JSON file and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo
     exit 0
@@ -80,8 +80,8 @@ fi
 # If user requested to only list hyperparameters, run the training script in list mode and exit.
 if [[ "$1" = "--listHparams" ]]; then
     echo
-    echo "Listing hyperparameter sets from hyperparameters.json (via Step_1_Train.py)."
-    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters.json" --listHparams
+    echo "Listing hyperparameter sets from the hyperparameters JSON file (via Step_1_Train.py)."
+    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters-yolo.json" --listHparams
     exit $?
 fi
 
@@ -97,7 +97,7 @@ fi
 if [[ "${LIST_HPARAMS:-0}" = "1" ]]; then
     echo
     echo "LIST_HPARAMS=1 detected - listing hyperparameter sets (via Step_1_Train.py)."
-    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters.json" --listHparams
+    "$PYTHON_CMD" Step_1_Train.py --hparamsFile "$REPO_ROOT/hyperparameters-yolo.json" --listHparams
     exit $?
 fi
 
@@ -209,8 +209,8 @@ PROJECT_DIR="Experiments"
 # ========================================================================
 
 # YOLO model architecture.
-# Options: yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt, yolo11l-cls.pt, yolo11x-cls.pt.
-STEP1_MODEL="yolo11n-cls.pt"
+# Options: yolo26n-cls.pt, yolo26s-cls.pt, yolo26m-cls.pt, yolo26l-cls.pt, yolo26x-cls.pt.
+STEP1_MODEL="yolo26n-cls.pt"
 
 # Training epochs for standard training.
 STEP1_EPOCHS=5
@@ -245,7 +245,7 @@ STEP1_ENABLE_TUNING=1
 # TUNE_EPOCHS: number of epochs to use for each tuning experiment.
 STEP1_TUNE_EPOCHS=5
 # HYPERPARAMS_FILE: path to hyperparameters-yolo.json used by the tuning workflow.
-STEP1_HYPERPARAMS_FILE="hyperparameters.json"
+STEP1_HYPERPARAMS_FILE="hyperparameters-yolo.json"
 # INCLUDE_INACTIVE: 1 = include hyperparameter sets marked inactive (adds --includeInactive), 0 = exclude.
 STEP1_INCLUDE_INACTIVE=0
 # MAX_EXPERIMENTS: limit number of tuning experiments to run (empty = run all).
@@ -334,7 +334,7 @@ STEP4_OUTPUT=""
 # ========================================================================
 
 # Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set).
-STEP5_EXPL_RUN="yolo11n-cls_VeryLowLR"
+STEP5_EXPL_RUN="yolo26n-cls_VeryLowLR"
 
 # Alternatively, point to a specific weights file to explain (absolute or relative path).
 STEP5_EXPL_WEIGHTS=""

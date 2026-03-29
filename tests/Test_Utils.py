@@ -99,8 +99,8 @@ def test_parse_splits():
 
 
 def test_extract_model_size_and_config_name():
-  assert ExtractYOLOModelSize("yolo11n-cls.pt") == "Nano"
-  assert ExtractYOLOModelSize("YOLO11X") == "XLarge"
+  assert ExtractYOLOModelSize("yolo26n-cls.pt") == "Nano"
+  assert ExtractYOLOModelSize("YOLO26X") == "XLarge"
   assert ExtractYOLOModelSize("custom-model") == "custom-model"
   assert ExtractConfigName("model_config") == "config"
   assert ExtractConfigName("single") == "single"

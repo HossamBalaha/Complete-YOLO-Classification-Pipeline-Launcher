@@ -1,4 +1,9 @@
 [
+  "yolo26n-cls.pt",
+  "yolo26s-cls.pt",
+  "yolo26m-cls.pt",
+  "yolo26l-cls.pt",
+  "yolo26x-cls.pt",
   "yolo11n-cls.pt",
   "yolo11s-cls.pt",
   "yolo11m-cls.pt",

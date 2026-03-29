@@ -4,7 +4,7 @@ REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
 REM   Step 0: Generate dataset config.
-REM   Step 1: Train/Tune YOLO11 models.
+REM   Step 1: Train/Tune YOLO26 models.
 REM   Step 2: Evaluate all experiments.
 REM   Step 3: Visualize results.
 REM   Step 4: Multi-trial robust validation.
@@ -57,7 +57,7 @@ if "%~1"=="--help" (
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
-    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters-yolo.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
     goto :eof
@@ -76,7 +76,7 @@ if "%~1"=="-h" (
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
-    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters.json and exit."
+    echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters-yolo.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
     echo.
     goto :eof
@@ -92,8 +92,8 @@ if "%~1"=="--listModels" (
 
 if "%~1"=="--listHparams" (
     echo.
-    echo "Listing hyperparameter sets from hyperparameters.json (via Step_1_Train.py)."
-    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters.json" --listHparams
+    echo "Listing hyperparameter sets from hyperparameters-yolo.json (via Step_1_Train.py)."
+    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters-yolo.json" --listHparams
     exit /b %errorlevel%
 )
 REM If environment variable LIST_MODELS=1 was set, run the listing action and exit early.
@@ -108,7 +108,7 @@ REM If environment variable LIST_HPARAMS=1 was set, run listing action and exit 
 if "%LIST_HPARAMS%"=="1" (
     echo.
     echo "LIST_HPARAMS=1 detected - listing hyperparameter sets (via Step_1_Train.py)."
-    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters.json" --listHparams
+    "%PYTHON_CMD%" Step_1_Train.py --hparamsFile "%~dp0hyperparameters-yolo.json" --listHparams
     exit /b %errorlevel%
 )
 
@@ -208,8 +208,8 @@ REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
 REM ========================================================================
 
 REM YOLO model architecture.
-REM Options: yolo11n-cls.pt, yolo11s-cls.pt, yolo11m-cls.pt, yolo11l-cls.pt, yolo11x-cls.pt.
-set "STEP1_MODEL=yolo11n-cls.pt"
+REM Options: yolo26n-cls.pt, yolo26s-cls.pt, yolo26m-cls.pt, yolo26l-cls.pt, yolo26x-cls.pt.
+set "STEP1_MODEL=yolo26n-cls.pt"
 
 REM Training epochs for standard training.
 set "STEP1_EPOCHS=5"
@@ -236,7 +236,7 @@ set "STEP1_BALANCE_TARGET=max"
 REM Tuning options.
 set "STEP1_ENABLE_TUNING=1"
 set "STEP1_TUNE_EPOCHS=5"
-set "STEP1_HYPERPARAMS_FILE=hyperparameters.json"
+set "STEP1_HYPERPARAMS_FILE=hyperparameters-yolo.json"
 set "STEP1_INCLUDE_INACTIVE=0"
 set "STEP1_MAX_EXPERIMENTS=3"
 set "STEP1_RESUME_TUNING=0"
@@ -318,7 +318,7 @@ REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants).
 REM ========================================================================
 
 REM Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set).
-set "STEP5_EXPL_RUN=yolo11n-cls_VeryLowLR"
+set "STEP5_EXPL_RUN=yolo26n-cls_VeryLowLR"
 
 REM Alternatively, point to a specific weights file to explain (absolute or relative path).
 set "STEP5_EXPL_WEIGHTS="

@@ -82,11 +82,11 @@ def Step0Args():
 
 # ---------------------------------------------------------------------
 # STEP 1: Training & Hyperparameter Tuning
-# Purpose: Train a single YOLO11 classification model or run hyperparameter tuning.
+# Purpose: Train a single YOLO26 classification model or run hyperparameter tuning.
 # Key args (high level):
 #   --dataset            Path to dataset (optional here; launchers commonly pass it).
 #   --outputDatasetDir   Where prepared dataset is written.
-#   --model              Base YOLO model architecture (e.g., yolo11n-cls.pt).
+#   --model              Base YOLO model architecture (e.g., yolo26n-cls.pt).
 #   --epochs             Training epochs.
 #   --imgsz / --batch    Input image size and batch size.
 #   --project / --name   Experiment project/name for saving results.
@@ -100,7 +100,7 @@ def Step0Args():
 # ---------------------------------------------------------------------
 def Step1Args():
   parser = argparse.ArgumentParser(
-    description="Train YOLO11 classification model on any image classification dataset"
+    description="Train YOLO26 classification model on any image classification dataset"
   )
   parser.add_argument(
     "--dataset",
@@ -171,10 +171,10 @@ def Step1Args():
   parser.add_argument(
     "--model",
     type=str,
-    default="yolo11n-cls.pt",
+    default="yolo26n-cls.pt",
     help=(
       "Base YOLO classification model architecture (filename or full path to .pt). "
-      "Examples: 'yolo11n-cls.pt' or '/models/yolo11s-cls.pt'. Used as the seed weights for training/tuning."
+      "Examples: 'yolo26n-cls.pt' or '/models/yolo26s-cls.pt'. Used as the seed weights for training/tuning."
     )
   )
   parser.add_argument(
@@ -357,7 +357,7 @@ def Step1Args():
 #   --ece               Compute Expected Calibration Error.
 # ---------------------------------------------------------------------
 def Step2Args():
-  parser = argparse.ArgumentParser(description="Evaluate YOLO11 classification experiments and aggregate metrics.")
+  parser = argparse.ArgumentParser(description="Evaluate YOLO26 classification experiments and aggregate metrics.")
   parser.add_argument(
     "--project",
     type=str,

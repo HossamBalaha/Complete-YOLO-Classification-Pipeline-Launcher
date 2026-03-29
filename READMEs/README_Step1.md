@@ -13,13 +13,13 @@ preparation, class balancing, and systematic hyperparameter tuning. This is wher
 
 ## 📌 When & Why to Use This Step
 
-| Stage                                       | Purpose                                                                  | Why Step 1 Is Critical                                                                  |
-|---------------------------------------------|--------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| ✅ **Start of every project**                | Converts raw images into YOLO-compatible datasets + trains models        | Without Step 1, no downstream steps (2–8) can execute                                   |
-| ✅ **Dataset onboarding**                    | Handles arbitrary folder structures (flat, nested, custom)               | Eliminates manual data wrangling — critical for clinical datasets from multiple sources |
-| ✅ **Class imbalance mitigation**            | Addresses skewed medical datasets (e.g., 90% benign, 10% malignant)      | Prevents models from learning “always predict benign” shortcuts                         |
-| ✅ **Architecture/hyperparameter selection** | Systematic tuning across models (YOLOv11n→x) and augmentation strategies | Finds optimal balance of accuracy, speed, and robustness for clinical constraints       |
-| ⚠️ **Not for inference/deployment**         | Training-only step — use Step 2+ for evaluation                          | Never deploy models without validation (Steps 2–6).                                     
+| Stage                                       | Purpose                                                                 | Why Step 1 Is Critical                                                                  |
+|---------------------------------------------|-------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
+| ✅ **Start of every project**                | Converts raw images into YOLO-compatible datasets + trains models       | Without Step 1, no downstream steps (2–8) can execute                                   |
+| ✅ **Dataset onboarding**                    | Handles arbitrary folder structures (flat, nested, custom)              | Eliminates manual data wrangling — critical for clinical datasets from multiple sources |
+| ✅ **Class imbalance mitigation**            | Addresses skewed medical datasets (e.g., 90% benign, 10% malignant)     | Prevents models from learning “always predict benign” shortcuts                         |
+| ✅ **Architecture/hyperparameter selection** | Systematic tuning across models (YOLO26n→x) and augmentation strategies | Finds optimal balance of accuracy, speed, and robustness for clinical constraints       |
+| ⚠️ **Not for inference/deployment**         | Training-only step — use Step 2+ for evaluation                         | Never deploy models without validation (Steps 2–6).                                     
 
 > 💡 **Bottom Line**: Step 1 answers:  
 > *“How do I transform this raw clinical image dataset into a rigorously trained, balanced, and optimized diagnostic
@@ -35,7 +35,7 @@ model?”*
 | **⚖️ Intelligent class balancing**      | `--balanceDataset` with `duplication` or `augmentation` methods               | Prevents bias toward majority classes (critical for rare malignancies)                 |
 | **🔬 Systematic hyperparameter tuning** | `--tune` sweeps models, augmentations, and training configs                   | Finds optimal architecture for clinical constraints (e.g., mobile speed + high recall) |
 | **📁 Reproducible project structure**   | Organized `Step1/run_name/` outputs with weights, logs, predictions           | Meets regulatory requirements for auditability and version control                     |
-| **⚡ GPU-accelerated training**          | `--cuda` with optimized YOLO11 training loop                                  | 5–10× faster than CPU — enables rapid iteration                                        |
+| **⚡ GPU-accelerated training**          | `--cuda` with optimized YOLO26 training loop                                  | 5–10× faster than CPU — enables rapid iteration                                        |
 
 ---
 
@@ -45,25 +45,25 @@ model?”*
 
 ```mermaid
 graph TD
-A["Raw Images<br>(e.g., PH2 Dataset/)"] --> B{"Folder Structure?"}
-B -->|"Nested<br>Class/Subclass/"| C1["Auto-detect classes"]
-B -->|"Flat<br>img1.jpg, img2.jpg"| C2["Use DatasetConfig.json"]
-B -->|"Custom"| C3["Custom handler"]
-C1 & C2 & C3 --> D["Split: train/val/test<br>(--valSplit, --testSplit)"]
-D --> E{"Balance dataset?<br>--balanceDataset"}
-E -->|"No"| F["YOLO dataset YAML"]
-E -->|"Yes"| G["Apply balancing:<br>duplication/augmentation"]
-G --> F
-F --> H["PH2-YOLO/<br>train/, val/, test/"]
+    A["Raw Images<br>(e.g., PH2 Dataset/)"] --> B{"Folder Structure?"}
+    B -->|" Nested<br>Class/Subclass/ "| C1["Auto-detect classes"]
+    B -->|" Flat<br>img1.jpg, img2.jpg "| C2["Use DatasetConfig.json"]
+    B -->|" Custom "| C3["Custom handler"]
+    C1 & C2 & C3 --> D["Split: train/val/test<br>(--valSplit, --testSplit)"]
+    D --> E{"Balance dataset?<br>--balanceDataset"}
+    E -->|" No "| F["YOLO dataset YAML"]
+    E -->|" Yes "| G["Apply balancing:<br>duplication/augmentation"]
+    G --> F
+    F --> H["PH2-YOLO/<br>train/, val/, test/"]
 ```
 
 ### 2. **Model Training Phase**
 
 ```mermaid
 graph TD
-H[Prepared Dataset] --> I{Training Mode?}
-I -->|Single Model| J1[Train: yolo11n-cls.pt<br>+ default aug]
-I -->|Hyperparameter Tuning| J2[Tune: models × hparams<br>(--tune)]
+    H[Prepared Dataset] --> I{Training Mode?}
+    I -->|Single Model| J1[Train: yolo26n-cls.pt<br>+ default aug]
+    I -->|Hyperparameter Tuning| J2[Tune: models × hparams<br>(--tune)]
 J1 --> K[Step1/run_name/weights/best.pt]
 J2 --> K
 K --> L[Ready for Step 2 Evaluation]
@@ -84,7 +84,7 @@ K --> L[Ready for Step 2 Evaluation]
 | `--balanceTarget`    | `str`   | `"max"`                | `"max"` or integer samples/class            | `"max"` for rare classes; `500` for resource-limited |
 | `--valSplit`         | `float` | `0.2`                  | Validation ratio (0.0–1.0)                  | `0.15–0.2` typical; ensure ≥50 val samples/class     |
 | `--testSplit`        | `float` | `0.1`                  | Test ratio (0.0–1.0)                        | ✅ **Keep ≥10% for unbiased evaluation**              |
-| `--model`            | `str`   | `"yolo11n-cls.pt"`     | Base model: `n/s/m/l/x`                     | Start with `yolo11m` for balance; `n` for mobile     |
+| `--model`            | `str`   | `"yolo26n-cls.pt"`     | Base model: `n/s/m/l/x`                     | Start with `yolo26m` for balance; `n` for mobile     |
 | `--epochs`           | `int`   | `50`                   | Training epochs                             | 50–100 typical; monitor val loss for early stop      |
 | `--imgsz`            | `int`   | `224`                  | Input resolution                            | `224` for speed; `448` for lesion detail             |
 | `--batch`            | `int`   | `16`                   | Batch size                                  | Maximize GPU memory (e.g., `32` on 16GB VRAM)        |
@@ -102,12 +102,12 @@ K --> L[Ready for Step 2 Evaluation]
 ### 🔬 Quick Training (Development)
 
 ```bash
-# Train yolo11n on balanced dataset (fast)
+# Train yolo26n on balanced dataset (fast)
 python Step_1_Train.py \
   --dataset "PH2 Dataset" \
   --balanceDataset \
   --balanceMethod augmentation \
-  --model "yolo11n-cls.pt" \
+  --model "yolo26n-cls.pt" \
   --epochs 10 \
   --batch 32 \
   --cuda
@@ -209,13 +209,13 @@ When `--tune` is enabled, Step 1 systematically evaluates:
 
 ### 1. **Architecture Sweep**
 
-| Model     | Params | Speed (CPU) | Clinical Use Case                         |
-|-----------|--------|-------------|-------------------------------------------|
-| `yolo11n` | 2.6M   | 45 ms       | Mobile apps, low-resource clinics         |
-| `yolo11s` | 6.4M   | 78 ms       | Tablet-based dermoscopy                   |
-| `yolo11m` | 19.3M  | 142 ms      | **Recommended for balance**               |
-| `yolo11l` | 42.7M  | 265 ms      | High-accuracy workstations                |
-| `yolo11x` | 70.1M  | 410 ms      | Research-only (overkill for most clinics) |
+| Model     | Params (M) | Speed (CPU) | Clinical Use Case                         |
+|-----------|------------|-------------|-------------------------------------------|
+| `yolo26n` | 2.8M       | 45 ms       | Mobile apps, low-resource clinics         |
+| `yolo26s` | 6.7M       | 78 ms       | Tablet-based dermoscopy                   |
+| `yolo26m` | 11.6M      | 142 ms      | **Recommended for balance**               |
+| `yolo26l` | 14.1M      | 265 ms      | High-accuracy workstations                |
+| `yolo26x` | 29.6M      | 410 ms      | Research-only (overkill for most clinics) |
 
 ### 2. **Augmentation Strategies** (From `hyperparameters.json`)
 
@@ -233,7 +233,7 @@ When `--tune` is enabled, Step 1 systematically evaluates:
 ```json
 {
   "experiment_12": {
-    "model": "yolo11m-cls.pt",
+    "model": "yolo26m-cls.pt",
     "hparams": "DermAug",
     "top1_accuracy": 0.921,
     "melanoma_recall": 0.96,
@@ -286,11 +286,11 @@ predictions — rendering it clinically useless.**
 
 | Model   | Aug      | Top-1 Acc | Melanoma Recall | Nevus Precision | Latency  | Verdict                |
 |---------|----------|-----------|-----------------|-----------------|----------|------------------------|
-| yolo11n | LightAug | 88.2%     | 82.1%           | **94.3%**       | **45ms** | ❌ Unsafe — low recall  |
-| yolo11m | DermAug  | **92.1%** | **96.3%**       | 89.2%           | 142ms    | ✅ **Deploy candidate** |
-| yolo11x | HeavyAug | 93.7%     | 91.2%           | 92.1%           | 410ms    | ⚠️ Too slow for clinic |
+| yolo26n | LightAug | 88.2%     | 82.1%           | **94.3%**       | **45ms** | ❌ Unsafe — low recall  |
+| yolo26m | DermAug  | **92.1%** | **96.3%**       | 89.2%           | 142ms    | ✅ **Deploy candidate** |
+| yolo26x | HeavyAug | 93.7%     | 91.2%           | 92.1%           | 410ms    | ⚠️ Too slow for clinic |
 
-**Action**: Deploy yolo11m-DermAug; collect more amelanotic melanoma cases for next iteration.
+**Action**: Deploy yolo26m-DermAug; collect more amelanotic melanoma cases for next iteration.
 
 ---
 

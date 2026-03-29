@@ -58,11 +58,11 @@ DEFAULT_YOLO_HPARAMS = {
 }
 
 DEFAULT_YOLO_MODELS_CLASSIFICATION = [
-  "yolo11n-cls.pt",
-  "yolo11s-cls.pt",
-  "yolo11m-cls.pt",
-  "yolo11l-cls.pt",
-  "yolo11x-cls.pt",
+  "yolo26n-cls.pt",
+  "yolo26s-cls.pt",
+  "yolo26m-cls.pt",
+  "yolo26l-cls.pt",
+  "yolo26x-cls.pt",
 ]
 
 # Ensure all prints flush by default to make logs appear promptly.
@@ -159,9 +159,9 @@ def LoadValidateHyperParams(hparamsFile):
 def LoadModelsList(filePath: str):
   '''Load a list of model names from a JSON or YAML file.
   Supports these shapes:
-    - ["yolo11n-cls.pt", "yolo11s-cls.pt", "yolo11m-cls.pt"].
+    - ["yolo26n-cls.pt", "yolo26s-cls.pt", "yolo26m-cls.pt"].
     - {"models": [ ... ]}.
-    - [{"model": "yolo11n-cls.pt"}, {"name": "yolo11s-cls.pt"}].
+    - [{"model": "yolo26n-cls.pt"}, {"name": "yolo26s-cls.pt"}].
   Returns a list of strings or None if loading failed.
   '''
   # Return None when no file path was provided.

@@ -1,14 +1,14 @@
-# 🌐 YOLO11 Universal Image Classification Pipeline
+# 🌐 YOLO26 Universal Image Classification Pipeline
 
 [![Repo Size](https://img.shields.io/github/repo-size/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher?style=flat-square)](https://github.com/HossamBalaha)
 [![Python](https://img.shields.io/badge/python-3.8%2B-blue?style=flat-square)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.7-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Ultralytics YOLO11](https://img.shields.io/badge/Model-YOLO11-brightgreen.svg)](https://docs.ultralytics.com/models/yolov11/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.0-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Ultralytics YOLO26](https://img.shields.io/badge/Model-YOLO26-brightgreen.svg)](https://docs.ultralytics.com/models/yolo26/)
 [![Status](https://img.shields.io/badge/status-Production--Ready-brightgreen?style=flat-square)](README.md)
 [![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENSE)
 [![Support Me](https://img.shields.io/badge/Support-%E2%98%95%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://coff.ee/hossambalaha)
 
-> **A rigorously validated, end-to-end pipeline for training, evaluating, and deploying YOLO11 classification models
+> **A rigorously validated, end-to-end pipeline for training, evaluating, and deploying YOLO26 classification models
 on *any* image dataset — from CIFAR-10 to satellite imagery to medical diagnostics.**
 
 This framework provides **industrial-strength tooling** for building trustworthy classification systems, with built-in
@@ -67,13 +67,15 @@ RunPipeline.bat           # Windows
 ```bash
 # Explore before committing resources
 ./RunPipeline.sh --listHparams    # Show hyperparameter configs
-./RunPipeline.sh --listModels     # List YOLO11 variants to test
+./RunPipeline.sh --listModels     # List YOLO26 variants to test
 
 # Force-run inactive configs (for CI/debugging)
 INCLUDE_INACTIVE=1 ./RunPipeline.sh
 
-# Skip GPU steps on CPU-only machines
-./RunPipeline.sh --skipSteps 1,4  # Skip training + multi-trial
+# Skip steps
+# The POSIX/Windows launchers are configured by editing the RUN_STEP_ variables at the top of `RunPipeline.sh` / `RunPipeline.bat`.
+# For ad-hoc test runs the test runner supports `--skipSteps`, e.g.:
+#   python tests/TestPipeline.py --skipSteps 1,4
 ```
 
 > 💡 **Hardware Notes**:
@@ -85,24 +87,26 @@ INCLUDE_INACTIVE=1 ./RunPipeline.sh
 
 ## 🧩 Modular Architecture
 
-The pipeline is organized into **12 composable, domain-agnostic steps** — each a standalone module with clear
+The pipeline is organized into **15 composable, domain-agnostic steps** — each a standalone module with clear
 inputs/outputs:
 
-| Step   | Module                                                | Purpose                                   | Domain Examples                           |
-|--------|-------------------------------------------------------|-------------------------------------------|-------------------------------------------|
-| **0**  | [`Dataset Configuration`](READMEs/README_Step0.md)    | Standardize raw data → auditable metadata | Fix class typos, add acquisition metadata |
-| **1**  | [`Training & Tuning`](READMEs/README_Step1.md)        | Architecture/hyperparameter search        | YOLO11n→x sweep + augmentation strategies |
-| **2**  | [`Comprehensive Evaluation`](READMEs/README_Step2.md) | Rigorous performance profiling            | Accuracy, ECE, per-class metrics          |
-| **3**  | [`Visual Analytics`](READMEs/README_Step3.md)         | Intuitive performance visualization       | Bubble plots, calibration curves          |
-| **4**  | [`Statistical Validation`](READMEs/README_Step4.md)   | Confidence intervals, stability metrics   | 95% CIs, worst-case performance           |
-| **5**  | [`Explainability`](READMEs/README_Step5.md)           | Model reasoning transparency              | Grad-CAM++, uncertainty-aware saliency    |
-| **6**  | [`Robustness Testing`](READMEs/README_Step6.md)       | Real-world stress testing                 | Noise, blur, brightness perturbations     |
-| **7**  | [`Compression & Latency`](READMEs/README_Step7.md)    | Edge deployment optimization              | Quantization, pruning, device profiling   |
-| **8**  | [`Active Learning`](READMEs/README_Step8.md)          | Strategic data expansion                  | Uncertainty + diversity sampling          |
-| **9**  | [`Domain Adaptation`](READMEs/README_Step9.md)        | Cross-dataset generalization              | Hospital A → Hospital B transfer          |
-| **10** | [`Fairness Auditing`](READMEs/README_Step10.md)       | Bias detection & mitigation               | Subgroup disparity analysis               |
-| **11** | [`Drift Monitoring`](READMEs/README_Step11.md)        | Production stability tracking             | PSI/JSD-based covariate shift detection   |
-| **12** | [`Model Calibration`](READMEs/README_Step12.md)       | Probability reliability refinement        | Temperature/Platt/Isotonic calibration    |
+| Step   | Module                                                                     | Purpose                                    | Domain Examples                           |
+|--------|----------------------------------------------------------------------------|--------------------------------------------|-------------------------------------------|
+| **0**  | [`Dataset Configuration`](READMEs/README_Step0.md)                         | Standardize raw data → auditable metadata  | Fix class typos, add acquisition metadata |
+| **1**  | [`Training & Tuning`](READMEs/README_Step1.md)                             | Architecture/hyperparameter search         | YOLO26n→x sweep + augmentation strategies |
+| **2**  | [`Comprehensive Evaluation`](READMEs/README_Step2.md)                      | Rigorous performance profiling             | Accuracy, ECE, per-class metrics          |
+| **3**  | [`Visual Analytics`](READMEs/README_Step3.md)                              | Intuitive performance visualization        | Bubble plots, calibration curves          |
+| **4**  | [`Statistical Validation`](READMEs/README_Step4.md)                        | Confidence intervals, stability metrics    | 95% CIs, worst-case performance           |
+| **5**  | [`Explainability`](READMEs/README_Step5.md)                                | Model reasoning transparency               | Grad-CAM++, uncertainty-aware saliency    |
+| **6**  | [`Robustness Testing`](READMEs/README_Step6.md)                            | Real-world stress testing                  | Noise, blur, brightness perturbations     |
+| **7**  | [`Compression & Latency`](READMEs/README_Step7.md)                         | Edge deployment optimization               | Quantization, pruning, device profiling   |
+| **8**  | [`Active Learning`](READMEs/README_Step8.md)                               | Strategic data expansion                   | Uncertainty + diversity sampling          |
+| **9**  | [`Domain Adaptation`](READMEs/README_Step9.md)                             | Cross-dataset generalization               | Hospital A → Hospital B transfer          |
+| **10** | [`Fairness Auditing`](READMEs/README_Step10.md)                            | Bias detection & mitigation                | Subgroup disparity analysis               |
+| **11** | [`Drift Monitoring`](READMEs/README_Step11.md)                             | Production stability tracking              | PSI/JSD-based covariate shift detection   |
+| **12** | [`Model Calibration`](READMEs/README_Step12.md)                            | Probability reliability refinement         | Temperature/Platt/Isotonic calibration    |
+| **13** | [`Federated Learning & Privacy`](Step_13_FederatedLearning_and_Privacy.py) | Cross-site evaluation & privacy accounting | Federated eval, DP accounting             |
+| **14** | [`Continual Learning`](Step_14_ContinualLearning.py)                       | Incremental learning workflows             | Sequential updates, replay buffers        |
 
 > 🔗 **All detailed guides, examples, and parameter references live in the [`READMEs/`](READMEs/) folder.**
 
@@ -164,7 +168,9 @@ For non-standard datasets (e.g., medical archives with inconsistent naming):
 pip install -r requirements.txt
 
 # Manual install (if needed)
-pip install ultralytics==8.3.0 numpy scikit-learn pandas matplotlib pyyaml
+# Install a compatible Ultralytics package (see `requirements.txt` for pinned deps)
+pip install "ultralytics>=8.*" numpy scikit-learn pandas matplotlib pyyaml
+# Install PyTorch appropriate for your CUDA; example for CUDA 11.8 shown below:
 pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118  # CUDA 11.8
 pip install HMB  # Optional: advanced metrics
 ```
@@ -173,7 +179,7 @@ pip install HMB  # Optional: advanced metrics
 
 ```bash
 python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.is_available()}')"
-# Expected: PyTorch 2.3.0+, CUDA: True (for training)
+# Expected: PyTorch 2.0.0+, CUDA: True (for training)
 ```
 
 ---
@@ -212,18 +218,18 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 ## 📂 Project Structure
 
 ```
-├── README.md                 # This universal overview
-├── READMEs/                  # Detailed per-step guides
-│   ├── README_Step0.md      # Dataset Configuration
-│   ├── README_Step1.md      # Training & Tuning
-│   └── ...                   # All 12 steps (0-12)
-├── requirements.txt          # Pinned dependencies
-├── RunPipeline.sh            # POSIX launcher (auto-venv, PYTHONPATH)
-├── RunPipeline.bat           # Windows launcher
-├── Step_*.py                 # Core pipeline scripts
-├── dataset_config_*.json     # Domain-specific templates (medical, industrial)
-├── hyperparameters.json      # Tuning search space
-└── ModelsToTest.json         # YOLO11 variants to evaluate
+├── README.md                   # This universal overview
+├── READMEs/                    # Detailed per-step guides
+│   ├── README_Step0.md         # Dataset Configuration
+│   ├── README_Step1.md         # Training & Tuning
+│   └── ...                     # All step guides (0-14)
+├── requirements.txt            # Pinned dependencies
+├── RunPipeline.sh              # POSIX launcher (auto-venv, PYTHONPATH)
+├── RunPipeline.bat             # Windows launcher
+├── Step_*.py                   # Core pipeline scripts
+├── dataset_config_*.json       # Domain-specific templates (medical, industrial)
+├── hyperparameters-yolo.json   # Tuning search space
+└── ModelsToTest.json           # YOLO26 variants to evaluate
 ```
 
 ---
@@ -247,7 +253,7 @@ python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.
 This project is licensed under **CC BY-NC 4.0** — free for research and non-commercial use.  
 For commercial licensing, contact the author.
 
-> ⚠️ **Important**: YOLO11 models are provided
+> ⚠️ **Important**: YOLO26 models are provided
 > under [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) by Ultralytics. Ensure compliance with
 > both licenses.
 
@@ -255,7 +261,7 @@ For commercial licensing, contact the author.
 
 ## 🙏 Acknowledgements
 
-- **Ultralytics** for YOLO11 — the foundational model powering this pipeline
+- **Ultralytics** for YOLO26 — the foundational model powering this pipeline
 - **PyTorch** for the deep learning backbone
 - **Scikit-learn**, **NumPy**, **Pandas** for robust data science tooling
 - **HMB** for advanced metrics and utilities
@@ -270,9 +276,9 @@ For commercial licensing, contact the author.
 - **Support**: [☕ Buy Me a Coffee](https://coff.ee/hossambalaha)
 - **Citation**:
   ```bibtex
-  @software{yolo11_pipeline,
+  @software{yolo26_pipeline,
     author = {Hossam Magdy Balaha},
-    title = {YOLO11 Universal Image Classification Pipeline},
+    title = {YOLO26 Universal Image Classification Pipeline},
     year = {2026},
     url = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
   }
