@@ -79,7 +79,7 @@ jobs:
           sha256sum ReleaseArtifacts/*.zip > ReleaseArtifacts/*.zip.sha256 2>/dev/null ||             (cd ReleaseArtifacts && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
 
       - name: "Create the GitHub release"
-        uses: softprops/action-gh-release@v3
+        uses: softprops/action-gh-release@v2
         with:
           files: |
             ReleaseArtifacts/*.zip

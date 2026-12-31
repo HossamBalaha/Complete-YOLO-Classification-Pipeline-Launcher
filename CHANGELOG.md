@@ -24,13 +24,14 @@ convention: newest entries first, one section per release.
 
 - **Documentation aligned to the classification-pipeline standard**: `README.md` restructured to the full reference
   layout (introduction, author, documentation surfaces, environment setup, dataset organization, configuration guide,
-  execution instructions, the step table, the model catalog, XAI, verification gates, featured projects, support,
-  license, citation); `ARCHITECTURE.md`, `FEATURE-MATRIX.md`, and `Commands.md` expanded to the sibling project's depth
-  (design principles, artifact flow, the code-first feature inventory, the numbered command walk-through); the five
-  ReadTheDocs handbook pages (`getting-started`, `configuration`, `outputs`, `steps`, `resources`) rebuilt with the real
-  defaults and output directories; all fifteen per-step pages deepened to the per-phase standard; the governance set
-  (`CODE_OF_CONDUCT`, `CONTRIBUTING`, `DISCLAIMER`, `IP_NOTICE`, `ATTRIBUTION`, `KNOWN-ISSUES`) expanded; and the GitHub
-  Pages landing page rebuilt to the full section structure.
+  execution instructions, "Advanced Features & Architectures", "The Analysis Suite at a Glance" with one ReadTheDocs
+  link per step, XAI, verification gates, featured projects, support with the coffee QR code embedded from
+  `docs/qr-code.png`, license, citation); `ARCHITECTURE.md`, `FEATURE-MATRIX.md`, and `Commands.md` expanded to the
+  sibling project's depth (design principles, artifact flow, the code-first feature inventory, the numbered command
+  walk-through); the five ReadTheDocs handbook pages (`getting-started`, `configuration`, `outputs`, `steps`,
+  `resources`) rebuilt with the real defaults and output directories; all fifteen per-step pages deepened to the
+  per-phase standard; the governance set (`CODE_OF_CONDUCT`, `CONTRIBUTING`, `DISCLAIMER`, `IP_NOTICE`, `ATTRIBUTION`,
+  `KNOWN-ISSUES`) expanded; and the GitHub Pages landing page rebuilt to the full section structure.
 - **Launcher defaults now point at discovery, not at directories the pipeline never writes**: `STEP5_EXPL_RUN`,
   `STEP5_EXPL_INPUT_DIR`, `STEP6_MODEL`, `STEP7_MODEL`, `STEP10_PREDICTIONS`, `STEP11_PREDICTIONS`, and
   `STEP12_PREDICTIONS` ship empty so Steps 5-7 discover runs under `Step4-MultiTrial` and Steps 10-12 discover
@@ -78,6 +79,15 @@ convention: newest entries first, one section per release.
   nonexistent `Step_10_Fairness.py`, so the smoke test always failed); Step 2 passes `--outputFileName` (it passed a
   nonexistent `--output`); Step 1 no longer appends a nonexistent `--preprocessOutput`; Step 4 writes under
   `Step4-MultiTrial`; and the expected-output summary names the real directories.
+- **Launcher end-of-run summary filename**: both launchers' "Review … for best model" line referenced an undefined
+  `EVAL_OUTPUT` variable (printing an empty filename); it now reads the defined `STEP2_EVAL_OUTPUT` and prints
+  `Step2-Evaluation/EvaluationResults.csv` (verified live through the full fifteen-step harness).
+- **Windows clean-start warning**: the `.bat` OUTPUT_DIR reuse warning read the undefined `CLEAN_START` (the
+  configuration variable is `STEP1_CLEAN_START`), so the deletion warning never displayed on Windows; the `.bat` warning
+  now reads the defined variable, and every launcher reference (help text, comments, and prompts in both files) uses the
+  `STEP1_CLEAN_START` name consistently.
+- **README badge URL**: the Buy Me A Coffee badge linked to a mistyped handle (`hossammmmbalaha`); it now matches the
+  canonical `hossammbalaha` used by `.github/FUNDING.yml`, the support section, and the project site.
 - **Launcher clean-start note**: the OUTPUT_DIR reuse warning reads the defined `STEP1_CLEAN_START` variable (it tested
   an undefined `CLEAN_START`, so the deletion warning never displayed).
 - **Documentation factual corrections** (code wins): the tuning progress file is `TuningProgress.json` (not

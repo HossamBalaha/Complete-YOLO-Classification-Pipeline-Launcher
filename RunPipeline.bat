@@ -118,7 +118,7 @@ REM Beginner-friendly guidance (matches RunPipeline.sh).
 echo.
 echo "NOTE: Edit this file to configure which steps to run and dataset paths."
 echo "To enable a step set RUN_STEP_1=1 (or RUN_STEP_2..RUN_STEP_14) near the top of this file."
-echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!)."
+echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set STEP1_CLEAN_START=1 (WARNING: deletes old results!)."
 echo.
 
 REM ========================================================================
@@ -648,15 +648,15 @@ if not exist "%DATASET_PATH%" (
     echo "DATASET_PATH found: %DATASET_PATH%"
 )
 
-REM Notify about OUTPUT_DIR and CLEAN_START implications.
+REM Notify about OUTPUT_DIR and STEP1_CLEAN_START implications.
 if exist "%OUTPUT_DIR%" (
-    if "%CLEAN_START%"=="1" (
+    if "%STEP1_CLEAN_START%"=="1" (
         echo.
-        echo "NOTE: CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: %OUTPUT_DIR%"
+        echo "NOTE: STEP1_CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: %OUTPUT_DIR%"
     ) else (
         echo.
         echo "NOTE: OUTPUT_DIR already exists and may be reused/overwritten: %OUTPUT_DIR%"
-        echo "If you want a fresh start, set CLEAN_START=1 at the top of this file."
+        echo "If you want a fresh start, set STEP1_CLEAN_START=1 at the top of this file."
     )
 ) else (
     echo "OUTPUT_DIR does not exist yet and will be created when needed: %OUTPUT_DIR%"
@@ -1187,7 +1187,7 @@ echo "  - Step14/ - Continual learning and forgetting metrics."
 echo "  - Step12/ - Calibration outputs and updated predictions."
 echo.
 echo "Next steps:"
-echo "  1. Review !ACTUAL_PROJECT_DIR!/Step2-Evaluation/!EVAL_OUTPUT! for best model."
+echo "  1. Review !ACTUAL_PROJECT_DIR!/Step2-Evaluation/!STEP2_EVAL_OUTPUT! for best model."
 echo "  2. View !ACTUAL_PROJECT_DIR!/Step3-Bubble/BubblePlot.png for visual performance comparison (if generated)."
 echo "  3. Analyze !ACTUAL_PROJECT_DIR!/Step4-MultiTrial/ for multi-trial statistics (if Step 4 was run)."
 echo "  4. Inspect !ACTUAL_PROJECT_DIR!/Step5-Explainability/ for interpretation overlays and CSVs (if run)."

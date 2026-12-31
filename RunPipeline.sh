@@ -126,7 +126,7 @@ abortOrContinuePrompt() {
 echo
 echo "NOTE: Edit this file to configure which steps to run and dataset paths."
 echo "To enable a step set RUN_STEP_1=1 (or 2/3/4/5) near the top of this file."
-echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!)."
+echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set STEP1_CLEAN_START=1 (WARNING: deletes old results!)."
 echo
 
 
@@ -258,7 +258,7 @@ STEP1_INCLUDE_INACTIVE=0
 STEP1_MAX_EXPERIMENTS=3
 # RESUME_TUNING: 1 = resume tuning from progress file, 0 = start fresh.
 STEP1_RESUME_TUNING=0
-# CLEAN_START: 1 = remove existing project outputs before starting (WARNING: deletes files), 0 = keep.
+# STEP1_CLEAN_START: 1 = remove existing project outputs before starting (WARNING: deletes files), 0 = keep.
 STEP1_CLEAN_START=0
 
 # CUDA and other runtime flags.
@@ -653,15 +653,15 @@ else
     echo "DATASET_PATH found: $DATASET_PATH"
 fi
 
-# Notify about OUTPUT_DIR and CLEAN_START implications.
+# Notify about OUTPUT_DIR and STEP1_CLEAN_START implications.
 if [[ -d "$OUTPUT_DIR" ]]; then
     if [[ "$STEP1_CLEAN_START" -eq 1 ]] 2>/dev/null; then
         echo
-        echo "NOTE: CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: $OUTPUT_DIR"
+        echo "NOTE: STEP1_CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: $OUTPUT_DIR"
     else
         echo
         echo "NOTE: OUTPUT_DIR already exists and may be reused/overwritten: $OUTPUT_DIR"
-        echo "If you want a fresh start, set CLEAN_START=1 at the top of this file."
+        echo "If you want a fresh start, set STEP1_CLEAN_START=1 at the top of this file."
     fi
 else
     echo "OUTPUT_DIR does not exist yet and will be created when needed: $OUTPUT_DIR"
@@ -1295,7 +1295,7 @@ echo "  - Step13/ - Federated learning and privacy accounting reports."
 echo "  - Step14/ - Continual learning and forgetting metrics."
 echo
 echo "Next steps:"
-echo "  1. Review $ACTUAL_PROJECT_DIR/Step2-Evaluation/$EVAL_OUTPUT for best model."
+echo "  1. Review $ACTUAL_PROJECT_DIR/Step2-Evaluation/$STEP2_EVAL_OUTPUT for best model."
 echo "  2. View $ACTUAL_PROJECT_DIR/Step3-Bubble/BubblePlot.png for visual performance comparison (if generated)."
 echo "  3. Analyze $ACTUAL_PROJECT_DIR/Step4/ for robustness (if Step 4 was run)."
 echo "  4. Inspect $ACTUAL_PROJECT_DIR/Step5/ for interpretation overlays and CSVs (if run)."

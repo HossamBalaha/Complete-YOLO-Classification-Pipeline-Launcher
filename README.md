@@ -20,7 +20,7 @@
   <a href="https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/">
     <img src="https://img.shields.io/badge/project_site-GitHub_Pages-0f6cbd?logo=github" alt="Project Site">
   </a>
-  <a href="https://www.buymeacoffee.com/hossammmmbalaha">
+  <a href="https://www.buymeacoffee.com/hossammbalaha">
     <img src="https://img.shields.io/badge/Buy_Me_A_Coffee-say_thanks-FFDD00?logo=buy-me-a-coffee&logoColor=black" alt="Buy Me A Coffee">
   </a>
 </p>
@@ -40,8 +40,8 @@
 - [Dataset Organization](#dataset-organization)
 - [Configuration Guide](#configuration-guide)
 - [Execution Instructions](#execution-instructions)
-- [The 15 Steps at a Glance](#the-15-steps-at-a-glance)
-- [The Model Catalog](#the-model-catalog)
+- [Advanced Features & Architectures](#advanced-features--architectures)
+- [The Analysis Suite at a Glance](#the-analysis-suite-at-a-glance)
 - [Explainability & XAI Features](#explainability--xai-features)
 - [Verification Gates](#verification-gates)
 - [Featured Projects](#featured-projects)
@@ -322,27 +322,9 @@ The full step-by-step terminal sequence (environment, dataset, configuration, ev
 the [ReadTheDocs step pages](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/steps/)
 and in the `READMEs/` references shipped beside the scripts.
 
-## The 15 Steps at a Glance
+## Advanced Features & Architectures
 
-| Step | Script                                     | Purpose                                                     | Writes to                           |
-|------|--------------------------------------------|-------------------------------------------------------------|-------------------------------------|
-| 0    | `Step_0_GenerateConfig.py`                 | Scan a raw dataset and emit a portable `DatasetConfig.json` | `<dataset>/DatasetConfig.json`      |
-| 1    | `Step_1_Train.py`                          | Dataset preparation + training/tuning                       | `Experiments/Step1-Training/`       |
-| 2    | `Step_2_Evaluate.py`                       | Per-run metrics, ECE, failure exports                       | `Experiments/Step2-Evaluation/`     |
-| 3    | `Step_3_Visualize.py`                      | Scale-vs-metric bubble plot                                 | `Experiments/Step3-Bubble/`         |
-| 4    | `Step_4_MultiTrial.py`                     | Multi-trial statistics with confidence intervals            | `Experiments/Step4-MultiTrial/`     |
-| 5    | `Step_5_Explainability.py`                 | Grad-CAM family saliency                                    | `Experiments/Step5-Explainability/` |
-| 6    | `Step_6_Robustness.py`                     | Perturbation and corruption sweeps                          | `Experiments/Step6-Robustness/`     |
-| 7    | `Step_7_Compression.py`                    | Exports, quantization, pruning, latency                     | `Experiments/Step7-Compression/`    |
-| 8    | `Step_8_ActiveLearning.py`                 | Uncertainty + diversity selection                           | `Experiments/Step8/`                |
-| 9    | `Step_9_DomainAdaptation.py`               | Target-domain fine-tuning                                   | `Experiments/Step9/`                |
-| 10   | `Step_10_FairnessX.py`                     | Subgroup metrics and disparity                              | `Experiments/Step10/`               |
-| 11   | `Step_11_DriftDetection.py`                | PSI/JSD/KL drift                                            | `Experiments/Step11/`               |
-| 12   | `Step_12_ModelCalibration.py`              | Temperature/isotonic/beta calibration                       | `Experiments/Step12/`               |
-| 13   | `Step_13_FederatedLearning_and_Privacy.py` | Federated evaluation + DP accounting                        | `Experiments/Step13/`               |
-| 14   | `Step_14_ContinualLearning.py`             | Incremental updates, forgetting metrics                     | `Experiments/Step14/`               |
-
-## The Model Catalog
+### The model catalog
 
 | Generation | Pretrained weights     | Scratch configs          | Notes                                                      |
 |------------|------------------------|--------------------------|------------------------------------------------------------|
@@ -357,6 +339,41 @@ identifiers through one contract before any Ultralytics call: bare stems (`yolo2
 naming automatically; local `.pt` paths and torchvision backbone names pass through; unknown generations
 (`yolo13n-cls.pt`), non-classification task suffixes (`-seg`, `-pose`), and detection-only families (RT-DETR,
 YOLO-World, YOLOE, SAM) are rejected with a clear error before Ultralytics raises an opaque download failure.
+
+### The evaluation and analysis surface
+
+The pipeline automatically calculates and exports, per step: confusion matrices and per-class metrics with
+macro/micro/weighted averages (Steps 1-2), expected calibration error (Steps 2 and 12), multi-trial statistics
+with confidence intervals (Step 4), perturbation-accuracy curves across 19 corruption families (Step 6),
+size/latency trade-off tables for every export format (Step 7), per-group accuracy and disparity (Step 10),
+PSI/JSD/KL drift scores with watch/action thresholds (Step 11), five calibration methods with before/after
+reliability comparison (Step 12), per-client accuracy with differential-privacy epsilon accounting (Step 13),
+and forgetting metrics over incremental updates (Step 14).
+
+## The Analysis Suite at a Glance
+
+The pipeline includes dedicated steps for comprehensive model evaluation beyond standard accuracy — statistical
+rigor, robustness, and deep interpretability for research and production environments. **Each step has its own
+dedicated documentation page** on
+[ReadTheDocs](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/steps/):
+
+| Step                                                                                           | Script                                     | Purpose                                                     | Writes to                           |
+|------------------------------------------------------------------------------------------------|--------------------------------------------|-------------------------------------------------------------|-------------------------------------|
+| [0](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-00/)  | `Step_0_GenerateConfig.py`                 | Scan a raw dataset and emit a portable `DatasetConfig.json` | `<dataset>/DatasetConfig.json`      |
+| [1](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-01/)  | `Step_1_Train.py`                          | Dataset preparation + training/tuning                       | `Experiments/Step1-Training/`       |
+| [2](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-02/)  | `Step_2_Evaluate.py`                       | Per-run metrics, ECE, failure exports                       | `Experiments/Step2-Evaluation/`     |
+| [3](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-03/)  | `Step_3_Visualize.py`                      | Scale-vs-metric bubble plot                                 | `Experiments/Step3-Bubble/`         |
+| [4](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-04/)  | `Step_4_MultiTrial.py`                     | Multi-trial statistics with confidence intervals            | `Experiments/Step4-MultiTrial/`     |
+| [5](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-05/)  | `Step_5_Explainability.py`                 | Grad-CAM family saliency                                    | `Experiments/Step5-Explainability/` |
+| [6](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-06/)  | `Step_6_Robustness.py`                     | Perturbation and corruption sweeps                          | `Experiments/Step6-Robustness/`     |
+| [7](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-07/)  | `Step_7_Compression.py`                    | Exports, quantization, pruning, latency                     | `Experiments/Step7-Compression/`    |
+| [8](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-08/)  | `Step_8_ActiveLearning.py`                 | Uncertainty + diversity selection                           | `Experiments/Step8/`                |
+| [9](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-09/)  | `Step_9_DomainAdaptation.py`               | Target-domain fine-tuning                                   | `Experiments/Step9/`                |
+| [10](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-10/) | `Step_10_FairnessX.py`                     | Subgroup metrics and disparity                              | `Experiments/Step10/`               |
+| [11](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-11/) | `Step_11_DriftDetection.py`                | PSI/JSD/KL drift                                            | `Experiments/Step11/`               |
+| [12](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-12/) | `Step_12_ModelCalibration.py`              | Temperature/isotonic/beta calibration                       | `Experiments/Step12/`               |
+| [13](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-13/) | `Step_13_FederatedLearning_and_Privacy.py` | Federated evaluation + DP accounting                        | `Experiments/Step13/`               |
+| [14](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-14/) | `Step_14_ContinualLearning.py`             | Incremental updates, forgetting metrics                     | `Experiments/Step14/`               |
 
 ## Explainability & XAI Features
 
@@ -429,8 +446,14 @@ sponsor or not.
 
 - **[Buy Me A Coffee ☕](https://www.buymeacoffee.com/hossammbalaha)** — the funding badge rides at the top of
   this README, the project site's support section, and `.github/FUNDING.yml` (GitHub's "Sponsor this project"
-  button).
+  button). The QR code below opens the same page — scan it from a phone:
 - **[Sponsor on GitHub 💜](https://github.com/sponsors/HossamBalaha)** — the platform-native sponsorship route.
+
+<p align="center">
+  <a href="https://www.buymeacoffee.com/hossammbalaha">
+    <img src="docs/qr-code.png" alt="Scan to buy the author a coffee" width="220">
+  </a>
+</p>
 
 Other ways to support: star the repository, report issues through the issue tracker (see
 [UPDATES.md](UPDATES.md)), or cite the pipeline in your next paper using [CITATION.cff](CITATION.cff).
