@@ -10,8 +10,7 @@
 [![Support Me](https://img.shields.io/badge/Support-%E2%98%95%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://www.buymeacoffee.com/hossammbalaha)
 
 > A 15-step, end-to-end pipeline for training, evaluating, and deploying YOLO classification models on any image
-> dataset — covering every classification-capable YOLO generation: YOLO26, YOLO11, and YOLOv8 pretrained ImageNet
-> weights,
+> dataset — covering every classification-capable YOLO generation: YOLO26, YOLO11, and YOLOv8 pretrained ImageNet weights,
 > plus YOLO12 scratch configs.
 
 The framework provides industrial-strength tooling for building trustworthy classification systems:

@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_3_Visualize.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_3_Visualize.py)
+> `Step_3_Visualize.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_3_Visualize.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 

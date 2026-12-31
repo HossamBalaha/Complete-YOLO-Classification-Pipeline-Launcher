@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_13_FederatedLearning_and_Privacy.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_13_FederatedLearning_and_Privacy.py)
+> `Step_13_FederatedLearning_and_Privacy.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_13_FederatedLearning_and_Privacy.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 

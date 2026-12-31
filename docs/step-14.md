@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_14_ContinualLearning.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_14_ContinualLearning.py)
+> `Step_14_ContinualLearning.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_14_ContinualLearning.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 

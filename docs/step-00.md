@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_0_GenerateConfig.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_0_GenerateConfig.py)
+> `Step_0_GenerateConfig.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_0_GenerateConfig.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 
@@ -34,7 +33,10 @@ python Step_0_GenerateConfig.py --dataset ./data --output ./data/DatasetConfig.j
 ## Outputs
 
 The script writes `DatasetConfig.json` at the `--output` path (default: inside the dataset root), containing the class
-inventory, the file lists, and the resolved split assignments.
+inventory, the file lists, and the resolved split assignments. Worked examples of the format ship at the repository
+root — `dataset_config_template.json` (the fill-in template) plus two completed medical examples,
+`dataset_config_ct_scan.json` and `dataset_config_iq_othnccd.json` — and `python scripts/VerifyConfig.py` checks all
+three against this contract on every run.
 
 ## Configuration keys
 

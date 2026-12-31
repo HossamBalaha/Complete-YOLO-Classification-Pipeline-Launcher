@@ -30,9 +30,21 @@ convention: newest entries first, one section per release.
   importing the training stack) and `.github/scripts/CheckRepo.py` (governance surface gate), both wired into CI;
   `tools/PackageRelease.py` (deterministic release archive) and `tools/RunLintBudget.py` (the warning-budget ratchet)
   with the `.lint-warning-budget` baseline.
+- **Dataset-config fixture validation**: `scripts/VerifyConfig.py` now also validates the three shipped
+  `dataset_config_*.json` fixtures — the worked examples of the `DatasetConfig.json` contract Step 0 emits and Step 1
+  consumes — checking the required keys, the class/mapping consistency, and the train/val/test split shares, and
+  the [step-00 documentation page](docs/step-00.md) now references the three fixtures as the format's worked examples.
 
 ### Changed
 
+- **The governance gate validates the full shipped surface**: `.github/scripts/CheckRepo.py`'s required-file list grew
+  from 63 to 108 entries, organized into commented groups — the 15 step scripts and the shared `Args.py`, the `utils/`
+  modules, the test suite with `pytest.ini`, the 16 per-step reference `READMEs/`, the three dataset-config fixtures,
+  and the root `robots.txt` join the previously covered governance, configuration, documentation, and workflow files as
+  fail-the-build files, and the placeholder scan now also covers the 16 per-step reference READMEs.
+- **Documentation vocabulary**: two inflated-vocabulary markers were replaced with precise wording (the step-04 page's
+  "robust reported number" became "trustworthy reported number", and `READMEs/README_Step1.md`'s "comprehensive tuning"
+  became "the tuning sweep").
 - **HMB Helpers 0.8.0 migration**: the retired umbrella `HMB.Utils` module imports moved to the 0.8.0 layout —
   `DumpJsonFile`/`SaveYaml`/`WritePickleFile` from `HMB.SerializationHelper`, `GroupImagesByClass`/
   `SelectBalancedImages` from `HMB.ImagesHelper`, `EnsureCUDAAvailable` from `HMB.GPUHelper` (relocated from

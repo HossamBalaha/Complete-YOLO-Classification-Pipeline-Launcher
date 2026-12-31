@@ -6,8 +6,10 @@ placeholder left behind, or a stray bytecode file fails the build loudly
 instead of shipping to the public repository.
 
 Checks:
-  1. Required files exist (the root governance files, the model and
-     hyperparameter configuration surface, the ReadTheDocs sources, the
+  1. Required files exist (the root governance files, the 15 step scripts
+     and the shared argument surface, the shared utils and the test suite,
+     the per-step reference READMEs, the model, hyperparameter, and
+     dataset configuration surface, the ReadTheDocs sources, the
      project-site bundle, and the workflow definitions).
   2. Every YAML file that must parse does parse (CITATION.cff, every
      workflow under .github/workflows/, .github/dependabot.yml,
@@ -30,8 +32,9 @@ from pathlib import Path
 # Resolve the repository root as the parent of the .github folder.
 RepoRoot = Path(__file__).resolve().parents[2]
 
-# Define the governance files that must exist in every release.
+# Define the files that must exist in every release.
 RequiredFiles = [
+  # The root governance files.
   "README.md",
   "CHANGELOG.md",
   "CONTRIBUTING.md",
@@ -51,10 +54,61 @@ RequiredFiles = [
   ".lint-warning-budget",
   ".readthedocs.yaml",
   "requirements.txt",
+  "robots.txt",
+  # The step scripts (the whole engine) and the shared argument surface.
+  "Args.py",
+  "Step_0_GenerateConfig.py",
+  "Step_1_Train.py",
+  "Step_2_Evaluate.py",
+  "Step_3_Visualize.py",
+  "Step_4_MultiTrial.py",
+  "Step_5_Explainability.py",
+  "Step_6_Robustness.py",
+  "Step_7_Compression.py",
+  "Step_8_ActiveLearning.py",
+  "Step_9_DomainAdaptation.py",
+  "Step_10_FairnessX.py",
+  "Step_11_DriftDetection.py",
+  "Step_12_ModelCalibration.py",
+  "Step_13_FederatedLearning_and_Privacy.py",
+  "Step_14_ContinualLearning.py",
+  # The shared code and the test suite.
+  "utils/__init__.py",
+  "utils/Utils.py",
+  "utils/SimpleUtils.py",
+  "utils/InputValidation.py",
+  "utils/LoggerConfigurator.py",
+  "tests/__init__.py",
+  "tests/Test_Utils.py",
+  "tests/TestPipeline.py",
+  "pytest.ini",
+  # The per-step reference READMEs shipped beside the scripts.
+  "READMEs/README_Step0.md",
+  "READMEs/README_Step1.md",
+  "READMEs/README_Step2.md",
+  "READMEs/README_Step3.md",
+  "READMEs/README_Step4.md",
+  "READMEs/README_Step5.md",
+  "READMEs/README_Step6.md",
+  "READMEs/README_Step7.md",
+  "READMEs/README_Step8.md",
+  "READMEs/README_Step9.md",
+  "READMEs/README_Step10.md",
+  "READMEs/README_Step11.md",
+  "READMEs/README_Step12.md",
+  "READMEs/README_Step13.md",
+  "READMEs/README_Step14.md",
+  "READMEs/README_Suggestions.md",
+  # The model, hyperparameter, and dataset configuration surface.
   "ModelsToTest.json",
   "hyperparameters-yolo.json",
+  "dataset_config_template.json",
+  "dataset_config_ct_scan.json",
+  "dataset_config_iq_othnccd.json",
+  # The launchers.
   "RunPipeline.sh",
   "RunPipeline.bat",
+  # The ReadTheDocs sources and the project-site bundle.
   "docs/index.html",
   "docs/index.md",
   "docs/getting-started.md",
@@ -83,6 +137,7 @@ RequiredFiles = [
   "docs/robots.txt",
   "docs/sitemap.xml",
   "docs/qr-code.png",
+  # The tooling and the repository automation.
   "scripts/VerifyConfig.py",
   "tools/RunLintBudget.py",
   "tools/PackageRelease.py",
@@ -113,6 +168,22 @@ MarkdownFiles = [
   "FEATURE-MATRIX.md",
   "ARCHITECTURE.md",
   "Commands.md",
+  "READMEs/README_Step0.md",
+  "READMEs/README_Step1.md",
+  "READMEs/README_Step2.md",
+  "READMEs/README_Step3.md",
+  "READMEs/README_Step4.md",
+  "READMEs/README_Step5.md",
+  "READMEs/README_Step6.md",
+  "READMEs/README_Step7.md",
+  "READMEs/README_Step8.md",
+  "READMEs/README_Step9.md",
+  "READMEs/README_Step10.md",
+  "READMEs/README_Step11.md",
+  "READMEs/README_Step12.md",
+  "READMEs/README_Step13.md",
+  "READMEs/README_Step14.md",
+  "READMEs/README_Suggestions.md",
 ]
 
 

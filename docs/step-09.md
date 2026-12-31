@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_9_DomainAdaptation.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_9_DomainAdaptation.py)
+> `Step_9_DomainAdaptation.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_9_DomainAdaptation.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 

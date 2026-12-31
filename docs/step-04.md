@@ -2,8 +2,7 @@
 
 > Script: [
 >
-> `Step_4_MultiTrial.py`]
-> (https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_4_MultiTrial.py)
+> `Step_4_MultiTrial.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_4_MultiTrial.py)
 > · Configuration: the launcher variables and CLI flags below · Prerequisites: a trained run's artifacts where the
 > step consumes them.
 
@@ -11,7 +10,7 @@
 
 Step 4 repeats the full training N times (`--numTrials`) with independent dataset re-preparation and seeds, then
 aggregates mean metrics with confidence intervals and writes the weighted-metrics CSV. The multi-trial protocol is what
-separates a robust reported number from a single lucky seed.
+separates a trustworthy reported number from a single lucky seed.
 
 ## When to run it
 
