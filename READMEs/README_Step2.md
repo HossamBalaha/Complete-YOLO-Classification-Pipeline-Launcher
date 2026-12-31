@@ -1,252 +1,62 @@
-# Step 2 — Comprehensive Model Evaluation (Comprehensive Guide)
+# Step 2 — Evaluation and Metrics Aggregation
 
-This document provides a complete, production-ready reference for `Step_2_Evaluate.py` — a **rigorous, multi-metric
-validation module** that quantifies model performance across accuracy, robustness, calibration, and failure modes. This
-is the *foundation* for all downstream steps and clinical deployment decisions.
+> **TL;DR** — This page is the extended reference for `Step_2` (`Step_2.py`): what it does, when to run it, the command,
+> all 9 flags with their defaults, and the artifacts it writes. The one-screen version lives in `docs/step-02.md`; the
+> full pipeline map lives in the repository README.
 
-> 🔔 **Key Philosophy**:  
-> *“If you haven’t measured it, you can’t improve it — and you certainly can’t deploy it.”*  
-> In medical AI, evaluation isn’t a checkbox — it’s the evidence base for clinical safety and efficacy.
+## What the step does
 
----
+Walks the run directories produced by Step 1 (or the tuning sweep), evaluates each model, and aggregates the per-run
+metrics into one CSV. With `--ece` the pass also computes the expected calibration error; with `--exportFailures` it
+exports the misclassified images for review; with `--heavy` it enables the extended metrics set.
 
-## 📌 When & Why to Use This Step
+## When to run it
 
-| Stage                                          | Purpose                                                          | Why Step 2 Fits Here                                                            |
-|------------------------------------------------|------------------------------------------------------------------|---------------------------------------------------------------------------------|
-| ✅ **After model training/tuning (Step 1)**     | You have candidate models — now measure their *true* performance | Training metrics (e.g., train loss) are poor proxies for real-world performance |
-| ✅ **Before any advanced analysis (Steps 3–8)** | All downstream steps depend on reliable evaluation metrics       | Garbage in → garbage out: flawed evaluation invalidates all subsequent steps    |
-| ✅ **For regulatory submissions (FDA, CE)**     | Requires comprehensive performance characterization              | Step 2 generates auditable, standardized metrics required for SaMD approval     |
-| ⚠️ **Not before training is complete**         | Evaluating incomplete models wastes resources                    | Always ensure training converged first (check Step 1 logs).                     
+After every training or tuning round, and before any step that ranks or consumes run metrics (Steps 3, 4, 5, 6, 7).
 
-> 💡 **Bottom Line**: Step 2 answers:  
-> *“How well does this model *actually* perform on unseen data — and where does it fail?”*
-
----
-
-## ✅ Core Benefits
-
-| Benefit                            | Mechanism                                                            | Impact                                                                         |
-|------------------------------------|----------------------------------------------------------------------|--------------------------------------------------------------------------------|
-| **📊 Multi-metric profiling**      | Accuracy, F1, precision, recall, ECE, confusion matrices             | Reveals hidden weaknesses (e.g., high accuracy but poor recall for malignancy) |
-| **🔍 Failure mode analysis**       | Export misclassified samples to CSV for root-cause analysis          | Enables targeted data collection (Step 8) and augmentation fixes               |
-| **🛡️ Calibration quantification** | Expected Calibration Error (ECE) + reliability curves                | Critical for clinical trust: “95% confident” should mean 95% accurate          |
-| **📈 Standardized benchmarking**   | Aggregates runs → `EvaluationResults.csv` + `EvaluationSummary.json` | Enables fair comparisons across architectures/hyperparameters                  |
-| **📜 Auditability & compliance**   | Machine-readable results + human-readable summary                    | Meets FDA AI/ML SaMD requirements for performance documentation                |
-
----
-
-## 🧠 Supported Evaluation Modes
-
-Step 2 operates in two tiers — select based on your needs:
-
-### 📏 **Light Evaluation** (Default, `--heavy False`)
-
-- **Metrics**: Top-1/Top-3 accuracy, latency, model size
-- **Speed**: ~5–10 sec/run
-- **Use case**: Quick iteration during development
-
-### 📊 **Heavy Evaluation** (`--heavy --ece --exportFailures`)
-
-- **All light metrics PLUS**:
-    - Per-class precision/recall/F1
-    - Confusion matrix (with figure)
-    - Expected Calibration Error (ECE)
-    - Misclassified samples export (`failures.csv`)
-    - Reliability diagrams (if `--ece`)
-- **Speed**: ~30–60 sec/run
-- **Use case**: Final validation, regulatory submissions, clinical review
-
-> 📝 **Critical Note**:  
-> **Always use heavy evaluation for clinical models** — light evaluation misses critical failure modes.
-
----
-
-## ⚙️ Full Parameter Reference
-
-| Argument           | Type   | Default                   | Description                           | Best Practice                                                      |
-|--------------------|--------|---------------------------|---------------------------------------|--------------------------------------------------------------------|
-| `--project`        | `str`  | `"Experiments"`           | Root project directory                | Keep consistent with Step 1                                        |
-| `--subset`         | `str`  | `"tuning"`                | Run subset: `tuning`, `runs`, `all`   | `"tuning"` for hyperparameter sweeps; `"all"` for final comparison |
-| `--split`          | `str`  | `"test"`                  | Evaluation split: `"test"` or `"val"` | ✅ **Always use `"test"`** for unbiased final metrics               |
-| `--outputFileName` | `str`  | `"EvaluationResults.csv"` | Output CSV name                       | Explicitly version (e.g., `Eval_v2_2025.csv`)                      |
-| `--figuresDir`     | `str`  | `"EvaluationFigures"`     | Confusion matrix output folder        | Set to `Figures` for publication-ready plots                       |
-| `--heavy`          | `flag` | `False`                   | Enable deep metrics                   | ✅ **Enable for clinical models**                                   |
-| `--ece`            | `flag` | `False`                   | Compute Expected Calibration Error    | ✅ **Mandatory for medical AI**                                     |
-| `--exportFailures` | `flag` | `False`                   | Export misclassifications to CSV      | ✅ **Enable to drive Step 8 Active Learning**                       |
-| `--failFast`       | `flag` | `False`                   | Stop on first error                   | Use during debugging; disable for full runs                        |
-
-> 💡 **Pro Tip**: Always run with:  
-> `--heavy --ece --exportFailures --split test` for clinical validation.
-
----
-
-## 🚀 Usage Examples (Directly from Code)
-
-Validated against the script’s implementation:
-
-### 🔬 Quick Development Check
+## How to run it
 
 ```bash
-# Light evaluation on tuning runs
-python Step_2_Evaluate.py --project "Test" --subset "tuning"
+python Step_2_Evaluate.py --project Experiments --subset tuning --split test --outputFileName EvaluationResults.csv
 ```
 
-### 📊 Clinical Validation (Recommended)
+Or through the launcher: set `RUN_STEP_2=1` in the CONFIGURATION section of `RunPipeline.sh` (Linux/macOS) or
+`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the exact command first.
 
-```bash
-# Heavy evaluation on test set with failure analysis
-python Step_2_Evaluate.py \
-  --project "Test" \
-  --subset "tuning" \
-  --split "test" \
-  --heavy \
-  --ece \
-  --exportFailures \
-  --figuresDir "Figures" \
-  --output "ClinicalValidation.csv"
-```
+## Outputs
 
-### 📈 Publication-Ready Analysis
+| Artifact                 | Content                                               |
+|--------------------------|-------------------------------------------------------|
+| `EvaluationResults.csv`  | The per-run metrics table every ranking step consumes |
+| `EvaluationSummary.json` | The machine-readable evaluation summary               |
+| `EvaluationFigures/`     | The per-run figures (confusion matrices, curves)      |
 
-```bash
-# Full evaluation + figures for all runs
-python Step_2_Evaluate.py \
-  --project "Test" \
-  --subset "all" \
-  --split "test" \
-  --heavy \
-  --ece \
-  --exportFailures \
-  --figuresDir "paper/figures" \
-  --output "paper/EvaluationResults.csv"
-```
+## Flags
 
-### 🛠️ Debugging Workflow
+| Flag               | Default                 | Meaning                                                                                                                                                                                              |
+|--------------------|-------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `--project`        | 'Experiments'           | Project directory containing experiment runs. Step_2_Evaluate.py will scan run subfolders (and Tuning) to find weights and args.yaml. Use this to target a specific project when aggregating metrics |
+| `--subset`         | 'tuning'                | Which runs to evaluate: 'tuning' inspects Tuning/*, 'runs' inspects top-level run folders, 'all' searches both. Controls the search scope used by utils.DiscoverRunDirs                              |
+| `--split`          | 'test'                  | Dataset split to evaluate on (test or val). The evaluation code will look under the dataset root for the chosen split folder                                                                         |
+| `--outputFileName` | 'EvaluationResults.csv' | Filename for the aggregated evaluation CSV written under the project folder. Contains per-run metrics (Weighted Average, Top-1, etc.) used by Step_3 visualization                                   |
+| `--failFast`       | required                | Stop the evaluation run on the first error encountered. Useful during debugging, but for production runs leave unset to collect all available results                                                |
+| `--figuresDir`     | 'EvaluationFigures'     | Directory name (under each run folder) to save confusion matrix, ROC and PRC figures. If omitted the default 'EvaluationFigures' is used                                                             |
+| `--heavy`          | required                | Enable heavy evaluation: compute per-class metrics, calibration curves and additional figures. This increases runtime but provides richer diagnostic outputs                                         |
+| `--exportFailures` | required                | Export misclassified samples for inspection into Failures_<split>.csv under each run. Useful for qualitative error analysis                                                                          |
+| `--ece`            | required                | Compute Expected Calibration Error (ECE) when probability vectors are available in predictions. Requires the model to emit per-class probabilities (Ultralytics classification)                      |
 
-```bash
-# Fail fast on errors during development
-python Step_2_Evaluate.py \
-  --project "Test" \
-  --subset "tuning" \
-  --failFast
-```
+## Notes and limits
 
-> 📌 **Clinical Recommendation**: Always use `--split test` — val set metrics are optimistically biased.
+`--subset` selects which run family to walk (single runs or the tuning sweep); `--split` selects the evaluation split;
+`--failFast` stops at the first failing run so a broken run does not poison the aggregate.
 
----
+## Downstream
 
-## 📂 What the Script Outputs
+| Consumer                        | What it reads from this step                         |
+|---------------------------------|------------------------------------------------------|
+| Steps that rank or compare runs | The CSVs and run directories this step writes        |
+| The interpretation steps        | The run artifacts under the project's step directory |
+| The reports                     | The JSON summaries and figures this step emits       |
 
-| File                     | Format                        | Purpose                                                              | Critical Notes                                     |
-|--------------------------|-------------------------------|----------------------------------------------------------------------|----------------------------------------------------|
-| `EvaluationResults.csv`  | CSV                           | **Master metrics table**: accuracy, latency, ECE, etc. for all runs  | Import into Excel/R for analysis; input for Step 3 |
-| `EvaluationSummary.json` | JSON                          | Aggregated stats + top-5 models + failures                           | Machine-readable for dashboards                    |
-| `failures.csv`           | CSV *(if `--exportFailures`)* | Misclassified samples: `imagePath, trueClass, predClass, confidence` | Drives Step 8 Active Learning prioritization       |
-| `confusion_matrix.png`   | PNG *(if `--heavy`)*          | Visual confusion matrix per run                                      | Ready for reports/presentations                    |
-| `runName/figures/`       | Folder                        | Per-run figures (CM, calibration if `--ece`)                         | Enables deep dive into individual models           |
-
-> 📝 **Key Insight**: `EvaluationResults.csv` is the **single source of truth** for model selection.
-
----
-
-## 📊 Interpreting `EvaluationResults.csv`: Clinical Decision Framework
-
-### 1. **Primary Metrics (Must-Have)**
-
-| Column            | Clinical Significance                                                   |
-|-------------------|-------------------------------------------------------------------------|
-| `top1_accuracy`   | Overall correctness — but insufficient alone                            |
-| `melanoma_recall` | % of true melanomas correctly identified — **critical safety metric**   |
-| `nevus_precision` | % of predicted nevi that are truly benign — avoids unnecessary biopsies |
-| `ece`             | Expected Calibration Error — **must be <0.1 for clinical use**          |
-| `latency_ms`      | Inference speed — affects clinical workflow                             |
-
-### 2. **Red Flags (Automatic Rejection)**
-
-- ❌ `melanoma_recall < 0.90` → Misses >10% of malignancies
-- ❌ `ece > 0.15` → Dangerously overconfident predictions
-- ❌ High `nevus → melanoma` errors → Unnecessary patient anxiety/procedures
-- ❌ `latency_ms > 500` → Disrupts clinical workflow (for real-time use)
-
-### 3. **Failure Analysis (`failures.csv`)**
-
-```csv
-imagePath,trueClass,predClass,confidence
-test/Melanoma/img_042.jpg,Melanoma,Nevus,0.87
-test/Nevus/img_119.jpg,Nevus,Melanoma,0.92
-```
-
-→ **Action triggers**:
-
-- Cluster misclassifications by pattern (e.g., “all missed melanomas are amelanotic”)
-- Feed hardest cases to Step 8 Active Learning
-
----
-
-## 🔄 Workflow: Evaluation Process
-
-```mermaid
-graph TD
-A["Trained Models from Step 1"] --> B{"Evaluation Mode?"}
-B -->|"Light"| C1["Measure:<br>accuracy, latency, size"]
-B -->|"Heavy"| C2["Measure all metrics +<br>confusion matrix, ECE"]
-C2 --> D["Export failures.csv<br>(if --exportFailures)"]
-C2 --> E["Generate figures/<br>confusion_matrix.png"]
-C1 & C2 --> F["Aggregate -&gt;<br>EvaluationResults.csv"]
-F --> G["Top-5 ranking +<br>EvaluationSummary.json"]
-G --> H["Clinical decision:<br>Deploy? Retrain? Collect data?"]
-```
-
-> 🔁 **Note**: All evaluation uses **deterministic seeds** — results are reproducible.
-
----
-
-## ⚠️ Critical Cautions & Best Practices
-
-| Risk                         | Mitigation                                                |
-|------------------------------|-----------------------------------------------------------|
-| **Val set evaluation**       | Overestimates performance due to tuning leakage           | ✅ **Always use `--split test`** for final metrics |
-| **Ignoring class imbalance** | High accuracy but poor minority-class performance         | ✅ Check per-class recall/precision — melanoma recall is non-negotiable |
-| **ECE without context**      | ECE=0.05 is good for ImageNet but may be poor for medical | ✅ Compare to clinical requirements (e.g., FDA guidance) |
-| **No failure analysis**      | Blind to systematic errors                                | ✅ **Always run `--exportFailures`** for clinical models |
-| **Single-run evaluation**    | Vulnerable to split bias                                  | ✅ Follow with Step 4 (Multi-Trial) for statistical confidence |
-
-> 📌 **Golden Rule for Medical AI**:  
-> **If melanoma recall is not >95% *and* ECE < 0.1, the model is not safe for clinical use — regardless of overall
-accuracy.**
-
----
-
-## 🛡️ Recommended Evaluation Workflow
-
-1. **After Step 1 training**: Run light evaluation (`--subset tuning`) for quick feedback.
-2. **For top candidates**: Run heavy evaluation (`--heavy --ece --exportFailures --split test`).
-3. **Analyze `EvaluationResults.csv`**:
-    - ✅ Proceed if: `melanoma_recall ≥ 0.95`, `ece ≤ 0.10`, `latency ≤ 200ms`
-    - ⚠️ Investigate if: any class recall < 0.90 or ECE > 0.12
-    - ❌ Reject if: `melanoma_recall < 0.90` or ECE > 0.15
-4. **Review `failures.csv`**: Prioritize patterns for Step 8 Active Learning.
-5. **Document**: Include top metrics and failure analysis in validation report.
-
----
-
-## 📈 Example Clinical Interpretation
-
-| Model             | Top-1 Acc | Melanoma Recall | Nevus Precision | ECE      | Verdict                          |
-|-------------------|-----------|-----------------|-----------------|----------|----------------------------------|
-| yolov8m-LightAug  | 92.1%     | **96.3%**       | 89.2%           | 0.08     | ✅ **Deploy candidate**           |
-| resnet50-HeavyAug | 93.7%     | 88.1%           | **94.5%**       | 0.12     | ⚠️ Unsafe — misses 12% melanomas |
-| yolov8n-Baseline  | 89.3%     | 91.2%           | 85.7%           | **0.05** | ⚠️ Low accuracy — needs tuning   |
-
-**Action**: Deploy yolov8m-LightAug; collect more amelanotic melanoma cases (from `failures.csv`) for next iteration.
-
----
-
-## 📚 References & Next Steps
-
-- **After evaluation**:  
-  → **Step 3 (Visualization)**: Create bubble plots + calibration curves for review  
-  → **Step 4 (Multi-Trial)**: Quantify stability of top candidates  
-  → **Step 5 (Explainability)**: Verify top models attend to lesions, not artifacts  
-  → **Step 8 (Active Learning)**: Prioritize collecting hard examples from `failures.csv`
+The script reference: [
+`Step_2.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_2.py).

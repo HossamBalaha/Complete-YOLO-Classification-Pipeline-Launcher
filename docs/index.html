@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html data-theme="light" lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta content="width=device-width, initial-scale=1" name="viewport">
+  <title>Complete YOLO Classification Pipeline Launcher | Hossam Balaha</title>
+  <meta
+      content="Official project site for the Complete YOLO Classification Pipeline Launcher by Hossam Magdy Balaha — a 15-step end-to-end pipeline for training, evaluating, and deploying YOLO classification models (YOLO26, YOLO11, YOLOv8, YOLO12) on any image dataset."
+      name="description">
+  <meta content="Hossam Magdy Balaha" name="author">
+  <meta
+      content="YOLO, image classification, Ultralytics, YOLO26, YOLO12, deep learning, PyTorch, fairness, explainability"
+      name="keywords">
+  <meta content="Complete YOLO Classification Pipeline Launcher" property="og:title">
+  <meta content="A 15-step end-to-end pipeline for YOLO classification models on any image dataset."
+        property="og:description">
+  <meta content="website" property="og:type">
+  <meta content="https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/" property="og:url">
+  <meta content="Complete YOLO Classification Pipeline Launcher" property="og:site_name">
+  <meta content="summary_large_image" name="twitter:card">
+  <meta content="Complete YOLO Classification Pipeline Launcher" name="twitter:title">
+  <meta content="A 15-step end-to-end pipeline for YOLO classification models on any image dataset."
+        name="twitter:description">
+  <link
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>📷</text></svg>"
+      rel="icon">
+  <link href="https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/" rel="canonical">
+  <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@type": "SoftwareApplication",
+      "name": "Complete YOLO Classification Pipeline Launcher",
+      "applicationCategory": "Scientific Application",
+      "operatingSystem": "Linux, Windows, macOS",
+      "author": {
+        "@type": "Person",
+        "name": "Hossam Magdy Balaha",
+        "url": "https://hossambalaha.github.io/"
+      },
+      "url": "https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+    }
+  </script>
+  <style>
+    :root {
+      --maxw: 62rem;
+      --bg: #f6f8fb;
+      --card: #fff;
+      --line: #d8e2ee;
+      --text: #1b2534;
+      --muted: #5b6b83;
+      --accent: #0d9488;
+      --accent-soft: rgba(13, 148, 136, 0.1);
+      --shadow: 0 18px 40px rgba(23, 42, 74, 0.12);
+    }
+
+    html[data-theme="dark"] {
+      --bg: #0b1220;
+      --card: #131d31;
+      --line: #22304d;
+      --text: #dde6f2;
+      --muted: #93a4c0;
+      --accent: #2dd4bf;
+      --accent-soft: rgba(45, 212, 191, 0.12);
+      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+    }
+
+    *, *::before, *::after {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+
+    .wrap {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 0 1.25rem;
+    }
+
+    header.site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: rgba(246, 248, 251, 0.94);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    html[data-theme="dark"] header.site-header {
+      background: rgba(11, 18, 32, 0.92);
+    }
+
+    .header-inner {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.7rem 0;
+      gap: 0.75rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      font-weight: 700;
+      color: var(--text);
+      text-decoration: none;
+      font-size: 1rem;
+    }
+
+    nav a {
+      color: var(--muted);
+      text-decoration: none;
+      margin-left: 0.9rem;
+      font-size: 0.93rem;
+    }
+
+    nav a:hover {
+      color: var(--accent);
+    }
+
+    .hero {
+      padding: 3.2rem 0 2.4rem;
+      text-align: center;
+      background: radial-gradient(900px 380px at 50% -10%, var(--accent-soft), transparent 60%);
+    }
+
+    .hero h1 {
+      font-size: clamp(1.7rem, 5vw, 2.6rem);
+      margin: 0.4rem 0 0.8rem;
+    }
+
+    .kicker {
+      display: inline-block;
+      font-size: 0.8rem;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      font-weight: 700;
+    }
+
+    .hero p {
+      color: var(--muted);
+      max-width: 44rem;
+      margin: 0 auto;
+    }
+
+    .btn-row {
+      margin-top: 1.4rem;
+      display: flex;
+      gap: 0.75rem;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .btn {
+      display: inline-block;
+      padding: 0.6rem 1.2rem;
+      border-radius: 10px;
+      text-decoration: none;
+      font-weight: 600;
+      font-size: 0.95rem;
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+    }
+
+    .btn-primary {
+      background: var(--accent);
+      color: #fff;
+      border-color: var(--accent);
+    }
+
+    section {
+      padding: 2rem 0;
+    }
+
+    h2 {
+      font-size: 1.45rem;
+      margin: 0 0 1rem;
+    }
+
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 1rem 1.15rem;
+      box-shadow: var(--shadow);
+    }
+
+    .card h3 {
+      margin: 0 0 0.35rem;
+      font-size: 1.03rem;
+    }
+
+    .card p {
+      color: var(--muted);
+      margin: 0;
+      font-size: 0.92rem;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      overflow: hidden;
+      font-size: 0.92rem;
+    }
+
+    th, td {
+      text-align: left;
+      padding: 0.55rem 0.8rem;
+      border-bottom: 1px solid var(--line);
+    }
+
+    th {
+      background: var(--accent-soft);
+    }
+
+    .footer-note {
+      color: var(--muted);
+      font-size: 0.88rem;
+    }
+
+    footer.site-footer {
+      border-top: 1px solid var(--line);
+      padding: 1.6rem 0;
+    }
+
+    .support {
+      display: flex;
+      gap: 1.2rem;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+    }
+
+    .support img {
+      width: 132px;
+      height: 132px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    #theme-toggle {
+      border: 1px solid var(--line);
+      background: var(--card);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 0.3rem 0.6rem;
+      cursor: pointer;
+      font-size: 0.85rem;
+    }
+  </style>
+</head>
+<body>
+<header class="site-header">
+  <div class="wrap header-inner">
+    <a class="brand" href="#">📷 YOLO Classification Pipeline</a>
+    <nav aria-label="Primary">
+      <a href="#steps">Steps</a>
+      <a href="#models">Models</a>
+      <a href="#docs">Docs</a>
+      <a href="#cite">Cite</a>
+      <a href="#support">Support</a>
+    </nav>
+    <button aria-label="Toggle color theme" id="theme-toggle" type="button">Theme</button>
+  </div>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="wrap">
+      <span class="kicker">One launcher · fifteen steps · any YOLO classifier</span>
+      <h1>Complete YOLO Classification Pipeline Launcher</h1>
+      <p>A production-grade, end-to-end pipeline for training, evaluating, and deploying YOLO classification models on
+        any image dataset — from plant diseases to medical diagnostics — with statistical validation, fairness auditing,
+        explainability, robustness, compression, drift, calibration, federated, and continual learning built in.</p>
+      <div class="btn-row">
+        <a class="btn btn-primary" href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+           rel="noopener" target="_blank">GitHub Repository</a>
+        <a class="btn" href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/" rel="noopener"
+           target="_blank">ReadTheDocs</a>
+        <a class="btn" href="#steps">The 15 Steps</a>
+      </div>
+    </div>
+  </section>
+
+  <section id="steps">
+    <div class="wrap">
+      <span class="kicker">The workflow</span>
+      <h2>Fifteen steps, one command</h2>
+      <table>
+        <thead>
+        <tr>
+          <th>Step</th>
+          <th>What it does</th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr>
+          <td>0 — Dataset config</td>
+          <td>Scan a raw dataset and emit a portable DatasetConfig.json</td>
+        </tr>
+        <tr>
+          <td>1 — Train &amp; tune</td>
+          <td>Prepare the dataset and train/tune YOLO classifiers</td>
+        </tr>
+        <tr>
+          <td>2 — Evaluate</td>
+          <td>Per-run metrics, confusion matrices, ECE, failure exports</td>
+        </tr>
+        <tr>
+          <td>3 — Visualize</td>
+          <td>Scale-vs-metric bubble plot with config coloring</td>
+        </tr>
+        <tr>
+          <td>4 — Multi-trial</td>
+          <td>N independent trials with confidence intervals</td>
+        </tr>
+        <tr>
+          <td>5 — Explainability</td>
+          <td>Grad-CAM family saliency maps</td>
+        </tr>
+        <tr>
+          <td>6 — Robustness</td>
+          <td>Perturbation and corruption sweeps</td>
+        </tr>
+        <tr>
+          <td>7 — Compression</td>
+          <td>ONNX/TorchScript export, quantization, pruning, latency</td>
+        </tr>
+        <tr>
+          <td>8 — Active learning</td>
+          <td>Uncertainty + diversity sample selection</td>
+        </tr>
+        <tr>
+          <td>9 — Domain adaptation</td>
+          <td>Fine-tune onto a target dataset</td>
+        </tr>
+        <tr>
+          <td>10 — Fairness</td>
+          <td>Subgroup metrics and disparity reporting</td>
+        </tr>
+        <tr>
+          <td>11 — Drift</td>
+          <td>PSI/JSD/KL distribution drift monitoring</td>
+        </tr>
+        <tr>
+          <td>12 — Calibration</td>
+          <td>Temperature / isotonic / beta calibration</td>
+        </tr>
+        <tr>
+          <td>13 — Federated &amp; privacy</td>
+          <td>Federated averaging and DP training</td>
+        </tr>
+        <tr>
+          <td>14 — Continual</td>
+          <td>Incremental class extension with replay</td>
+        </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="models">
+    <div class="wrap">
+      <span class="kicker">The catalog</span>
+      <h2>Every classification-capable YOLO generation</h2>
+      <div class="cards">
+        <article class="card"><h3>YOLO26</h3>
+          <p>Current flagship. Pretrained ImageNet weights: yolo26n/s/m/l/x-cls.pt.</p></article>
+        <article class="card"><h3>YOLO11</h3>
+          <p>Pretrained ImageNet weights: yolo11n/s/m/l/x-cls.pt.</p></article>
+        <article class="card"><h3>YOLOv8</h3>
+          <p>The long-supported line. Pretrained weights: yolov8n/s/m/l/x-cls.pt.</p></article>
+        <article class="card"><h3>YOLO12</h3>
+          <p>Detection weights only — classification trains from yolo12n/s/m/l/x-cls.yaml scratch configs.</p></article>
+      </div>
+      <p class="footer-note" style="margin-top:0.8rem;">Bare stems resolve automatically; detection-only families
+        (RT-DETR, YOLO-World, YOLOE, SAM) are rejected with a clear error before training starts.</p>
+    </div>
+  </section>
+
+  <section id="docs">
+    <div class="wrap">
+      <span class="kicker">Documentation</span>
+      <h2>Read the docs</h2>
+      <div class="cards">
+        <article class="card"><h3>Getting Started</h3>
+          <p>Install, configure, first run in five minutes — <a
+              href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/">ReadTheDocs</a>.</p>
+        </article>
+        <article class="card"><h3>Step Inventory</h3>
+          <p>The one-table map of all fifteen steps and their artifacts.</p></article>
+        <article class="card"><h3>Configuration Reference</h3>
+          <p>Every knob: model catalog files, hyperparameter shape, launcher variables.</p></article>
+        <article class="card"><h3>Project site</h3>
+          <p>This page — <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+                            rel="noopener" target="_blank">GitHub Pages</a> under /docs.</p></article>
+      </div>
+    </div>
+  </section>
+
+  <section id="cite">
+    <div class="wrap">
+      <span class="kicker">Citation</span>
+      <h2>Cite this work</h2>
+      <p>If the pipeline helped your research or teaching, cite it. GitHub's "Cite this repository" dialog renders the
+        machine-readable CITATION.cff entry — or copy the BibTeX below.</p>
+      <pre>@software{Balaha_Complete_YOLO_Classification_Pipeline,
+  author  = {Balaha, Hossam Magdy},
+  title   = {Complete YOLO Classification Pipeline Launcher},
+  year    = {2026},
+  version = {2026-12-23},
+  url     = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
+}</pre>
+    </div>
+  </section>
+
+  <section id="support">
+    <div class="wrap support">
+      <div>
+        <span class="kicker">Support this work</span>
+        <h2>Buy the author a coffee ☕</h2>
+        <p>Sponsoring is entirely optional: the pipeline stays free for academic, research, and non-commercial use
+          whether you sponsor or not.</p>
+        <div class="btn-row" style="justify-content: flex-start;">
+          <a class="btn btn-primary" href="https://www.buymeacoffee.com/hossammbalaha" rel="noopener" target="_blank">☕
+            Buy Me A Coffee</a>
+          <a class="btn" href="https://github.com/sponsors/HossamBalaha" rel="noopener" target="_blank">💜 Sponsor on
+            GitHub</a>
+        </div>
+      </div>
+      <aside aria-label="Support QR code">
+        <img alt="QR code linking to the author's Buy Me A Coffee page" height="132" src="qr-code.png" width="132">
+        <p class="footer-note" style="text-align: center;">buymeacoffee.com/hossammbalaha</p>
+      </aside>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <p class="footer-note">Complete YOLO Classification Pipeline Launcher · Hossam Magdy Balaha · CC BY-NC 4.0 · <a
+        href="https://hossambalaha.github.io/" rel="noopener" target="_blank">hossambalaha.github.io</a></p>
+  </div>
+</footer>
+
+<script>
+  // Apply the saved color theme before first paint.
+  (function () {
+    var theme = "light";
+    try {
+      var saved = localStorage.getItem("yolo-pipeline-theme");
+      if (saved === "dark" || saved === "light") {
+        theme = saved;
+      }
+    } catch (e) {
+    }
+    document.documentElement.dataset.theme = theme;
+  })();
+  // Wire the theme toggle with persistence.
+  document.getElementById("theme-toggle").addEventListener("click", function () {
+    var next = (document.documentElement.dataset.theme === "dark") ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    try {
+      localStorage.setItem("yolo-pipeline-theme", next);
+    } catch (e) {
+    }
+  });
+</script>
+</body>
+</html>

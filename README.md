@@ -1,287 +1,145 @@
-# 🌐 YOLO26 Universal Image Classification Pipeline
+# Complete YOLO Classification Pipeline Launcher
 
 [![Repo Size](https://img.shields.io/github/repo-size/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher?style=flat-square)](https://github.com/HossamBalaha)
-[![Python](https://img.shields.io/badge/python-3.8%2B-blue?style=flat-square)](https://www.python.org/)
-[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.0-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![Ultralytics YOLO26](https://img.shields.io/badge/Model-YOLO26-brightgreen.svg)](https://docs.ultralytics.com/models/yolo26/)
-[![Status](https://img.shields.io/badge/status-Production--Ready-brightgreen?style=flat-square)](README.md)
-[![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENSE)
-[![Support Me](https://img.shields.io/badge/Support-%E2%98%95%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://coff.ee/hossambalaha)
+[![Python](https://img.shields.io/badge/python-3.10%2B-blue?style=flat-square)](https://www.python.org/)
+[![PyTorch](https://img.shields.io/badge/PyTorch-%3E%3D2.7-orange.svg?logo=pytorch&logoColor=white)](https://pytorch.org/)
+[![Ultralytics](https://img.shields.io/badge/Ultralytics-%3E%3D8.3-06c9fc.svg)](https://docs.ultralytics.com/)
+[![Docs](https://img.shields.io/badge/docs-ReadTheDocs-8ca1af?logo=readthedocs)](https://complete-yolo-classification-pipeline-launcher.readthedocs.io/)
+[![Project Site](https://img.shields.io/badge/site-GitHub_Pages-0f6cbd?logo=github)](https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/)
+[![License](https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue?style=flat-square)](LICENCE)
+[![Support Me](https://img.shields.io/badge/Support-%E2%98%95%20Buy%20Me%20a%20Coffee-yellow?style=flat-square)](https://www.buymeacoffee.com/hossammbalaha)
 
-> **A rigorously validated, end-to-end pipeline for training, evaluating, and deploying YOLO26 classification models
-on *any* image dataset — from CIFAR-10 to satellite imagery to medical diagnostics.**
+> A 15-step, end-to-end pipeline for training, evaluating, and deploying YOLO classification models on any image
+> dataset — covering every classification-capable YOLO generation: YOLO26, YOLO11, and YOLOv8 pretrained ImageNet
+> weights,
+> plus YOLO12 scratch configs.
 
-This framework provides **industrial-strength tooling** for building trustworthy classification systems, with built-in
-support for:
+The framework provides industrial-strength tooling for building trustworthy classification systems:
 
-- ✅ **Universal dataset ingestion** (nested, flat, pre-split, or custom via JSON mapping)
-- ✅ **Systematic hyperparameter & architecture tuning**
-- ✅ **Statistical validation** (multi-trial, confidence intervals)
-- ✅ **Bias & fairness auditing**
-- ✅ **Real-world robustness testing**
-- ✅ **Explainability & clinician trust**
-- ✅ **Edge deployment optimization**
-- ✅ **Production lifecycle management** (drift monitoring + calibration)
+- Universal dataset ingestion (nested, flat, pre-split, or custom via JSON mapping)
+- Systematic hyperparameter and architecture tuning across the model catalog
+- Statistical validation (multi-trial runs with confidence intervals)
+- Bias and fairness auditing (Step 10)
+- Real-world robustness testing (Step 6)
+- Explainability and clinician trust (Step 5)
+- Edge deployment optimization (Step 7)
+- Production lifecycle management (drift monitoring + calibration + continual + federated)
 
-Designed for **research reproducibility**, **regulatory compliance** (FDA/CE-ready), and **production scalability** —
-whether you're classifying plant diseases, industrial defects, aerial imagery, or skin lesions.
+## The model catalog
 
----
+| Generation | Pretrained weights     | Scratch configs          | Notes                                                |
+|------------|------------------------|--------------------------|------------------------------------------------------|
+| YOLO26     | yolo26n/s/m/l/x-cls.pt | —                        | Current Ultralytics flagship, ImageNet-pretrained    |
+| YOLO11     | yolo11n/s/m/l/x-cls.pt | —                        | ImageNet-pretrained                                  |
+| YOLOv8     | yolov8n/s/m/l/x-cls.pt | —                        | ImageNet-pretrained                                  |
+| YOLO12     | —                      | yolo12n/s/m/l/x-cls.yaml | Detection weights only; classify trains from scratch |
 
-## 📌 Highlights & Differentiators
+`ModelsToTest.json` ships all 20 identifiers. Bare stems (`yolo26n`) resolve to the `-cls.pt` naming contract
+automatically; local `.pt` paths and torchvision backbone names pass through; detection-only families (RT-DETR,
+YOLO-World, YOLOE, SAM) and non-classification task suffixes are rejected with a clear error before training starts.
 
-| Feature                             | Why It Matters                                                                                           |
-|-------------------------------------|----------------------------------------------------------------------------------------------------------|
-| **Truly universal**                 | Works out-of-the-box on *any* classification dataset — no hardcoded assumptions                          |
-| **Regulatory-grade validation**     | Built-in FDA SaMD-aligned workflows: fairness (Step 10), robustness (Step 6), multi-trial stats (Step 4) |
-| **Bias-by-design**                  | Proactive disparity detection (Step 0) → mitigation (Steps 1, 8) → verification (Step 10)                |
-| **Clinician-first UX**              | Explainability (Step 5), uncertainty-aware outputs, and regulatory-ready reports                         |
-| **Hardware-aware optimization**     | Compression (Step 7), latency profiling, and edge-device adaptation (Step 9)                             |
-| **Production lifecycle management** | **Drift monitoring (Step 11)** + **Calibration (Step 12)** ensure sustained real-world reliability       |
-| **Full pipeline automation**        | One-command execution with environment-aware launchers (`RunPipeline.{sh,bat}`)                          |
-
-> 🔬 *Validated on diverse domains:*  
-> • Dermatology (PH2, Derm7pt)  
-> • Radiology (CT lung nodule classification)  
-> • Industrial (IQ-OTHNCCD circuit board defects)  
-> • Agriculture (plant disease datasets)  
-> *(See `dataset_config_*.json` for domain-specific templates)*
-
----
-
-## 🚀 Quick Start
-
-### 1-Minute Setup
+## Quick start
 
 ```bash
-# Install dependencies (uses pinned requirements for reproducibility)
+# Install dependencies (pinned floors; Python 3.10+)
 pip install -r requirements.txt
 
-# Launch full pipeline (auto-detects venv, sets PYTHONPATH, preserves CWD)
-./RunPipeline.sh          # Linux/macOS
-RunPipeline.bat           # Windows
+# Launch the full pipeline (auto-detects venv, sets PYTHONPATH, preserves CWD)
+./RunPipeline.sh                # Linux/macOS
+RunPipeline.bat                 # Windows
+
+# Or run one step directly
+python Step_1_Train.py --dataset ./data --model yolo26n-cls.pt
+python Step_1_Train.py --dataset ./data --model yolo12n-cls.yaml   # scratch config
+python Step_1_Train.py --dataset ./data --tune --modelsFile ModelsToTest.json
 ```
 
-### Key Launcher Helpers
+Edit the CONFIGURATION section of `RunPipeline.sh` / `RunPipeline.bat` for dataset path, per-step toggles
+(`RUN_STEP_0..14`), and training shape. `DRY_RUN=1` prints commands without executing; `LIST_MODELS=1` prints the
+catalog sweep.
+
+## The 15 steps
+
+| Step | Script                                   | Purpose                                 |
+|------|------------------------------------------|-----------------------------------------|
+| 0    | Step_0_GenerateConfig.py                 | Portable dataset config                 |
+| 1    | Step_1_Train.py                          | Dataset preparation + training/tuning   |
+| 2    | Step_2_Evaluate.py                       | Per-run metrics, ECE, failure exports   |
+| 3    | Step_3_Visualize.py                      | Scale-vs-metric bubble plot             |
+| 4    | Step_4_MultiTrial.py                     | Multi-trial statistics                  |
+| 5    | Step_5_Explainability.py                 | Grad-CAM saliency                       |
+| 6    | Step_6_Robustness.py                     | Perturbation sweeps                     |
+| 7    | Step_7_Compression.py                    | Exports, quantization, pruning, latency |
+| 8    | Step_8_ActiveLearning.py                 | Uncertainty + diversity selection       |
+| 9    | Step_9_DomainAdaptation.py               | Target-domain fine-tuning               |
+| 10   | Step_10_FairnessX.py                     | Subgroup metrics and disparity          |
+| 11   | Step_11_DriftDetection.py                | PSI/JSD/KL drift                        |
+| 12   | Step_12_ModelCalibration.py              | Temperature/isotonic/beta calibration   |
+| 13   | Step_13_FederatedLearning_and_Privacy.py | Federated + privacy training            |
+| 14   | Step_14_ContinualLearning.py             | Incremental class extension             |
+
+## Documentation
+
+| Surface                     | Where                                                                                                                                                              |
+|-----------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| ReadTheDocs                 | https://complete-yolo-classification-pipeline-launcher.readthedocs.io/                                                                                             |
+| Project site (GitHub Pages) | https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/                                                                                     |
+| Per-step guides             | `READMEs/README_Step0.md` … `README_Step14.md` (one extended reference per step: flags, defaults, artifacts) · `READMEs/README_Suggestions.md` (future directions) |
+| Command walk-through        | [Commands.md](Commands.md)                                                                                                                                         |
+| Architecture                | [ARCHITECTURE.md](ARCHITECTURE.md)                                                                                                                                 |
+| Feature inventory           | [FEATURE-MATRIX.md](FEATURE-MATRIX.md)                                                                                                                             |
+
+## Verification gates
 
 ```bash
-# Explore before committing resources
-./RunPipeline.sh --listHparams    # Show hyperparameter configs
-./RunPipeline.sh --listModels     # List YOLO26 variants to test
-
-# Force-run inactive configs (for CI/debugging)
-INCLUDE_INACTIVE=1 ./RunPipeline.sh
-
-# Skip steps
-# The POSIX/Windows launchers are configured by editing the RUN_STEP_ variables at the top of `RunPipeline.sh` / `RunPipeline.bat`.
-# For ad-hoc test runs the test runner supports `--skipSteps`, e.g.:
-#   python tests/TestPipeline.py --skipSteps 1,4
+python -m compileall -q .          # syntax over every script
+python -m pytest tests/            # the shipped unit suite
+python scripts/VerifyConfig.py     # model catalog + hyperparameter validation
+python .github/scripts/CheckRepo.py  # governance surface validation
 ```
 
-> 💡 **Hardware Notes**:
-> - **Training requires CUDA GPU** (6GB+ VRAM recommended)
-> - **All other steps run on CPU** (evaluation, fairness, explainability, drift, calibration)
-> - Launchers auto-detect `./venv` and set `PYTHONPATH` — run from repo root.
+CI (`.github/workflows/ci.yml`) runs the compile and configuration gates on every push; the GitHub Pages workflow
+publishes `docs/` and the release workflow packages deterministic archives with SHA-256 sidecars.
 
----
+## Dependencies
 
-## 🧩 Modular Architecture
+The HMB Helpers Package 0.8.0 (`hmb-helpers[cv,pytorch]>=0.8.0` — MIT, by the same author) provides dataset preparation,
+evaluation metrics, XAI, statistical analysis, and export helpers. Ultralytics (8.3+) provides the YOLO engine and the
+pretrained classification checkpoints (AGPL-3.0/Enterprise — see [IP_NOTICE.md](IP_NOTICE.md)).
 
-The pipeline is organized into **15 composable, domain-agnostic steps** — each a standalone module with clear
-inputs/outputs:
+## Known limits
 
-| Step   | Module                                                                     | Purpose                                    | Domain Examples                           |
-|--------|----------------------------------------------------------------------------|--------------------------------------------|-------------------------------------------|
-| **0**  | [`Dataset Configuration`](READMEs/README_Step0.md)                         | Standardize raw data → auditable metadata  | Fix class typos, add acquisition metadata |
-| **1**  | [`Training & Tuning`](READMEs/README_Step1.md)                             | Architecture/hyperparameter search         | YOLO26n→x sweep + augmentation strategies |
-| **2**  | [`Comprehensive Evaluation`](READMEs/README_Step2.md)                      | Rigorous performance profiling             | Accuracy, ECE, per-class metrics          |
-| **3**  | [`Visual Analytics`](READMEs/README_Step3.md)                              | Intuitive performance visualization        | Bubble plots, calibration curves          |
-| **4**  | [`Statistical Validation`](READMEs/README_Step4.md)                        | Confidence intervals, stability metrics    | 95% CIs, worst-case performance           |
-| **5**  | [`Explainability`](READMEs/README_Step5.md)                                | Model reasoning transparency               | Grad-CAM++, uncertainty-aware saliency    |
-| **6**  | [`Robustness Testing`](READMEs/README_Step6.md)                            | Real-world stress testing                  | Noise, blur, brightness perturbations     |
-| **7**  | [`Compression & Latency`](READMEs/README_Step7.md)                         | Edge deployment optimization               | Quantization, pruning, device profiling   |
-| **8**  | [`Active Learning`](READMEs/README_Step8.md)                               | Strategic data expansion                   | Uncertainty + diversity sampling          |
-| **9**  | [`Domain Adaptation`](READMEs/README_Step9.md)                             | Cross-dataset generalization               | Hospital A → Hospital B transfer          |
-| **10** | [`Fairness Auditing`](READMEs/README_Step10.md)                            | Bias detection & mitigation                | Subgroup disparity analysis               |
-| **11** | [`Drift Monitoring`](READMEs/README_Step11.md)                             | Production stability tracking              | PSI/JSD-based covariate shift detection   |
-| **12** | [`Model Calibration`](READMEs/README_Step12.md)                            | Probability reliability refinement         | Temperature/Platt/Isotonic calibration    |
-| **13** | [`Federated Learning & Privacy`](Step_13_FederatedLearning_and_Privacy.py) | Cross-site evaluation & privacy accounting | Federated eval, DP accounting             |
-| **14** | [`Continual Learning`](Step_14_ContinualLearning.py)                       | Incremental learning workflows             | Sequential updates, replay buffers        |
+Deliberate decisions and platform limits are documented in [KNOWN-ISSUES.md](KNOWN-ISSUES.md): YOLO12 classification
+trains from scratch (no pretrained classification weights exist), detection-only model families are rejected by the
+catalog, and the training steps are not executed in CI.
 
-> 🔗 **All detailed guides, examples, and parameter references live in the [`READMEs/`](READMEs/) folder.**
+## Legal
 
----
+- License: CC BY-NC 4.0 — [LICENCE](LICENCE)
+- [DISCLAIMER.md](DISCLAIMER.md) — liability, medical-use, and privacy terms
+- [IP_NOTICE.md](IP_NOTICE.md) — third-party licenses and trademark notes
+- [ATTRIBUTION.md](ATTRIBUTION.md) — dependency and asset origins
+- [SECURITY.md](SECURITY.md) — reporting policy and the security contract
 
-## 📦 Supported Dataset Formats
+## Author
 
-### Zero-Config Ingestion (Auto-Detected)
+**Hossam Magdy Balaha** — Ph.D. Candidate and Graduate Teaching Assistant, Bioengineering Department, J.B. Speed School
+of Engineering, University of Louisville, USA
+([portfolio](https://hossambalaha.github.io/), [ORCiD](https://orcid.org/0000-0002-0686-4411)).
 
-| Structure                 | Example                           | Use Case                                  |
-|---------------------------|-----------------------------------|-------------------------------------------|
-| **Nested folders**        | `dataset/class/image.jpg`         | Most public datasets (ImageNet-style)     |
-| **Flat naming**           | `dataset/class_image.jpg`         | Legacy datasets with prefix-based classes |
-| **Pre-split directories** | `dataset/{train,val,test}/class/` | Datasets with existing splits             |
+**Support**: [Buy Me a Coffee](https://www.buymeacoffee.com/hossammbalaha) — entirely optional; the pipeline stays free
+for academic, research, and non-commercial use.
 
-### Custom Mapping (via `dataset_config.json`)
+## Citation
 
-For non-standard datasets (e.g., medical archives with inconsistent naming):
-
-```json
-{
-  "classes": [
-    "Malignant",
-    "Benign"
-  ],
-  "classMappings": {
-    "melanoma": "Malignant",
-    "nevus": "Benign",
-    "SK": "Benign"
-  },
-  "splits": {
-    "train": 0.7,
-    "val": 0.15,
-    "test": 0.15
-  },
-  "description": "Dermoscopic images from Hospital X (2023)"
+```bibtex
+@software{Balaha_Complete_YOLO_Classification_Pipeline,
+  author  = {Balaha, Hossam Magdy},
+  title   = {Complete YOLO Classification Pipeline Launcher},
+  year    = {2026},
+  version = {2026-12-31},
+  url     = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
 }
 ```
 
-→ Outputs standardized YOLO format with auditable metadata.
-
----
-
-## 🛠️ Installation & Requirements
-
-### System Requirements
-
-| Component   | Requirement                                        |
-|-------------|----------------------------------------------------|
-| **OS**      | Windows, Linux, macOS                              |
-| **Python**  | 3.8+                                               |
-| **GPU**     | CUDA-enabled (for training; 6GB+ VRAM recommended) |
-| **Storage** | 10GB+ free (dataset-dependent)                     |
-
-### Dependencies
-
-```bash
-# Core (from pinned requirements.txt — recommended)
-pip install -r requirements.txt
-
-# Manual install (if needed)
-# Install a compatible Ultralytics package (see `requirements.txt` for pinned deps)
-pip install "ultralytics>=8.*" numpy scikit-learn pandas matplotlib pyyaml
-# Install PyTorch appropriate for your CUDA; example for CUDA 11.8 shown below:
-pip install torch torchvision --index-url https://download.pytorch.org/whl/cu118  # CUDA 11.8
-pip install HMB  # Optional: advanced metrics
-```
-
-### Verification
-
-```bash
-python -c "import torch; print(f'PyTorch {torch.__version__}, CUDA: {torch.cuda.is_available()}')"
-# Expected: PyTorch 2.0.0+, CUDA: True (for training)
-```
-
----
-
-## 🌐 Why This Pipeline Stands Out
-
-### For Researchers
-
-- **Reproducible tuning**: Fixed seeds, versioned configs, `Tuning_Progress.json`
-- **Statistical rigor**: Multi-trial validation with confidence intervals
-- **Publication-ready outputs**: High-DPI figures, LaTeX-friendly tables
-
-### For Engineers
-
-- **Production-ready**: Compression, latency profiling, edge-device testing
-- **CI/CD friendly**: `--listHparams`, `--skipSteps`, non-interactive modes
-- **Hardware-aware**: Profiles on target devices (CPU/GPU/NPU)
-- **Lifecycle management**: Drift monitoring + calibration for sustained reliability
-
-### For Regulated Industries (Healthcare, Automotive, Aerospace)
-
-- **FDA SaMD-aligned**: Built-in bias mitigation, robustness testing, explainability
-- **Audit trails**: Machine-readable reports (`*.json`) + human summaries (`*.txt`)
-- **Risk management**: Worst-case performance tracking, uncertainty quantification
-- **Post-market surveillance**: Step 11 drift reports fulfill FDA requirements
-
-### For Domain Experts (Clinicians, Field Biologists, Inspectors)
-
-- **Trust-building**: Visual explanations, uncertainty flags, fairness reports
-- **Actionable insights**: Failure clustering, subgroup performance dashboards
-- **No ML expertise needed**: Intuitive outputs, clear recommendations
-- **Confidence reliability**: Step 12 ensures "95% confident" means 95% accurate
-
----
-
-## 📂 Project Structure
-
-```
-├── README.md                   # This universal overview
-├── READMEs/                    # Detailed per-step guides
-│   ├── README_Step0.md         # Dataset Configuration
-│   ├── README_Step1.md         # Training & Tuning
-│   └── ...                     # All step guides (0-14)
-├── requirements.txt            # Pinned dependencies
-├── RunPipeline.sh              # POSIX launcher (auto-venv, PYTHONPATH)
-├── RunPipeline.bat             # Windows launcher
-├── Step_*.py                   # Core pipeline scripts
-├── dataset_config_*.json       # Domain-specific templates (medical, industrial)
-├── hyperparameters-yolo.json   # Tuning search space
-└── ModelsToTest.json           # YOLO26 variants to evaluate
-```
-
----
-
-## 📚 Getting Started Guides
-
-| Task                         | Command                                                                           | Guide                                 |
-|------------------------------|-----------------------------------------------------------------------------------|---------------------------------------|
-| **New dataset?**             | `python Step_0_GenerateConfig.py --dataset my_data`                               | [`Step 0`](READMEs/README_Step0.md)   |
-| **Train models?**            | `python Step_1_Train.py --dataset my_data --tune`                                 | [`Step 1`](READMEs/README_Step1.md)   |
-| **Validate thoroughly?**     | `python Step_4_MultiTrial.py --evalCsv Results.csv`                               | [`Step 4`](READMEs/README_Step4.md)   |
-| **Check for bias?**          | `python Step_10_Fairness.py --predictions preds.csv`                              | [`Step 10`](READMEs/README_Step10.md) |
-| **Deploy to edge?**          | `python Step_7_Compression.py --method quantize`                                  | [`Step 7`](READMEs/README_Step7.md)   |
-| **Monitor in production?**   | `python Step_11_DriftDetection.py --current today.csv --baseline stable.csv`      | [`Step 11`](READMEs/README_Step11.md) |
-| **Calibrate probabilities?** | `python Step_12_ModelCalibration.py --predictions preds.csv --method temperature` | [`Step 12`](READMEs/README_Step12.md) |
-
----
-
-## 📜 License
-
-This project is licensed under **CC BY-NC 4.0** — free for research and non-commercial use.  
-For commercial licensing, contact the author.
-
-> ⚠️ **Important**: YOLO26 models are provided
-> under [AGPL-3.0](https://github.com/ultralytics/ultralytics/blob/main/LICENSE) by Ultralytics. Ensure compliance with
-> both licenses.
-
----
-
-## 🙏 Acknowledgements
-
-- **Ultralytics** for YOLO26 — the foundational model powering this pipeline
-- **PyTorch** for the deep learning backbone
-- **Scikit-learn**, **NumPy**, **Pandas** for robust data science tooling
-- **HMB** for advanced metrics and utilities
-- **Open-source community** for foundational computer vision research
-
----
-
-## 🔗 Additional Resources
-
-- **Author**: [Hossam Magdy Balaha](https://hossambalaha.github.io/)
-- **GitHub**: [github.com/HossamBalaha](https://github.com/HossamBalaha)
-- **Support**: [☕ Buy Me a Coffee](https://coff.ee/hossambalaha)
-- **Citation**:
-  ```bibtex
-  @software{yolo26_pipeline,
-    author = {Hossam Magdy Balaha},
-    title = {YOLO26 Universal Image Classification Pipeline},
-    year = {2026},
-    url = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
-  }
-  ```
-
----
+The machine-readable entry (ORCiD, affiliation, keywords) is the repository's [CITATION.cff](CITATION.cff).

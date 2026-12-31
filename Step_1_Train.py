@@ -4,7 +4,8 @@ from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
 from Args import Step1Args
 from HMB.DatasetsHelper import GenericImagesDatasetHandler
-from HMB.Initializations import EnsureCUDAAvailable, SeedEverything
+from HMB.GPUHelper import EnsureCUDAAvailable
+from HMB.Initializations import SeedEverything
 
 # Silence verbose output from Ultralytics and noisy libs during multi-trial runs.
 ConfigureLogger("ERROR")
@@ -110,13 +111,22 @@ def main():
       tuneEpochs=getattr(args, "tuneEpochs", 30),
       imgsz=getattr(args, "imgsz", 224),
       savePredictions=getattr(args, "savePredictions", False),
-      defaultModels=DEFAULT_YOLO_MODELS_CLASSIFICATION,
+      defaultModels=DEFAULT_YOLO_MODELS_SWEEP,
     )
     print(f"Tuning finished successfully! Best config: {bestConfig}")
 
   else:
     print("\nStarting training with Ultralytics YOLO...")
-    model = YOLO(args.model, task="classify", verbose=False)
+    # Resolve the requested identifier (bare stem, scratch YAML, checkpoint, or path) onto the classification contract.
+    resolvedModelName = ResolveClassificationModel(args.model)
+    print(f"Resolved model identifier: '{args.model}' -> '{resolvedModelName}'")
+    # Reject model identifiers the classification catalog cannot seed before Ultralytics raises its own opaque error.
+    if (not ValidateClassificationModel(resolvedModelName)):
+      print(f"ERROR: Model '{args.model}' is not a supported classification model identifier.")
+      print(
+        "Supported generations: YOLO26, YOLO11, YOLOv8 (pretrained -cls.pt weights) and YOLO12 (scratch -cls.yaml configs), plus local .pt paths and torchvision backbone names.")
+      sys.exit(1)
+    model = YOLO(resolvedModelName, task="classify", verbose=False)
 
     model.train(
       # For classification pass the dataset directory (contains train/val/test).

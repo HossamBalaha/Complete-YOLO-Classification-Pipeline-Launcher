@@ -1,0 +1,75 @@
+# CI — continuous validation for the repository.
+#
+# WHAT HAPPENS (the whole flow, end to end):
+#
+#   1. TRIGGER — every push to the repository's default branch (master;
+#      main is kept in the list for any future default-branch rename) and
+#      every pull_request targeting it, plus a manual run (Actions → "CI"
+#      → Run workflow).
+#   2. SYNTAX — `python -m compileall` byte-compiles every step script,
+#      the shared utils, and the tests across a Python version matrix
+#      (3.10 / 3.12 — the lines the launcher was authored and locally
+#      verified against; the dependency floor is Python 3.10).
+#   3. CONFIG — `scripts/VerifyConfig.py` parses ModelsToTest.json and
+#      hyperparameters-yolo.json with the installed JSON reader, checks the
+#      model identifiers against the classification catalog embedded in
+#      utils/SimpleUtils.py, and confirms every hyperparameter entry
+#      carries the required keys.
+#   4. REPO — `.github/scripts/CheckRepo.py` validates the governance
+#      surface: the required files exist, CITATION.cff and every workflow
+#      parse as YAML, no bytecode is tracked, and no placeholder text
+#      survives in the governance markdown files.
+#
+# NOTE — the step scripts (training, tuning, evaluation, fairness,
+# robustness) are deliberately NOT executed in CI: they download
+# pretrained weights, train on GPUs, and run multi-minute evaluations
+# meant to be run by the researcher on their own data. Their correctness
+# surface here is the syntax check in job 2 plus the issue process.
+name: CI
+
+on:
+  push:
+    branches: [ "master", "main" ]
+  pull_request:
+    branches: [ "master", "main" ]
+  workflow_dispatch:
+
+jobs:
+  syntax-check:
+    name: "Syntax check (compileall, Python ${{ matrix.python-version }})"
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: [ "3.10", "3.12" ]
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v7
+
+      - name: "Set up Python ${{ matrix.python-version }}"
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # -q keeps the log readable for 20+ scripts; a failure still prints
+      # the offending file and line.
+      - name: "Byte-compile every pipeline script"
+        run: python -m compileall -q .
+
+  config-check:
+    name: "Configuration & repository check"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Checkout repository"
+        uses: actions/checkout@v7
+
+      - name: "Set up Python"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - name: "Validate the pipeline configuration"
+        run: python scripts/VerifyConfig.py
+
+      - name: "Validate repository files"
+        run: python .github/scripts/CheckRepo.py

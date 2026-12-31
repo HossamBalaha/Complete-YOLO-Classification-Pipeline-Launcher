@@ -260,8 +260,8 @@ def RunStep0GenerateConfig(datasetPath: str):
 
 
 def RunStep1(
-    datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
-    minSamples: int = None, preprocessOutput: str = None, tune: bool = False
+  datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
+  minSamples: int = None, preprocessOutput: str = None, tune: bool = False
 ):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.

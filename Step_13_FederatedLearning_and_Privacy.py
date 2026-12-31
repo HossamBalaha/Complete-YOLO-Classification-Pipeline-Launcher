@@ -17,7 +17,8 @@ def EvaluateModelOnClient(clientDir: Path, modelFile: Path, maxSamples: int = No
     from ultralytics import YOLO
   except Exception as e:
     # Inform the user that ultralytics is required for real model evaluation.
-    print("ERROR: The 'ultralytics' package is required to evaluate models. Please install it (pip install ultralytics).")
+    print(
+      "ERROR: The 'ultralytics' package is required to evaluate models. Please install it (pip install ultralytics).")
     return None, 0
   # Create a YOLO model instance for classification from the resolved weights file.
   try:
@@ -111,11 +112,11 @@ def Main():
 
   # Base report structure.
   report = {
-    "Run": runName,
-    "Project": str(projectDir),
-    "Timestamp": datetime.now(timezone.utc).isoformat(),
-    "Clients": [],
-    "Rounds": int(args.rounds),
+    "Run"        : runName,
+    "Project"    : str(projectDir),
+    "Timestamp"  : datetime.now(timezone.utc).isoformat(),
+    "Clients"    : [],
+    "Rounds"     : int(args.rounds),
     "LocalEpochs": int(args.localEpochs),
   }
 
@@ -215,9 +216,9 @@ def Main():
     # Evaluate top-1 accuracy and sample count.
     acc, n = EvaluateModelOnClient(cf, modelPath, maxSamples=int(args.maxSamples))
     clientEntry = {
-      "Id": cf.name,
-      "NumSamples": int(n),
-      "BaselineAcc": (float(acc) if (acc is not None) else None),
+      "Id"              : cf.name,
+      "NumSamples"      : int(n),
+      "BaselineAcc"     : (float(acc) if (acc is not None) else None),
       "EvaluatedLabeled": (True if (acc is not None and n > 0) else False),
     }
     report["Clients"].append(clientEntry)
@@ -238,9 +239,9 @@ def Main():
     totalEps = eps * float(args.rounds)
     report["Privacy"] = {
       "PerRoundEpsilon": eps,
-      "Delta": delta,
+      "Delta"          : delta,
       "ComposedEpsilon": float(totalEps),
-      "Notes": "Simple additive composition reported. For tight accounting use advanced accountant libraries.",
+      "Notes"          : "Simple additive composition reported. For tight accounting use advanced accountant libraries.",
     }
 
   # Save JSON report and human-readable interpretation.
@@ -256,7 +257,8 @@ def Main():
   interp.append("")
   interp.append("Per-client evaluation summary:")
   for c in report["Clients"]:
-    interp.append(f"- {c['Id']}: samples={c['NumSamples']}, labeled={c['EvaluatedLabeled']}, baselineAcc={c.get('BaselineAcc')}")
+    interp.append(
+      f"- {c['Id']}: samples={c['NumSamples']}, labeled={c['EvaluatedLabeled']}, baselineAcc={c.get('BaselineAcc')}")
   interp.append("")
   interp.append("Global accuracy per round:")
   for idx, a in enumerate(report["GlobalAccPerRound"], start=1):

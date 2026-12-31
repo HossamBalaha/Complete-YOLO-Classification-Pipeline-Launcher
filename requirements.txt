@@ -1,28 +1,28 @@
-# YOLO26 Classification Pipeline Requirements
-# Python 3.8+ required
+# Complete YOLO Classification Pipeline Requirements
+# Python 3.10+ required (HMB Helpers 0.8.0 and the current Ultralytics line both set this floor).
 
 # Core Deep Learning Framework
-torch>=2.0.0
-torchvision>=0.15.0
+torch>=2.7.1
+torchvision>=0.22.1
 
-# YOLO26 and Computer Vision
-ultralytics>=8.*
+# YOLO26 and Computer Vision (the current Ultralytics line ships YOLO26, YOLO12, YOLO11, and YOLOv8 classification checkpoints)
+ultralytics>=8.3.0
 
 # Data Processing
-numpy>=1.21.0
-pandas>=1.3.0
+numpy>=1.26.4,<3
+pandas>=2.3.3
 
 # Machine Learning Utilities
-scikit-learn>=1.0.0
+scikit-learn>=1.7.2
 
 # Visualization
-matplotlib>=3.4.0
+matplotlib>=3.9
 
 # Configuration
-pyyaml>=6.0
+pyyaml>=6.0.3
 
-# HMB Helper Package (optional - for advanced metrics)
-HMB>=0.1.0
+# HMB Helpers Package (dataset preparation, evaluation metrics, XAI, statistics, exports) — the 0.8.0 module layout is required
+hmb-helpers[cv,pytorch]>=0.8.0
 
 # Explainability
 captum>=0.8.0
@@ -30,8 +30,8 @@ opencv-python>=4.11.0
 opencv-contrib-python>=4.11.0
 
 # Additional utilities (automatically installed with above packages)
-# Pillow>=8.0.0         # Installed with torchvision
-# scipy>=1.7.0          # Installed with scikit-learn
-# tqdm>=4.62.0          # Installed with ultralytics
+# Pillow>=12.2.0       # Installed with HMB Helpers
+# scipy>=1.17.1        # Installed with scikit-learn
+# tqdm>=4.67.3         # Installed with HMB Helpers
 
 betacal==1.1.0 # For advanced beta calibration techniques.

@@ -1,0 +1,29 @@
+name: "Documentation report"
+description: >-
+  Report an inaccuracy, a broken link, or a mismatch between the
+  documentation and the shipped code in this repository.
+labels: [ "documentation" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template is the intake path for the **documentation surface**
+        (README, the docs/ pages, the project site, and the per-step
+        READMEs). For bugs in the step scripts, please use the *Pipeline
+        issue* template instead.
+
+  - type: input
+    id: page
+    attributes:
+      label: "Affected page or file"
+      placeholder: "docs/steps.md"
+    validations:
+      required: true
+
+  - type: textarea
+    id: issue
+    attributes:
+      label: "What is inaccurate and what the code actually does"
+      description: "Quote the doc sentence, then cite the file and line that contradicts it."
+    validations:
+      required: true

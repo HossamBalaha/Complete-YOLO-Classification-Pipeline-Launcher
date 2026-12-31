@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: "ReadTheDocs documentation"
+    url: "https://complete-yolo-classification-pipeline-launcher.readthedocs.io/"
+    about: "Installation, the step inventory, and the configuration reference live in the documentation."

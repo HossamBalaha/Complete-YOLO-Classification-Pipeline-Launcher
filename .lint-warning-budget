@@ -1,0 +1,20 @@
+# Pipeline lint warning budget — the ratchet contract.
+#
+# `python tools/RunLintBudget.py` runs the lint pass (pyflakes when
+# installed, compileall otherwise) over the repository's Python sources
+# and compares the warning count against the number on the last
+# non-comment line of this file. The contract:
+#
+#   - Errors ALWAYS fail the run, budget or no budget.
+#   - Warnings fail the run only when the total count EXCEEDS this
+#     budget — which means zero NEW warnings are allowed, ever.
+#   - The budget may only move DOWN: fix some warnings, verify
+#     `python tools/RunLintBudget.py` reports the new lower count, then
+#     lower the number here to match. Raising it requires explicit
+#     justification in the change that touches this file.
+#
+# Baseline recorded 2026-12-31: 0 warnings, 0 errors (the utils star
+# imports re-export names the lint pass cannot see locally — pyflakes
+# reports them only when the HMB package is absent, which the CI lint
+# environment installs).
+0

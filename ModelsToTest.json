@@ -13,5 +13,10 @@
   "yolov8s-cls.pt",
   "yolov8m-cls.pt",
   "yolov8l-cls.pt",
-  "yolov8x-cls.pt"
+  "yolov8x-cls.pt",
+  "yolo12n-cls.yaml",
+  "yolo12s-cls.yaml",
+  "yolo12m-cls.yaml",
+  "yolo12l-cls.yaml",
+  "yolo12x-cls.yaml"
 ]

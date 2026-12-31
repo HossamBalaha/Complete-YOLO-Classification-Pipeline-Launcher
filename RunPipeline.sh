@@ -12,7 +12,7 @@
 # ========================================================================
 # This script runs the complete workflow for image classification:
 #   Step 0: Generate dataset config.
-#   Step 1: Train/Tune YOLO26 models.
+#   Step 1: Train/Tune YOLO classification models (YOLO26, YOLO11, YOLO12 scratch, YOLOv8).
 #   Step 2: Evaluate all experiments.
 #   Step 3: Visualize results.
 #   Step 4: Multi-trial robust validation.
@@ -209,7 +209,7 @@ PROJECT_DIR="Experiments"
 # ========================================================================
 
 # YOLO model architecture.
-# Options: yolo26n-cls.pt, yolo26s-cls.pt, yolo26m-cls.pt, yolo26l-cls.pt, yolo26x-cls.pt.
+# Options: any classification-capable identifier — pretrained YOLO26/YOLO11/YOLOv8 -cls.pt weights, YOLO12 -cls.yaml scratch configs, bare stems (auto-resolved), or local .pt paths.
 STEP1_MODEL="yolo26n-cls.pt"
 
 # Training epochs for standard training.
@@ -1066,7 +1066,7 @@ if [[ "$RUN_STEP_10" -eq 1 ]]; then
     echo "[STEP 10] Fairness and subgroup analysis..."
     # Determine predictions CSV to use (Args.py requires --predictions)
     STEP10_PRED_CSV="${STEP10_PREDICTIONS:-$ACTUAL_PROJECT_DIR/Step1/Predictions.csv}"
-    CMD=("$PYTHON_CMD" "Step_10_Fairness.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$STEP10_PRED_CSV")
+    CMD=("$PYTHON_CMD" "Step_10_FairnessX.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$STEP10_PRED_CSV")
     CMD+=("--dpi" "$STEP10_DPI")
 
     echo "Running: ${CMD[*]}"

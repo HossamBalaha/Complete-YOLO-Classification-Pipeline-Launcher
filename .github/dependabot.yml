@@ -1,0 +1,36 @@
+# Dependabot — the repository's dependency bot.
+#
+# One ecosystem is watched:
+#
+#   "github-actions" — every workflow under .github/workflows/ is scanned
+#   for pinned action versions (actions/checkout@v7, ...) and bumped when
+#   new majors release, keeping the pipelines on actions that target the
+#   runners' current Node.js runtime.
+#
+# The "pip" ecosystem is deliberately NOT watched: requirements.txt pins
+# research-grade minimum versions (torch, ultralytics, hmb-helpers) whose
+# safe upgrade cadence belongs to the maintainer's validation runs, not to
+# an automated PR. CI still installs that manifest for the configuration
+# validation checks on every run.
+#
+# The pipeline's step scripts, model catalog, and experiment grids are NOT
+# touched by Dependabot — only the workflow pins. Scientific changes go
+# through the review process described in CONTRIBUTING.md (and are recorded
+# in CHANGELOG.md), never through a bot.
+version: 2
+updates:
+  # GitHub Actions workflow versions (.github/workflows/**).
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      # Weekly is enough: action majors release on a slower cadence, and
+      # batching avoids noisy PRs.
+      interval: "weekly"
+    open-pull-requests-limit: 5
+    # Route the PRs to the maintainer for the research-linked review.
+    assignees:
+      - "HossamBalaha"
+    # A plain prefix — `include: "scope"` would produce the doubled
+    # "chore(deps)(deps): ..." titles.
+    commit-message:
+      prefix: "chore(deps)"

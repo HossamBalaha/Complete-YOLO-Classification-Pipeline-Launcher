@@ -1,4 +1,5 @@
 import json, os, shutil, random, time, yaml, sys, torch, hashlib, pickle, matplotlib, pathlib, re
+import importlib
 import numpy as np
 import pandas as pd
 from pathlib import Path
@@ -14,7 +15,7 @@ from sklearn.linear_model import LogisticRegression
 import torchvision.transforms as T
 from torchvision.models import resnet18
 from utils.SimpleUtils import *
-from HMB.Utils import *
+from HMB.SerializationHelper import DumpJsonFile, SaveYaml, WritePickleFile
 from HMB.YOLOHelper import *
 from HMB.ImagesHelper import *
 from HMB.PlotsHelper import *
@@ -145,8 +146,10 @@ def Step1PerformComprehensiveTuning(
     print(f"{'-' * 80}\n")
     startTime = time.time()
     try:
-      model = YOLO(modelName, task="classify", verbose=False)
-      experimentName = f"{modelName.replace('.pt', '')}_{hparams['name']}"
+      # Resolve the model identifier (bare stem, scratch YAML, checkpoint, or path) onto the classification contract.
+      resolvedModelName = ResolveClassificationModel(modelName)
+      model = YOLO(resolvedModelName, task="classify", verbose=False)
+      experimentName = f"{resolvedModelName.replace('.pt', '').replace('.yaml', '')}_{hparams['name']}"
       # IMPORTANT: for classification Ultralytics expects the dataset directory (containing train/val/test), not the YAML file.
       model.train(
         data=datasetDir,
@@ -483,8 +486,8 @@ def Step3PrepareAndPlotBubble(
     print("Available columns:", df.columns.tolist())
     return False
 
-  # Extract derived fields.
-  df["ModelSize"] = df["runName"].apply(ExtractYOLOModelSize)
+  # Extract derived fields (the precise scale extractor avoids the HMB substring scan misclassifying -cls names).
+  df["ModelSize"] = df["runName"].apply(ExtractClassificationScale)
   df["ConfigName"] = df["runName"].apply(ExtractConfigName)
 
   # Determine output path.
@@ -831,7 +834,8 @@ names: {{{', '.join([f'{index}: {name}' for index, name in enumerate(classNames)
     print(f"Dataset YAML created: {trialYamlPath}")
 
     print(f"\nTraining model for trial {trialIdx + 1}...")
-    trialModel = YOLO(modelArch, task="classify", verbose=False)
+    # Resolve the model architecture identifier (bare stem, scratch YAML, checkpoint, or path) onto the classification contract.
+    trialModel = YOLO(ResolveClassificationModel(modelArch), task="classify", verbose=False)
 
     # Clean previous training outputs if they exist.
     nameDir = outputDir / f"Trial_{trialIdx + 1:03d}" / "Training"
@@ -1177,7 +1181,9 @@ def Step8SelectUncertainSamples(
   '''
   # Try model-based entropy.
   try:
-    model = YOLO(modelPath, task="classify", verbose=False)
+    # Resolve the YOLO class lazily so a missing or stubbed ultralytics falls back instead of crashing the import.
+    yoloClass = importlib.import_module("ultralytics").YOLO if (hasattr(importlib, "import_module")) else YOLO
+    model = yoloClass(modelPath, task="classify", verbose=False)
     entropies = []
     # Process in small batches to avoid per-image overhead.
     for i in range(0, len(unlabeledPool), batchSize):
@@ -1213,8 +1219,8 @@ def Step8SelectUncertainSamples(
         except Exception:
           ent = 0.0
         entropies.append((ent, pth))
-    # Sort by uncertainty (ascending) and return top k.
-    entropies.sort(key=lambda x: x[0])
+    # Sort by uncertainty (descending — the most uncertain samples carry the highest entropy) and return top k.
+    entropies.sort(key=lambda x: x[0], reverse=True)
     selected = [pth for _, pth in entropies[:k]]
     print(f"Selected {len(selected)} uncertain samples using model entropy.")
     return selected

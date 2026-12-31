@@ -181,7 +181,7 @@ def Main():
       print(f"Found {len(batches)} stream batches; writing scaffolded report (no training performed).")
       # Iterate over the first N batches and collect sample counts.
       for i, b in enumerate(sorted(batches)[:args.updates]):
-        report["PerUpdateMetrics"].append({"Update"    : i + 1, "Batch": b.name, "NumSamples": sum(
+        report["PerUpdateMetrics"].append({"Update": i + 1, "Batch": b.name, "NumSamples": sum(
           1 for _ in b.rglob("*") if _.suffix.lower() in IMAGE_SUFFIXES)})
       # Write the scaffolded report to disk.
       reportPath = storeDir / "ContinualReport_Scaffold.json"

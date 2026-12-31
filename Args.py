@@ -173,8 +173,10 @@ def Step1Args():
     type=str,
     default="yolo26n-cls.pt",
     help=(
-      "Base YOLO classification model architecture (filename or full path to .pt). "
-      "Examples: 'yolo26n-cls.pt' or '/models/yolo26s-cls.pt'. Used as the seed weights for training/tuning."
+      "Classification model identifier (filename or full path to .pt). "
+      "Supported: pretrained YOLO26/YOLO11/YOLOv8 weights ('yolo26n-cls.pt' ... 'yolov8x-cls.pt'), "
+      "YOLO12 scratch configs ('yolo12n-cls.yaml' ... 'yolo12x-cls.yaml'), bare stems auto-resolved to -cls.pt, "
+      "local .pt paths, or torchvision backbone names. Used as the seed weights for training/tuning."
     )
   )
   parser.add_argument(

@@ -4,7 +4,7 @@ import pandas as pd
 from ultralytics import YOLO
 from HMB.ExplainabilityHelper import CAMExplainerPyTorch
 from HMB.Initializations import SeedEverything
-from HMB.Utils import GroupImagesByClass, SelectBalancedImages
+from HMB.ImagesHelper import GroupImagesByClass, SelectBalancedImages
 from utils.LoggerConfigurator import ConfigureLogger
 from utils.Utils import *
 from Args import Step5Args

@@ -1,0 +1,59 @@
+name: "Pipeline issue"
+description: >-
+  Report a bug, crash, or unexpected analysis output in this repository's
+  step scripts or model catalog.
+labels: [ "bug", "pipeline" ]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This template is the intake path for the **pipeline code** (the
+        step scripts, the launcher, and the model catalog). For
+        inaccuracies in the documentation or the project site, please use
+        the *Documentation report* template instead.
+
+  - type: input
+    id: script
+    attributes:
+      label: "Affected step script"
+      placeholder: "Step_1_Train.py"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: model
+    attributes:
+      label: "Model identifier in use"
+      options:
+        - "YOLO26 (-cls.pt weights)"
+        - "YOLO11 (-cls.pt weights)"
+        - "YOLO12 (-cls.yaml scratch config)"
+        - "YOLOv8 (-cls.pt weights)"
+        - "Local .pt checkpoint"
+        - "Torchvision backbone"
+    validations:
+      required: true
+
+  - type: textarea
+    id: behavior
+    attributes:
+      label: "Observed vs. expected behavior"
+      description: "What happened, and what the step's documented behavior says should happen."
+    validations:
+      required: true
+
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: "Steps to reproduce"
+      description: "The exact command line and the relevant launcher configuration (with dataset paths removed)."
+      placeholder: |
+        python Step_1_Train.py --dataset ./data --model yolo26n-cls.pt
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: "Environment"
+      description: "Python version, torch/ultralytics/hmb-helpers versions, and GPU availability."

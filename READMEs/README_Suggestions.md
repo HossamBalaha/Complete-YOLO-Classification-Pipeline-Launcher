@@ -1,237 +1,88 @@
-## 🔮 Future Enhancements: A Scalable, Universal Vision Pipeline
-
-> 🌐 **Vision**: A self-auditing, regulatory-aware pipeline where every enhancement solves a *universal challenge* in
-> computer vision model development — from agriculture to manufacturing to healthcare — without hardcoding domain
-> assumptions.
-
----
-
-### 🔮 Step 0: Dataset Configuration & Metadata Standardization
-
-*Transform raw data into FAIR, auditable assets*
-
-| Enhancement                        | Universal Value                                                                                                                                                   | Implementation Approach                                                                                                                 | Cross-Step Synergy                                                                                                             |
-|------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|
-| **Structured metadata extraction** | Auto-ingest domain-agnostic metadata (e.g., `EXIF` for cameras, `DICOM` for medical, `GeoTIFF` for satellite)                                                     | Plugin-based parser registry: `exif_parser.py`, `dicom_parser.py`, `geotiff_parser.py`                                                  | → Step 1: Inform augmentation (e.g., lens distortion for phone cams)<br>→ Step 10: Enable bias detection by acquisition device |
-| **Bias-aware dataset profiling**   | Detect *any* subgroup imbalance (not just demographic):<br>- Plant species rarity<br>- Defect type frequency<br>- Time-of-day skew<br>- Sensor model distribution | Generic subgroup analyzer:<br>`analyze_subgroups(df, cols=["sensor", "time", "location"])`                                              | → Step 8: Prioritize underrepresented subgroups<br>→ Step 10: Pre-define fairness groups                                       |
-| **FAIR Data Cards**                | Generate machine/human-readable dataset documentation per [Google’s Data Cards](https://arxiv.org/abs/2205.01627)                                                 | Template engine (Jinja2) → PDF/HTML with:<br>- Intended use<br>- Known limitations<br>- Collection methodology<br>- Subgroup statistics | → All steps: Embed card hash in model metadata                                                                                 |
-| **Regulatory presets**             | Auto-apply domain-specific validation constraints:<br>- `medical_saMD_v2.json` (FDA)<br>- `industrial_iso9001.json` (ISO)<br>- `agricultural_epa.json` (EPA)      | Configurable validation rules engine:<br>`validate_dataset(config, preset="medical_saMD_v2")`                                           | → Step 2: Enforce minimum test set size per class                                                                              |
-| **Immutable versioning**           | Link configs to raw data via content hashes (SHA256) + Git-LFS                                                                                                    | `dataset_hash = hash_directory(raw_path)`<br>`config["data_hash"] = dataset_hash`                                                       | → Step 1: Prevent training on modified data<br>→ Step 4: Reproduce trials exactly                                              |
-
-> 🌱 *Example*: In satellite imagery, `geotiff_parser` extracts sun angle → informs Step 6 robustness tests for
-> illumination shifts.
-
----
-
-### 🔮 Step 1: Model Training & Hyperparameter Tuning
-
-*Build robust models for any domain with built-in bias mitigation*
-
-| Enhancement                            | Universal Value                                                                                                                                                                  | Implementation Approach                                                                                                        | Cross-Step Synergy                                                               |
-|----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------|
-| **Adaptive class balancing**           | Dynamically rebalance *any* skewed distribution during training                                                                                                                  | Online balancing:<br>- Track per-class loss variance<br>- Oversample high-variance classes<br>- Focal loss for rare categories | → Step 2: Improve minority-class recall<br>→ Step 10: Reduce disparity at source |
-| **Domain-agnostic synthetic data**     | Generate realistic rare samples for *any* domain:<br>- Industrial: rare defect synthesis<br>- Agriculture: diseased leaf variants<br>- Medical: rare lesion morphologies         | Conditional GAN framework:<br>`SynthGen(domain="industrial", defect_type="crack")`                                             | → Step 8: Augment active learning pools<br>→ Step 1: Pre-train on synthetic data |
-| **Hardware-aware architecture search** | Auto-optimize for *any* target device:<br>- Jetson Orin (industrial)<br>- iPhone Neural Engine (mobile)<br>- AWS Inferentia (cloud)                                              | NAS constrained by:<br>- Latency budget (ms)<br>- Memory ceiling (MB)<br>- Accuracy floor (%)                                  | → Step 7: Skip redundant compression<br>→ Step 9: Pre-optimize for target domain |
-| **Regulatory tuning templates**        | Enforce domain-specific constraints during search:<br>- `medical_recall_min=0.95`<br>- `industrial_false_alarm_max=0.01`                                                         | Constraint-aware optimizer:<br>`tune(constraints={"melanoma_recall": ">0.95"})`                                                | → Step 2: Guarantee regulatory compliance by design                              |
-| **Bias-aware augmentation**            | Apply domain-relevant perturbations:<br>- Agriculture: weather simulation (rain/fog)<br>- Industrial: lighting/shadow variations<br>- Medical: skin tone-preserving color jitter | Subgroup-aware augmenter:<br>`augment(image, subgroup="FitzV", method="skin_tone_safe")`                                       | → Step 6: Improve robustness to real-world conditions                            |
-
-> 🏭 *Example*: In PCB inspection, synthetic `crack` defects train models to detect rare manufacturing flaws without
-> manual labeling.
-
----
-
-### 🔮 Step 2: Comprehensive Model Evaluation
-
-*Quantify performance with statistical and regulatory rigor*
-
-| Enhancement                         | Universal Value                                                                                                                                                           | Implementation Approach                                                   | Cross-Step Synergy                                                                            |
-|-------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
-| **Domain-specific metric presets**  | Auto-compute task-relevant metrics:<br>- Agriculture: `disease_severity_index`<br>- Industrial: `false_alarm_rate`<br>- Medical: `sensitivity_at_95_spec`                 | Metric registry:<br>`get_metrics(task="agriculture", target="disease")`   | → Step 3: Visualize domain-critical metrics<br>→ Step 4: Statistically validate key metrics   |
-| **Failure clustering**              | Group errors by *universal* patterns:<br>- "Occlusion" (hair, dust, packaging)<br>- "Edge artifacts" (sensor borders)<br>- "Low contrast" (fog, haze, poor lighting)      | Embedding-based clustering (CLIP + UMAP)                                  | → Step 5: Explain common failure modes<br>→ Step 8: Prioritize ambiguous samples              |
-| **Hardware-aware profiling**        | Benchmark on *actual* deployment devices:<br>- Raspberry Pi 4 (edge)<br>- Qualcomm Snapdragon (mobile)<br>- NVIDIA A10 (cloud)                                            | Cross-platform profiler:<br>`profile(model, device="raspberry_pi_4")`     | → Step 7: Validate compression gains<br>→ Step 9: Inform domain adaptation strategy           |
-| **Uncertainty-integrated analysis** | Flag high-risk predictions for *any* domain:<br>- Agriculture: uncertain disease stage<br>- Industrial: ambiguous defect severity<br>- Medical: low-confidence malignancy | Uncertainty fusion:<br>`risk_score = entropy * (1 - cam_consistency)`     | → Step 5: Trigger explainability for high-risk cases<br>→ Step 10: Audit uncertainty fairness |
-| **Regulatory auto-reporting**       | Generate submission-ready docs for:<br>- FDA 510(k) (medical)<br>- ISO 13485 (industrial)<br>- EPA guidelines (agriculture)                                               | Template-driven report generator:<br>`generate_report(preset="fda_510k")` | → All steps: Embed audit trails in outputs                                                    |
-
-> 🌾 *Example*: In crop disease detection, `disease_severity_index` quantifies economic impact — more actionable than
-> accuracy alone.
-
----
-
-### 🔮 Step 3: Visual Analytics & Calibration Assessment
-
-*Communicate model behavior intuitively across domains*
-
-| Enhancement                       | Universal Value                                                                                                                                                       | Implementation Approach                                                                       | Cross-Step Synergy                                                                            |
-|-----------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
-| **Interactive domain dashboards** | Unified UI for *any* domain:<br>- Agriculture: field maps + disease heatmaps<br>- Industrial: production line analytics<br>- Medical: patient cohort views            | Plotly Dash framework with domain plugins:<br>`dashboard(domain="agriculture", data=results)` | → Step 5: Overlay explanations on domain visuals<br>→ Step 10: Highlight subgroup disparities |
-| **Regulatory figure templates**   | Auto-generate figures per domain standards:<br>- FDA: subgroup performance plots<br>- ISO: false alarm trend charts<br>- EPA: environmental condition correlations    | Figure template library:<br>`make_figure("fda_subgroup", data)`                               | → Step 2: Ensure submission compliance<br>→ Step 4: Visualize confidence intervals            |
-| **Statistical overlays**          | Add domain-relevant context:<br>- Agriculture: weather correlation bands<br>- Industrial: production shift annotations<br>- Medical: demographic confidence intervals | Context-aware annotation engine                                                               | → Step 4: Enhance multi-trial visualizations<br>→ Step 6: Overlay perturbation effects        |
-| **Domain-specific visualization** | Highlight task-critical insights:<br>- Agriculture: disease spread progression<br>- Industrial: defect location heatmaps<br>- Medical: lesion feature alignment       | Task-specific renderer:<br>`render(task="industrial", viz_type="defect_heatmap")`             | → Step 5: Align explanations with domain needs<br>→ Step 7: Visualize compression artifacts   |
-| **Model card export**             | Generate standardized model documentation per [Google’s Model Cards](https://arxiv.org/abs/1810.03993)                                                                | Model card generator:<br>`export_model_card(model, domain="universal")`                       | → All steps: Embed cards in deployment packages                                               |
-
-> 🏗️ *Example*: In factory QA, `defect_location_heatmaps` show if errors cluster near specific assembly stations —
-> enabling process fixes.
-
----
-
-### 🔮 Step 4: Multi-Trial Validation & Statistical Confidence
-
-*Establish statistical rigor for real-world deployment*
-
-| Enhancement                          | Universal Value                                                                                                                                                                            | Implementation Approach                                                        | Cross-Step Synergy                                                                            |
-|--------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------|
-| **Domain-aware power analysis**      | Calculate trials needed for domain-relevant confidence:<br>- Agriculture: 95% CI on field-scale accuracy<br>- Industrial: false alarm rate stability<br>- Medical: sensitivity lower bound | Power calculator:<br>`calc_power(metric="sensitivity", delta=0.05, power=0.8)` | → Step 2: Prevent underpowered evaluations<br>→ Step 10: Ensure subgroup metric reliability   |
-| **Bayesian confidence intervals**    | Robust uncertainty quantification for small datasets:<br>- Rare defect evaluation<br>- Endangered species identification<br>- Novel disease outbreaks                                      | Hierarchical Bayesian models:<br>`bayes_ci(acc, n, prior="beta")`              | → Step 10: More reliable fairness metrics<br>→ Step 9: Quantify domain adaptation uncertainty |
-| **Failure mode meta-analysis**       | Identify systemic issues across domains:<br>- "Sensor-specific errors" (phone vs DSLR)<br>- "Time-of-day degradation" (dawn/dusk in agric.)<br>- "Batch effects" (manufacturing shifts)    | Cross-dataset failure analyzer                                                 | → Step 6: Design targeted robustness tests<br>→ Step 8: Prioritize ambiguous contexts         |
-| **Hardware-aware trials**            | Validate stability on target hardware:<br>- Thermal throttling on edge devices<br>- Memory fragmentation on embedded systems<br>- GPU driver variations in cloud                           | Hardware-in-the-loop testing                                                   | → Step 7: Validate compression stability<br>→ Step 9: Ensure adaptation robustness            |
-| **Regulatory statistical templates** | Auto-generate domain-compliant stats:<br>- FDA: equivalence testing<br>- ISO: process capability indices<br>- EPA: environmental impact correlations                                       | Stats template engine                                                          | → Step 2: Streamline regulatory submissions                                                   |
-
-> 📉 *Example*: In wildlife monitoring, Bayesian CIs provide reliable population estimates from sparse camera trap data.
-
----
-
-### 🔮 Step 5: Model Explainability & Saliency Analysis
-
-*Build trust through transparent, domain-aligned reasoning*
-
-| Enhancement                            | Universal Value                                                                                                                                                                                          | Implementation Approach                                       | Cross-Step Synergy                                                                          |
-|----------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------|---------------------------------------------------------------------------------------------|
-| **Domain-integrated annotation**       | Embed explanations in domain tools:<br>- Agriculture: FarmBeats integration<br>- Industrial: Siemens MindSphere<br>- Medical: Label Studio + DICOM viewers                                               | Plugin architecture for domain platforms                      | → Step 2: Flag high-uncertainty failures<br>→ Step 10: Audit explanation fairness           |
-| **Task-relevant quantitative metrics** | Measure explanation quality for *any* task:<br>- Agriculture: `disease_region_coverage`<br>- Industrial: `defect_boundary_alignment`<br>- Medical: `lesion_feature_focus`                                | Domain-specific metric calculators                            | → Step 6: Test explanation robustness<br>→ Step 9: Verify adaptation preserves reasoning    |
-| **Failure explanation clustering**     | Group errors by reasoning flaws:<br>- "Artifact attention" (rulers, hair, packaging)<br>- "Context ignoring" (ignoring field context in agric.)<br>- "Feature misattribution" (confusing rust with dirt) | Explanation embedding clustering                              | → Step 8: Prioritize ambiguous reasoning cases<br>→ Step 1: Improve augmentation strategies |
-| **Temporal explanation**               | Explain dynamic decisions:<br>- Agriculture: disease progression tracking<br>- Industrial: assembly line defect evolution<br>- Medical: lesion change monitoring                                         | Video/sequence explanation framework                          | → Step 6: Test temporal robustness<br>→ Step 9: Adapt explanations across domains           |
-| **Uncertainty-aware saliency**         | Highlight regions where model is both uncertain and attentive                                                                                                                                            | Uncertainty-saliency fusion:<br>`saliency * (1 - confidence)` | → Step 2: Flag high-risk predictions<br>→ Step 10: Audit uncertainty fairness               |
-
-> 📹 *Example*: In video surveillance, temporal explanations show *when* and *why* an anomaly was detected — critical for
-> security applications.
-
----
-
-### 🔮 Step 6: Robustness Evaluation
-
-*Stress-test models against real-world conditions in any domain*
-
-| Enhancement                              | Universal Value                                                                                                                                                                               | Implementation Approach                                                               | Cross-Step Synergy                                                                      |
-|------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| **Domain-specific perturbation library** | Realistic perturbations for any field:<br>- Agriculture: weather effects (rain, fog, dust)<br>- Industrial: vibration blur, lighting shifts<br>- Medical: sensor noise, compression artifacts | Domain perturbation registry:<br>`get_perturbations(domain="agriculture")`            | → Step 1: Inform augmentation strategies<br>→ Step 9: Simulate target domain conditions |
-| **Failure case export**                  | Save perturbed failures for root-cause analysis in *any* domain                                                                                                                               | Standardized failure export:<br>`export_failures(failures, format="domain_specific")` | → Step 5: Explain failure modes<br>→ Step 8: Prioritize ambiguous cases                 |
-| **Confidence-threshold analysis**        | Evaluate safety-critical operating points:<br>- Agriculture: spray decision thresholds<br>- Industrial: stop-production confidence<br>- Medical: biopsy recommendation levels                 | Threshold analyzer:<br>`analyze_thresholds(metric="precision", target=0.99)`          | → Step 2: Report domain-critical metrics<br>→ Step 10: Audit threshold fairness         |
-| **Hardware-aware robustness**            | Test under real deployment constraints:<br>- CPU throttling on edge devices<br>- Memory pressure on embedded systems<br>- Network latency in cloud inference                                  | Hardware stress testing framework                                                     | → Step 7: Validate compression robustness<br>→ Step 9: Ensure adaptation stability      |
-| **Adversarial robustness**               | Test worst-case security for sensitive domains:<br>- Agriculture: adversarial camouflage<br>- Industrial: spoofed defect patterns<br>- Medical: adversarial diagnosis attacks                 | Domain-adversarial attack generator                                                   | → Step 1: Train robust models<br>→ Step 5: Explain adversarial vulnerabilities          |
-
-> 🌧️ *Example*: In drone-based crop monitoring, weather perturbations simulate real flight conditions — ensuring models
-> work in rain/fog.
-
----
-
-### 🔮 Step 7: Model Compression & Latency Benchmarking
-
-*Optimize for real-world deployment without compromising domain performance*
-
-| Enhancement                           | Universal Value                                                                                                                                                                      | Implementation Approach                                                    | Cross-Step Synergy                                                                                      |
-|---------------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
-| **Task-aware compression**            | Preserve domain-critical features during optimization:<br>- Agriculture: disease texture preservation<br>- Industrial: defect edge sharpness<br>- Medical: lesion boundary integrity | Feature-preserving compression:<br>`compress(model, preserve="edges")`     | → Step 5: Verify explanation quality post-compression<br>→ Step 6: Test robustness of compressed models |
-| **Structured pruning**                | Real speedup on dense hardware for *any* domain:<br>- Channel pruning for CNNs<br>- Attention head pruning for ViTs                                                                  | Architecture-aware pruning:<br>`prune_structured(model, method="channel")` | → Step 1: Inform architecture search<br>→ Step 9: Pre-optimize for target domain                        |
-| **Quantization-aware training (QAT)** | Minimize accuracy drop for domain-specific tasks:<br>- Agriculture: subtle color preservation<br>- Industrial: fine defect detection<br>- Medical: nuanced texture analysis          | Domain-tuned QAT:<br>`qat(model, domain="medical")`                        | → Step 2: Validate domain metrics post-QAT<br>→ Step 10: Audit QAT fairness impact                      |
-| **Hardware-specific profiling**       | Benchmark on *actual* target devices:<br>- NVIDIA Jetson (industrial edge)<br>- Apple Neural Engine (mobile)<br>- AWS Inferentia (cloud)                                             | Cross-platform profiler:<br>`profile(model, device="jetson_orin")`         | → Step 1: Inform hardware-aware tuning<br>→ Step 9: Guide domain adaptation strategy                    |
-| **Memory-footprint optimization**     | Optimize for memory-constrained environments:<br>- Microcontrollers (industrial sensors)<br>- Mobile phones (field apps)<br>- Embedded medical devices                               | Memory-aware optimization:<br>`optimize_memory(model, target="cortex_m7")` | → Step 7: Enable new deployment scenarios<br>→ Step 9: Adapt models for resource-limited domains        |
-
-> 📱 *Example*: In mobile plant disease apps, memory optimization enables offline use in rural areas with poor
-> connectivity.
-
----
-
-### 🔮 Step 8: Active Learning
-
-*Strategically expand datasets to maximize impact per labeling dollar*
-
-| Enhancement                     | Universal Value                                                                                                                                                     | Implementation Approach                                                               | Cross-Step Synergy                                                                |
-|---------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|
-| **Domain-prioritized sampling** | Focus labeling on high-impact areas:<br>- Agriculture: uncertain disease stages<br>- Industrial: ambiguous defect boundaries<br>- Medical: rare lesion morphologies | Task-aware uncertainty scoring:<br>`score_uncertainty(image, task="agriculture")`     | → Step 10: Reduce subgroup disparities<br>→ Step 6: Target robustness gaps        |
-| **Uncertainty calibration**     | Improve sampling efficiency across domains:<br>- Temperature scaling<br>- Ensemble variance calibration<br>- Prediction margin adjustment                           | Domain-agnostic calibrator:<br>`calibrate_uncertainty(model, method="temp_scaling")`  | → Step 5: Improve explanation reliability<br>→ Step 2: Reduce labeling waste      |
-| **Human-in-the-loop QA**        | Ensure label quality in *any* domain:<br>- Agriculture: agronomist review<br>- Industrial: engineer validation<br>- Medical: clinician audit                        | Domain-specific QA workflows:<br>`qa_workflow(domain="medical", tool="label_studio")` | → Step 10: Prevent bias amplification<br>→ Step 2: Improve evaluation reliability |
-| **Synthetic data integration**  | Mix real and synthetic samples strategically:<br>- Agriculture: rare disease variants<br>- Industrial: edge-case defects<br>- Medical: uncommon pathologies         | Hybrid sampling strategy:<br>`sample(real_ratio=0.7, synth_ratio=0.3)`                | → Step 1: Augment training data<br>→ Step 9: Adapt with synthetic targets         |
-| **Regulatory AL reporting**     | Document labeling efficiency for compliance:<br>- FDA: bias mitigation evidence<br>- ISO: process capability improvement<br>- EPA: environmental impact reduction   | AL reporting generator:<br>`generate_al_report(preset="fda_bias")`                    | → Step 10: Demonstrate fairness progress<br>→ Step 4: Quantify labeling ROI       |
-
-> 🌿 *Example*: In biodiversity monitoring, active learning prioritizes labeling of rare species — accelerating
-> conservation efforts.
-
----
-
-### 🔮 Step 9: Domain Adaptation
-
-*Ensure models generalize across environments and populations*
-
-| Enhancement                          | Universal Value                                                                                                                                                              | Implementation Approach                                                                           | Cross-Step Synergy                                                                      |
-|--------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| **Subgroup-aware adaptation**        | Track performance across *any* subgroup:<br>- Agriculture: crop variety, soil type<br>- Industrial: production line, shift<br>- Medical: skin tone, age group                | Subgroup performance tracker:<br>`track_subgroups(model, groups=["variety", "line"])`             | → Step 10: Prevent adaptation-induced bias<br>→ Step 6: Target subgroup robustness      |
-| **Unsupervised adaptation**          | Adapt without target labels for sensitive domains:<br>- Agriculture: unlabeled field data<br>- Industrial: production line streams<br>- Medical: privacy-constrained data    | Self-training with confidence thresholds:<br>`adapt_unsupervised(source, target, threshold=0.95)` | → Step 8: Reduce labeling costs<br>→ Step 10: Enable adaptation where labels are scarce |
-| **Domain gap forecasting**           | Predict adaptation success from metadata:<br>- Sensor similarity (phone models)<br>- Environmental distance (field conditions)<br>- Protocol differences (imaging protocols) | Domain distance predictor:<br>`predict_gap(source_meta, target_meta)`                             | → Step 1: Guide data collection<br>→ Step 8: Prioritize high-gap domains                |
-| **Regulatory adaptation templates**  | Auto-generate domain-specific validation plans:<br>- FDA: site-specific validation<br>- ISO: process transfer protocols<br>- EPA: environmental condition testing            | Adaptation template engine:<br>`generate_plan(preset="fda_site")`                                 | → Step 2: Streamline validation<br>→ Step 4: Ensure statistical rigor                   |
-| **Continuous adaptation monitoring** | Track performance drift in production:<br>- Agriculture: seasonal shifts<br>- Industrial: equipment wear<br>- Medical: population changes                                    | Drift detection system:<br>`monitor_drift(model, data_stream)`                                    | → Step 10: Maintain fairness over time<br>→ Step 6: Trigger robustness retesting        |
-
-> 🌍 *Example*: In global agriculture, adaptation bridges performance gaps between temperate and tropical growing
-> conditions.
-
----
-
-### 🔮 Step 10: Fairness & Subgroup Bias Analysis
-
-*Ensure equitable performance across all user groups*
-
-| Enhancement                        | Universal Value                                                                                                                                                                    | Implementation Approach                                                                                   | Cross-Step Synergy                                                                   |
-|------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------|
-| **Intersectional analysis**        | Detect compounded disparities:<br>- Agriculture: crop variety × region × season<br>- Industrial: shift × line × operator<br>- Medical: skin tone × age × gender                    | Multi-dimensional disparity analyzer:<br>`analyze_intersectional(groups=["variety", "region", "season"])` | → Step 8: Prioritize intersectional gaps<br>→ Step 1: Inform balancing strategies    |
-| **Bias mitigation automation**     | Auto-generate domain-specific fixes:<br>- Agriculture: region-specific augmentation<br>- Industrial: shift-balanced sampling<br>- Medical: skin-tone-preserving augmentations      | Mitigation recipe generator:<br>`suggest_mitigation(disparity_report)`                                    | → Step 1: Apply fixes during training<br>→ Step 9: Adapt with bias constraints       |
-| **Regulatory fairness templates**  | Auto-generate compliance docs:<br>- FDA: bias mitigation evidence<br>- EU AI Act: fundamental rights impact<br>- ISO: equity validation reports                                    | Fairness report generator:<br>`generate_fairness_report(preset="eu_ai_act")`                              | → Step 2: Streamline submissions<br>→ Step 4: Validate mitigation efficacy           |
-| **Continuous fairness monitoring** | Track disparities in production:<br>- Agriculture: seasonal fairness drift<br>- Industrial: equipment-related bias<br>- Medical: demographic performance shifts                    | Real-time disparity monitor:<br>`monitor_fairness(model, data_stream)`                                    | → Step 9: Trigger re-adaptation<br>→ Step 6: Retest robustness for vulnerable groups |
-| **Task-relevant fairness metrics** | Measure equity for domain-critical outcomes:<br>- Agriculture: treatment recommendation fairness<br>- Industrial: false alarm equity<br>- Medical: diagnostic opportunity equality | Domain-specific fairness calculator:<br>`fairness_metric(task="medical", outcome="diagnosis")`            | → Step 2: Report domain-critical equity<br>→ Step 5: Explain disparity causes        |
-
-> ⚖️ *Example*: In loan approval systems, intersectional analysis reveals disparities for young women in rural areas —
-> enabling targeted fixes.
-
----
-
-### 🔮 Step 11: Production Drift Monitoring
-
-*Ensure sustained real-world reliability through automated shift detection*
-
-| Enhancement                       | Universal Value                                                                                                                                                    | Implementation Approach                                                                  | Cross-Step Synergy                                                                    |
-|-----------------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------|------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|
-| **Multi-metric drift detection**  | Quantify shifts in *any* domain:<br>- Agriculture: seasonal distribution drift<br>- Industrial: sensor calibration drift<br>- Medical: population prevalence shift | Unified drift engine:<br>`detect_drift(baseline, current, metrics=["psi", "jsd", "kl"])` | → Step 9: Trigger re-adaptation<br>→ Step 12: Recalibrate after drift                 |
-| **Class-aware drift alerts**      | Pinpoint vulnerable categories:<br>- "Wheat rust strain shift"<br>- "New defect mode in production"<br>- "Emerging melanoma subtype"                               | Per-class drift scoring + severity tiers                                                 | → Step 8: Prioritize drifted-class labeling<br>→ Step 10: Audit fairness during drift |
-| **Regulatory drift reporting**    | Auto-generate FDA/ISO post-market reports:<br>- Trend analysis<br>- Action thresholds<br>- Mitigation evidence                                                     | Template-driven drift reports:<br>`generate_drift_report(preset="fda_pms")`              | → All steps: Embed in model registry                                                  |
-| **Hardware-aware drift profiles** | Detect performance degradation on target devices:<br>- Edge device thermal drift<br>- Cloud inference latency creep                                                | Cross-platform drift monitoring                                                          | → Step 7: Validate compression stability in production                                |
-| **Drift explainability**          | Diagnose root causes:<br>- Input feature shifts (e.g., lighting)<br>- Label distribution changes                                                                   | Feature attribution for drift                                                            | → Step 5: Explain *why* performance dropped                                           |
-
-> 📉 *Example*: In crop monitoring, Step 11 detects 30% PSI drift in "drought conditions" class — triggering retraining
-> before harvest decisions.
-
----
-
-### 🔮 Step 12: Model Calibration
-
-*Transform raw outputs into statistically honest confidence scores*
-
-| Enhancement                            | Universal Value                                                                                                                                                                    | Implementation Approach                                                               | Cross-Step Synergy                                                                      |
-|----------------------------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------|
-| **Task-aware calibration**             | Preserve domain-critical reliability:<br>- Agriculture: disease severity confidence<br>- Industrial: defect criticality calibration<br>- Medical: malignancy probability alignment | Domain-tuned calibrators:<br>`calibrate(model, task="medical", method="temperature")` | → Step 11: Monitor calibration drift<br>→ Step 2: Validate post-calibration accuracy    |
-| **Multi-method benchmarking**          | Select optimal calibrator per use case:<br>- `temperature` (small data)<br>- `platt` (multiclass)<br>- `isotonic` (large data)                                                     | Automated method comparison + acceptance heuristics                                   | → Step 3: Visualize reliability diagrams<br>→ Step 10: Audit calibration fairness       |
-| **Uncertainty-preserving calibration** | Fix confidence without harming uncertainty estimates                                                                                                                               | Joint calibration-uncertainty optimization                                            | → Step 5: Maintain explanation quality<br>→ Step 8: Prioritize high-uncertainty samples |
-| **Regulatory calibration templates**   | Generate FDA/CE-compliant reports:<br>- ECE reduction evidence<br>- Calibration stability metrics                                                                                  | Auto-reporting:<br>`generate_calibration_report(preset="fda_saMD")`                   | → Step 2: Include in validation package                                                 |
-| **Online calibration**                 | Continuously adapt confidence in production                                                                                                                                        | Streaming calibration updates                                                         | → Step 11: Integrate with drift monitoring loop                                         |
-
-> 🎯 *Example*: In medical triage, Step 12 reduces ECE from 0.14 → 0.03 — ensuring "95% confident" predictions are truly
-> 95% accurate.
-
----
-
-### 🌐 Cross-Cutting Strategic Initiatives
-
-| Initiative                          | Universal Value                                                                                                                                          | Implementation                               |
-|-------------------------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------|----------------------------------------------|
-| **Regulatory Automation Suite**     | Auto-generate compliance docs for *any* domain:<br>- FDA (medical)<br>- ISO (industrial)<br>- EPA (agricultural)<br>- EU AI Act (all)                    | Modular template system with domain plugins  |
-| **Domain-Agnostic Trust Dashboard** | Unified interface for *any* stakeholder:<br>- Farmers: field health maps<br>- Engineers: production line analytics<br>- Clinicians: patient cohort views | Plugin-based dashboard framework             |
-| **Bias Mitigation Pipeline**        | End-to-end workflow for *any* disparity:<br>1. Detect (Step 0)<br>2. Prioritize (Step 8)<br>3. Mitigate (Step 1)<br>4. Verify (Step 10)                  | Closed-loop bias reduction system            |
-| **Real-World Validation Framework** | Bridge lab-to-field gap for *any* domain:<br>- Step 6: Perturbation testing<br>- Step 9: Multi-environment adaptation<br>- Step 7: Edge-device profiling | Integrated real-world testing suite          |
-| **AI Lifecycle Management**         | Ensure sustained performance in production:<br>- Step 10: Fairness drift<br>- Step 9: Domain shift<br>- Step 6: Robustness decay                         | Automated monitoring and retraining triggers |
+# Future Directions — Complete YOLO Classification Pipeline Launcher
+
+> **TL;DR** — This page maps the candidate enhancements for each of the 15 shipped steps: what the enhancement adds, the
+> implementation approach, and which other steps it connects to. Every row extends a step that exists in this repository
+> today; nothing here is implemented yet, and each row names its prerequisite step. The current pipeline state is
+> documented in the per-step READMEs beside this file and in `docs/` on ReadTheDocs.
+
+The pipeline today covers the full lifecycle — dataset configuration, training and tuning, evaluation, statistical
+validation, explainability, robustness, compression, active learning, domain adaptation, fairness, drift monitoring,
+calibration, federated simulation, and continual learning. The table below proposes the next layer on top of that
+foundation, organized by step. Each enhancement is domain-agnostic: it works for agricultural, industrial, and medical
+datasets alike because no step hardcodes a domain assumption.
+
+## Step 0 — Dataset configuration
+
+| Enhancement                        | What it adds                                                                                                                                  | Approach                                                                                                     | Connects to                                                                            |
+|------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------|
+| Structured metadata extraction     | Auto-ingest domain-agnostic metadata (EXIF for camera datasets, DICOM headers for medical archives) into DatasetConfig.json                   | A parser-plugin registry beside the handler: one parser per metadata family, selected by file signature      | Step 1 (informs augmentation), Step 10 (enables bias detection by acquisition device)  |
+| Bias-aware dataset profiling       | Detect any subgroup imbalance the dataset carries — sensor model, capture time, source site — not just class imbalance                        | A subgroup analyzer over the generated config: `analyzeSubgroups(df, cols=["sensor", "time", "location"])`   | Step 8 (prioritizes underrepresented subgroups), Step 10 (pre-defines fairness groups) |
+| Dataset cards                      | Generate a machine- and human-readable dataset card per dataset: intended use, known limitations, collection methodology, subgroup statistics | A template renderer that consumes DatasetConfig.json and the class-distribution figure Step 0 already writes | All steps (the card hash embeds in run metadata)                                       |
+| Content-addressed dataset identity | Link the config to the raw data via a directory hash so training on modified data is detected, not silent                                     | `datasetHash = hashDirectory(rawPath)` stored as a data-hash key in the config                               | Step 1 (refuses modified data), Step 4 (reproduces trials exactly)                     |
+
+## Step 1 — Training and tuning
+
+| Enhancement                    | What it adds                                                                                                                     | Approach                                                                                                                | Connects to                                                                                              |
+|--------------------------------|----------------------------------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------|
+| Adaptive class balancing       | Rebalance any skewed distribution during training, not only the pre-training duplication the `--balanceDataset` flag ships today | Online balancing: track per-class loss variance, oversample high-variance classes, apply focal loss for rare categories | Step 2 (improves minority-class recall), Step 10 (reduces disparity at the source)                       |
+| Hardware-aware model selection | Select the catalog model against the deployment target's latency and memory budget, not accuracy alone                           | A constraint filter over the ModelsToTest.json sweep: latency ceiling, memory ceiling, accuracy floor                   | Step 7 (skips redundant compression), Step 9 (pre-optimizes for the target domain)                       |
+| Constraint-aware tuning        | Enforce domain constraints during the sweep — a minimum recall for the critical class, a maximum false-alarm rate                | A constraint checker in the tuning loop that marks failed candidates and records the reason                             | Step 2 (guarantees the constraint by design), Step 10 (the fairness floor becomes a training constraint) |
+| Deterministic-run attestation  | Bind each run's args.yaml to the dataset hash and the model catalog state so a run can be re-derived exactly                     | Record the hash triple (dataset, models file, hparams file) beside args.yaml at run creation                            | Step 4 (reproduces trials), the release workflow (the archive carries the attestation)                   |
+
+## Step 2 — Evaluation
+
+| Enhancement                    | What it adds                                                                                       | Approach                                                                                         | Connects to                                                                                                 |
+|--------------------------------|----------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------|-------------------------------------------------------------------------------------------------------------|
+| Per-class confidence intervals | Add bootstrap intervals per class to the aggregate CSV so minority classes carry uncertainty bands | Bootstrap resampling over the per-image predictions the `--savePredictions` flag already exports | Step 4 (the multi-trial statistics extend per-class), Step 10 (disparity claims carry intervals)            |
+| Cross-run significance tests   | Pairwise model comparisons with multiple-comparison correction, reported beside the ranking        | Paired bootstrap tests over the runs the CSV already aggregates                                  | Step 3 (the bubble plot can gray out non-significant deltas), Step 8 (the benefit curve gains significance) |
+
+## Step 3 — Visualization
+
+| Enhancement               | What it adds                                                                                            | Approach                                                          | Connects to                                              |
+|---------------------------|---------------------------------------------------------------------------------------------------------|-------------------------------------------------------------------|----------------------------------------------------------|
+| Pareto front overlay      | Render the accuracy/size Pareto front on the bubble plot so the dominated models are visually separated | Compute the front from the CSV columns the plot already reads     | Step 7 (compression candidates land on the same front)   |
+| Interactive figure export | An HTML variant of the bubble plot with hover detail per model                                          | An alternate renderer writing an interactive chart beside the PNG | The project site (the figure embeds on the landing page) |
+
+## Steps 4–6 — Validation, explainability, robustness
+
+| Enhancement                          | What it adds                                                                                                            | Approach                                                                       | Connects to                                                                                            |
+|--------------------------------------|-------------------------------------------------------------------------------------------------------------------------|--------------------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------|
+| Trial-level seed attribution         | Attribute variance to the seed, split, and initialization components separately in the multi-trial statistics           | A variance decomposition over the trial records Step 4 already writes          | Step 12 (calibration stability), Step 13 (federated round variance)                                    |
+| Saliency stability metric            | Measure how much the saliency maps move between trials — a model whose explanations are unstable is a model to distrust | Re-run the Step 5 battery per trial weights and compare maps                   | Step 5 (the trust report gains a stability column), Step 11 (saliency drift joins the metric set)      |
+| Perturbation severity auto-selection | Choose the perturbation ladder from the deployment environment's measured conditions instead of the fixed default       | A calibration pass that maps environment measurements to the `--levels` ladder | Step 6 (the report reflects the real operating envelope), Step 9 (adaptation targets the measured gap) |
+
+## Steps 7–9 — Compression, active learning, adaptation
+
+| Enhancement                | What it adds                                                                                                 | Approach                                                                                           | Connects to                                                                                                          |
+|----------------------------|--------------------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------|----------------------------------------------------------------------------------------------------------------------|
+| Per-target export matrix   | Export the compressed artifacts against the deployment matrix (mobile, embedded, server) in one run          | Extend the method/levels ladder the `--method` flag already drives with per-target export profiles | Step 7 (one run covers every target), the release workflow (the archive carries all flavors)                         |
+| Budgeted labeling curves   | Project the benefit curve to the labeling budget's end so the stopping decision is a projection, not a guess | Fit the iteration records Step 8 already writes and extrapolate                                    | Step 8 (the recommendation names the marginal value of the next batch), Step 10 (under-labeled groups surface early) |
+| Adaptation gap forecasting | Predict the target-domain gap before any fine-tuning, from the feature distributions alone                   | A distribution-distance precheck over source and target features                                   | Step 9 (the report gains a forecast row), Step 11 (the drift baseline starts pre-adaptation)                         |
+
+## Steps 10–12 — Fairness, drift, calibration
+
+| Enhancement                    | What it adds                                                                                                   | Approach                                                            | Connects to                                                                                                              |
+|--------------------------------|----------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------|--------------------------------------------------------------------------------------------------------------------------|
+| Intersectional subgroup scan   | Sweep all subgroup combinations, not only the single-column grouping, with multiple-comparison control         | Compose the subgroup column product and correct the scan            | Step 10 (masked intersectional disparity is a known failure mode), Step 8 (the under-labeled set is found automatically) |
+| Drift alerting contract        | A machine-readable alert schema (class, metric, magnitude, baseline age) the monitoring stack can subscribe to | Emit the alert block beside the drift report Step 11 already writes | Step 12 (calibration refresh rides the alert), Step 14 (the stream schedule rides the alert)                             |
+| Calibration stability tracking | Track calibration drift itself — a model whose ECE trends upward needs recalibration before its accuracy drops | Append the ECE time series to the calibration report's history      | Step 11 (ECE joins the drift metrics), Step 12 (the refresh interval is chosen from the trend)                           |
+
+## Steps 13–14 — Federated, continual
+
+| Enhancement                     | What it adds                                                                                                | Approach                                                                          | Connects to                                                                                             |
+|---------------------------------|-------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------|
+| Client-heterogeneity accounting | Report the per-client contribution and the aggregation sensitivity in the federated report                  | Extend the per-round records the simulation already writes with per-client deltas | Step 13 (the report names the dominant client), Step 10 (client-level disparity becomes visible)        |
+| Forgetting-cause attribution    | Attribute continual-learning forgetting to the classes, the strategy, and the replay composition separately | Decompose the forgetting metric Step 14 already computes along the stream         | Step 14 (the strategy choice is evidence-based), Step 8 (the replay pool targets the forgetting causes) |
+
+## Priority order
+
+| Order | Enhancement                              | Reason                                                                                  |
+|-------|------------------------------------------|-----------------------------------------------------------------------------------------|
+| 1     | Per-class confidence intervals (Step 2)  | Every downstream statistical claim inherits the rigor; smallest implementation surface  |
+| 2     | Intersectional subgroup scan (Step 10)   | The single-column scan misses the disparities that matter most; bounded scope           |
+| 3     | Budgeted labeling curves (Step 8)        | The labeling budget is the binding constraint in practice; the records already exist    |
+| 4     | Hardware-aware model selection (Step 1)  | The deployment target is known before tuning starts; the sweep results carry the answer |
+| 5     | Calibration stability tracking (Step 12) | Production monitoring already reads the drift report; ECE belongs in it                 |
+
+None of the rows above is implemented in this repository today. Each names the step it extends, the artifact it reads,
+and the artifact it would write, so the effort of any row can be scoped from this page alone.

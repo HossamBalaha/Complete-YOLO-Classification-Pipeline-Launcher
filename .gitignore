@@ -1,13 +1,17 @@
-# Python
+### Python template
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
+
+# C extensions
 *.so
+
+# Distribution / packaging
 .Python
 build/
 develop-eggs/
 dist/
-downloads/
 eggs/
 .eggs/
 lib/
@@ -16,82 +20,77 @@ parts/
 sdist/
 var/
 wheels/
-pip-wheel-metadata/
 share/python-wheels/
 *.egg-info/
 .installed.cfg
 *.egg
 MANIFEST
 
-# Virtual Environment
+# Installer logs
+pip-log.txt
+pip-delete-this-directory.txt
+
+# Unit test / coverage reports
+htmlcov/
+.tox/
+.nox/
+.coverage
+.coverage.*
+.cache
+nosetests.xml
+coverage.xml
+*.cover
+.hypothesis/
+.pytest_cache/
+
+# Sphinx documentation
+docs/_build/
+
+# Jupyter Notebook
+.ipynb_checkpoints
+
+# Environments
+.env
+.env.*
+!.env.example
+.venv
 venv/
-env/
 ENV/
 env.bak/
 venv.bak/
 
-# IDE
+# Type checkers
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyre/
+.pytype/
+
+### Project-specific additions (Complete-YOLO-Classification-Pipeline-Launcher)
+# IDE folders
+.idea/
 .vscode/
-.idea/
-*.swp
-*.swo
-*~
-.DS_Store
 
-# Jupyter Notebook
-.ipynb_checkpoints
-*.ipynb
+# Experiment outputs and study artifacts
+Experiments/
+ExpResults/
+*-DB/
+Dataset.yaml
 
-# PyCharm
-.idea/
-
-# Model weights and checkpoints
+# Model checkpoints and heavy artifacts (downloaded or trained weights)
 *.pt
 *.pth
 *.onnx
-*.engine
 *.tflite
-*.pb
+*.engine
 
-# Datasets (large files)
-*.zip
-*.tar
-*.tar.gz
-*.rar
-*.7z
+# Agent workspace scratch outputs (keep the scripts, ignore their outputs)
+Agents/Output/
+agents/Output/
 
-# Dataset directories
-The IQ-OTHNCCD lung cancer dataset/
-CT Scan Images of Lung Cancer Patients/
-Lung Cancer Dataset YOLO/
-
-# Experiment outputs
-Experiments/
-runs/
-
-# Temporary files
-*.log
-*.tmp
-*.bak
-*.swp
-*.swo
+# Local release packaging artifacts produced by tools/PackageRelease.py
+ReleaseArtifacts/
 
 # OS files
 .DS_Store
 Thumbs.db
-desktop.ini
-
-# Documentation build files
-docs/_build/
-docs/_static/
-docs/_templates/
-
-# Testing
-.coverage
-.pytest_cache/
-htmlcov/
-.tox/
-
-# Environment files
-.env
-.env.local

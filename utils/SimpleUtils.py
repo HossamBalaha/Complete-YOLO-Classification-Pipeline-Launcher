@@ -17,7 +17,7 @@ from typing import Optional, Dict, List, Tuple, Any
 from HMB.YOLOHelper import *
 from HMB.PerformanceMetrics import *
 import HMB.StatisticalAnalysisHelper as sah
-from HMB.Initializations import EnsureCUDAAvailable
+from HMB.GPUHelper import EnsureCUDAAvailable
 
 MAPPING_KEYS = [
   "name", "active", "lr0", "lrf", "momentum", "weight_decay", "warmup_epochs", "batch",
@@ -65,6 +65,88 @@ DEFAULT_YOLO_MODELS_CLASSIFICATION = [
   "yolo26x-cls.pt",
 ]
 
+# Registry of every classification-capable model generation, mirroring the Ultralytics asset catalog (ultralytics/utils/downloads.py GITHUB_ASSETS_NAMES).
+# PretrainedWeights: ImageNet-pretrained .pt checkpoints download automatically on first use.
+# ScratchYamlOnly: the generation builds a classifier from its .yaml config but ships no pretrained classification weights.
+YOLO_CLASSIFICATION_MODEL_REGISTRY = {
+  "YOLO26": {
+    "PretrainedWeights": ["yolo26n-cls.pt", "yolo26s-cls.pt", "yolo26m-cls.pt", "yolo26l-cls.pt", "yolo26x-cls.pt"],
+    "ScratchYamlOnly"  : [],
+  },
+  "YOLO11": {
+    "PretrainedWeights": ["yolo11n-cls.pt", "yolo11s-cls.pt", "yolo11m-cls.pt", "yolo11l-cls.pt", "yolo11x-cls.pt"],
+    "ScratchYamlOnly"  : [],
+  },
+  "YOLO12": {
+    "PretrainedWeights": [],
+    "ScratchYamlOnly"  : ["yolo12n-cls.yaml", "yolo12s-cls.yaml", "yolo12m-cls.yaml", "yolo12l-cls.yaml",
+                          "yolo12x-cls.yaml"],
+  },
+  "YOLOv8": {
+    "PretrainedWeights": ["yolov8n-cls.pt", "yolov8s-cls.pt", "yolov8m-cls.pt", "yolov8l-cls.pt", "yolov8x-cls.pt"],
+    "ScratchYamlOnly"  : [],
+  },
+}
+
+# The default tuning sweep: every pretrained classification checkpoint across the supported generations.
+DEFAULT_YOLO_MODELS_SWEEP = [
+  *YOLO_CLASSIFICATION_MODEL_REGISTRY["YOLO26"]["PretrainedWeights"],
+  *YOLO_CLASSIFICATION_MODEL_REGISTRY["YOLO11"]["PretrainedWeights"],
+  *YOLO_CLASSIFICATION_MODEL_REGISTRY["YOLOv8"]["PretrainedWeights"],
+]
+
+
+# Resolve a model identifier into a trainable classification model reference, keeping a full path or a local file untouched.
+def ResolveClassificationModel(modelName: str) -> str:
+  '''Normalize a user-supplied model identifier to the ultralytics classification naming contract.
+
+  Rules:
+    - Existing file paths and identifiers already carrying an extension pass through unchanged.
+    - Bare ultralytics stems resolve by appending the -cls suffix and .pt extension (yolo26n -> yolo26n-cls.pt).
+    - Scratch-yaml requests (an explicit .yaml) and non-YOLO torchvision backbone names pass through unchanged.
+  '''
+  # Guard against non-string identifiers by delegating to the built-in string conversion.
+  modelText = str(modelName)
+  # Pass through any identifier that already carries an extension (a .pt checkpoint, a .yaml config, or a user file path).
+  if ("." in Path(modelText).name):
+    return modelText
+  # Pass through known non-YOLO torchvision backbone identifiers (resnet18, mobilenet_v3_small, efficientnet_b0, ...) untouched.
+  if ((not modelText.lower().startswith("yolo"))):
+    return modelText
+  # Map a bare YOLO stem such as yolo26n or yolov8s onto the classification naming contract.
+  return f"{modelText}-cls.pt"
+
+
+# Validate a model identifier against the classification capability contract and return a diagnostic verdict.
+def ValidateClassificationModel(modelName: str) -> bool:
+  '''Return True when the identifier is usable as a classification model seed.
+
+  Usable means: an existing local file, a registry-listed pretrained weight, a registry-listed scratch -cls.yaml config,
+  a torchvision backbone name, or a bare YOLO stem that ResolveClassificationModel will normalize. A .pt or .yaml name
+  outside the catalog is rejected so an unknown generation (yolo13n-cls.pt) fails loudly instead of dying inside
+  Ultralytics with an opaque download error.
+  '''
+  # Guard against non-string identifiers by delegating to the built-in string conversion.
+  modelText = str(modelName)
+  # Accept any identifier that resolves to an existing local file (a user checkpoint or exported weight).
+  if (Path(modelText).exists()):
+    return True
+  # Non-YOLO identifiers without an extension are torchvision backbone names delegated to the classifier builder.
+  if ((not modelText.lower().startswith("yolo")) and ("." not in Path(modelText).name)):
+    return True
+  # Compare the identifier (or its resolved form) against the registry catalog.
+  resolvedName = ResolveClassificationModel(modelText) if ("." not in Path(modelText).name) else modelText
+  for generation in YOLO_CLASSIFICATION_MODEL_REGISTRY.values():
+    if (resolvedName in generation["PretrainedWeights"]):
+      return True
+    if (resolvedName in generation["ScratchYamlOnly"]):
+      return True
+    if (resolvedName.replace(".pt", ".yaml") in generation["ScratchYamlOnly"]):
+      return True
+  # Reject identifiers the catalog does not know.
+  return False
+
+
 # Ensure all prints flush by default to make logs appear promptly.
 # Save the original built-in print function for delegation.
 _original_print = print
@@ -102,6 +184,24 @@ def PrintModelsList(modelsFile):
   print("Parsed models:")
   for idx, modelName in enumerate(modelsList, start=1):
     print(f"  {idx}. {modelName}")
+  sys.exit(0)
+
+
+def PrintHyperParamsList(hparamsFile):
+  '''Load the hyperparameter sets file, print each set's name and active flag, then exit.
+
+  The listing path powers the launcher's LIST_HPARAMS inspection mode: it prints every set with its active state
+  so a run's tuning sweep can be previewed without executing any training.
+  '''
+  # Load and validate the hyperparameter sets from the JSON or YAML file.
+  hparamsList = LoadValidateHyperParams(hparamsFile)
+  if (hparamsList is None):
+    print(f"No usable hyperparameters found in: {hparamsFile}")
+    sys.exit(1)
+  print("Parsed hyperparameter sets:")
+  for idx, hparams in enumerate(hparamsList, start=1):
+    activeFlag = "active" if (hparams.get("active", False)) else "inactive"
+    print(f"  {idx}. {hparams.get('name', 'Unnamed')} [{activeFlag}]")
   sys.exit(0)
 
 
@@ -220,16 +320,25 @@ def LoadModelsList(filePath: str):
     if (m not in seen):
       seen.add(m)
       uniqueModels.append(m)
-  return uniqueModels
+  # Resolve every bare stem onto the classification naming contract (yolo26n -> yolo26n-cls.pt) before returning.
+  resolvedModels = [ResolveClassificationModel(m) for m in uniqueModels]
+  # Warn about entries the classification catalog cannot seed so a typo fails loudly at load time, not mid-training.
+  invalidModels = [original for original, resolved in zip(uniqueModels, resolvedModels) if
+                   (not ValidateClassificationModel(resolved))]
+  if (invalidModels):
+    print(f"Warning: Models file contains identifiers outside the supported classification catalog: {invalidModels}")
+  return resolvedModels
 
 
-def DiscoverRunDirs(projectDir: Path) -> List[Path]:
+def DiscoverRunDirs(projectDir: Path, subset: str = "all") -> List[Path]:
   '''
   Discover experiment run directories under the project folder.
   This function is more permissive than before: it will look for runs not only
   at the project root but also inside Step* subfolders (e.g. Step1/RunName)
   and inside Tuning folders at any depth. A run directory is identified by
   the presence of an `args.yaml`, a `weights/` folder or any `.pt` file.
+  The subset parameter selects the discovery scope: "all" scans every surface,
+  "tuning" scans the Tuning tree only, and "runs" scans the step-root runs only.
   '''
 
   def IsRunDir(p: Path) -> bool:
@@ -249,11 +358,15 @@ def DiscoverRunDirs(projectDir: Path) -> List[Path]:
       return False
 
   runSet = []
+  # Normalize the requested discovery scope so unknown values degrade to the full scan.
+  subsetMode = str(subset).lower() if (subset is not None) else "all"
 
   # If subset includes tuning, collect Tuning/* (also inside Step* folders).
   tuningRoot = projectDir / "Tuning"
-  if (not tuningRoot.exists()):
+  if ((subsetMode in ("all", "tuning")) and (not tuningRoot.exists())):
     tuningRoot = projectDir
+  elif (subsetMode == "runs"):
+    tuningRoot = None
 
   if (tuningRoot is not None):
     print(f"Searching for tuning runs under: {tuningRoot}")
@@ -266,7 +379,7 @@ def DiscoverRunDirs(projectDir: Path) -> List[Path]:
     print(f"Discovered {len(runSet)} tuning run directories under: {tuningRoot}")
 
   # Fallback: if none found yet, do a shallow recursive search for run dirs.
-  if (not runSet):
+  if ((not runSet) and (subsetMode != "tuning")):
     for p in sorted(projectDir.rglob("*")):
       if (IsRunDir(p)):
         runSet.append(p)
@@ -313,9 +426,35 @@ def DiscoverRunDirs(projectDir: Path) -> List[Path]:
   #   results.append(projectDir)
 
   # Filter out non-existing directories (just in case).
-  print(runSet)
   results = [p for p in runSet if (p.exists() and p.is_dir())]
   print(f"Discovered {len(results)} run directories under project: {projectDir}")
+
+  # The tuning-root walk only covered Tuning/*; when the requested scope is "all" or "runs" the step-root
+  # runs (projectDir/RunRoot, projectDir/Step1/RunStep) must join the discovery set here.
+  if (subsetMode in ("all", "runs")):
+    for entry in sorted(projectDir.iterdir()):
+      # Skip the Tuning tree already walked above.
+      if (entry.name == "Tuning"):
+        continue
+      # A direct child that qualifies as a run directory.
+      if (IsRunDir(entry)):
+        results.append(entry)
+      # A Step* child holds nested runs one level down.
+      if (entry.is_dir() and entry.name.startswith("Step")):
+        for child in sorted(entry.iterdir()):
+          if (IsRunDir(child)):
+            results.append(child)
+
+  # Deduplicate the merged discovery set while preserving the first occurrence.
+  seenPaths = set()
+  uniqueResults: List[Path] = []
+  for p in results:
+    resolvedKey = str(p)
+    if (resolvedKey not in seenPaths):
+      seenPaths.add(resolvedKey)
+      uniqueResults.append(p)
+  results = uniqueResults
+  print(f"Discovered {len(results)} run directories after merging step-root runs and deduplicating.")
 
   # # Filter out duplicates (same name) keeping only the first occurrence.
   # uniqueResults: List[Path] = []
@@ -483,38 +622,40 @@ def LoadTestImages(testDir: Path, maxSamples: int = 200):
 
 
 def BatchPredict(model, images, batchSize: int = 8):
+  '''Predict over a list of images in chunks, preserving the input-to-output alignment.
+
+  Each chunk of up to batchSize images is passed to model.predict as a list (the Ultralytics batch contract).
+  When the model rejects a list input, the fallback predicts one image at a time through its numpy conversion and
+  returns exactly one entry per image (None when that conversion also fails).
+  '''
+  # Collect chunk results in order so concatenation preserves the input order.
+  collected = []
   try:
-    preds = [model.predict(img, verbose=False) for img in images]
-    if not isinstance(preds, list):
-      try:
-        if (len(preds) == len(images)):
-          return [preds[i] for i in range(len(preds))]
-        else:
-          return [preds] * len(images)
-      except Exception:
-        return [preds] * len(images)
-    return preds
+    # Walk the image list in chunks of batchSize (the final chunk carries the remainder).
+    for start in range(0, len(images), batchSize):
+      chunk = images[start:start + batchSize]
+      # Predict over the whole chunk at once through the batch-capable signature.
+      chunkPreds = model.predict(chunk, verbose=False)
+      # Guard the chunk result's length against the chunk size to preserve alignment.
+      if ((hasattr(chunkPreds, "__len__")) and (len(chunkPreds) == len(chunk))):
+        collected.extend(chunkPreds)
+      elif (hasattr(chunkPreds, "__len__")):
+        # A flat result carries one entry per input; slice to the expected length.
+        collected.extend(list(chunkPreds)[:len(chunk)])
+      else:
+        # A scalar result means one prediction for the whole chunk; replicate it per image.
+        collected.extend([chunkPreds] * len(chunk))
+    return collected
   except Exception:
+    # Fallback: one image at a time through the numpy conversion, one entry per image.
     out = []
     for img in images:
       try:
         out.append(model.predict(np.array(img), verbose=False))
       except Exception:
+        # Record a missing prediction instead of shifting the input/output alignment.
         out.append(None)
-    # Flatten single-item results
-    final = []
-    for item in out:
-      if (not isinstance(item, list)):
-        try:
-          if (len(item) == 1):
-            final.append(item[0])
-          else:
-            final.append(item)
-        except Exception:
-          final.append(item)
-      else:
-        final.extend(item)
-    return final
+    return out
 
 
 def GenerateWeightedMetricsCSV(allTrialResults: list, outputDir: Path):
@@ -571,9 +712,6 @@ def EntropyFromProbs(probs: List[float]) -> float:
 def HashScore(path: str) -> float:
   h = hashlib.sha1(path.encode("utf-8")).hexdigest()
   return (int(h[:8], 16) % 1000000) / 1000000.0
-
-
-
 
 
 def LoadPredictionsCSV(predictionsPath: str, maxSamples: int = None, seed: int = 42) -> Optional[pd.DataFrame]:
@@ -807,6 +945,78 @@ def ExtractClassIndexAndConf(df):
       idxList.append(predIdx)
       confList.append(conf)
   return idxList, confList, probsList
+
+
+def ExtractClassificationScale(modelName: str) -> str:
+  '''Extract the scale tier (Nano/Small/Medium/Large/XLarge) from a YOLO classification model name.
+
+  The scale letter is matched as a standalone token against the model stem after stripping the -cls task suffix
+  and the file extension — a substring scan over the full name (the HMB helper's approach) misclassifies names like
+  yolo11m-cls.pt because the "-cls" suffix itself contains the letters s and l.
+  '''
+  # Guard against non-string identifiers by delegating to the built-in string conversion.
+  modelText = str(modelName)
+  # Strip the file extension and the -cls task suffix to isolate the architecture stem.
+  stem = modelText.lower().split(".")[0]
+  if (stem.endswith("-cls")):
+    stem = stem[:-4]
+  # Strip the leading generation digits and separators to find the scale-letter token (yolo11m -> m, yolo26n -> n).
+  import re as reModule
+  match = reModule.search(r"([nsm lx])$", stem.replace(" ", ""))
+  if (match):
+    scaleMapping = {"n": "Nano", "s": "Small", "m": "Medium", "l": "Large", "x": "XLarge"}
+    return scaleMapping[match.group(1)]
+  # Return the original name when no scale letter closes the stem.
+  return modelText
+
+
+def InterpretPrediction(results, imagePath=None, classNames=None):
+  '''Interpret a prediction result into (classIndex, confidence).
+
+  Accepts None (a deterministic fallback returns index 0), a result object exposing probs with a tolist()
+  conversion, or a probs attribute chain of .data.cpu().numpy().tolist(). The imagePath and classNames
+  parameters are accepted for caller compatibility and logged when the fallback engages.
+  '''
+  # Fallback: no results means a deterministic index-0 prediction with full confidence budget.
+  if (results is None):
+    print(f"InterpretPrediction fallback: no result for '{imagePath}'; predicting class index 0.")
+    return 0, 1.0
+  # Take the first result when a list of results was supplied.
+  res = results[0] if ((isinstance(results, list)) and (len(results) > 0)) else results
+  # Guard against empty result lists by delegating to the fallback.
+  if (res is None):
+    print(f"InterpretPrediction fallback: empty result for '{imagePath}'; predicting class index 0.")
+    return 0, 1.0
+  # Extract the probability container from the result.
+  probsContainer = getattr(res, "probs", None)
+  if (probsContainer is None):
+    print(f"InterpretPrediction fallback: no probs on result for '{imagePath}'; predicting class index 0.")
+    return 0, 1.0
+  # Normalize the probability container to a plain list through the known conversion chains.
+  probsList = None
+  if (hasattr(probsContainer, "tolist")):
+    try:
+      probsList = probsContainer.tolist()
+    except Exception:
+      probsList = None
+  elif (hasattr(probsContainer, "data")):
+    try:
+      probsList = probsContainer.data.cpu().numpy().tolist()
+    except Exception:
+      probsList = None
+  elif (hasattr(probsContainer, "numpy")):
+    try:
+      probsList = probsContainer.numpy().tolist()
+    except Exception:
+      probsList = None
+  # Fallback when no conversion chain succeeded.
+  if ((probsList is None) or (len(probsList) == 0)):
+    print(f"InterpretPrediction fallback: unreadable probs for '{imagePath}'; predicting class index 0.")
+    return 0, 1.0
+  # Derive the argmax index and its confidence from the probability list.
+  predIdx = int(np.argmax(np.asarray(probsList, dtype=float)))
+  conf = float(probsList[predIdx])
+  return predIdx, conf
 
 
 def JsonSafeConvert(obj):

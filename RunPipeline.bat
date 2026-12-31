@@ -4,7 +4,7 @@ REM Complete Classification Pipeline Launcher.
 REM ========================================================================
 REM This script runs the complete workflow for image classification:
 REM   Step 0: Generate dataset config.
-REM   Step 1: Train/Tune YOLO26 models.
+REM   Step 1: Train/Tune YOLO classification models (YOLO26, YOLO11, YOLO12 scratch, YOLOv8).
 REM   Step 2: Evaluate all experiments.
 REM   Step 3: Visualize results.
 REM   Step 4: Multi-trial robust validation.
@@ -208,7 +208,7 @@ REM STEP 1 CONFIGURATION - Training and Hyperparameter Tuning.
 REM ========================================================================
 
 REM YOLO model architecture.
-REM Options: yolo26n-cls.pt, yolo26s-cls.pt, yolo26m-cls.pt, yolo26l-cls.pt, yolo26x-cls.pt.
+REM Options: any classification-capable identifier — pretrained YOLO26/YOLO11/YOLOv8 -cls.pt weights, YOLO12 -cls.yaml scratch configs, bare stems (auto-resolved), or local .pt paths.
 set "STEP1_MODEL=yolo26n-cls.pt"
 
 REM Training epochs for standard training.
@@ -987,7 +987,7 @@ if "%RUN_STEP_10%"=="1" (
     ) else (
         set "STEP10_PRED_CSV=!ACTUAL_PROJECT_DIR!/Step1/Predictions.csv"
     )
-    set "CMD=%PYTHON_CMD% Step_10_Fairness.py --project "!ACTUAL_PROJECT_DIR!" --predictions "!STEP10_PRED_CSV!""
+    set "CMD=%PYTHON_CMD% Step_10_FairnessX.py --project "!ACTUAL_PROJECT_DIR!" --predictions "!STEP10_PRED_CSV!""
     set "CMD=!CMD! --dpi !STEP10_DPI!"
     echo "Running: !CMD!"
     cmd /c !CMD!

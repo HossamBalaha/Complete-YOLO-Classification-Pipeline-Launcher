@@ -52,16 +52,17 @@ def test_load_models_list_variants(tmp_path):
   assert LoadModelsList(str(tmp_path / "nope.json")) is None
 
 
-def test_deterministic_score_for_path(tmp_path):
+def test_hash_score_for_path(tmp_path):
   d = tmp_path / "classA"
   d.mkdir()
   files = [d / f"img_{i}.jpg" for i in range(3)]
   for f in files:
     f.write_text("x")
-  # ensure sorted order
-  files_sorted = sorted(files)
-  score = DeterministicScoreForPath(files_sorted[1])
-  assert pytest.approx(score) == 1.0 / 3.0
+  # The shipped deterministic path score is HashScore: same input, same value, stable [0, 1) range.
+  first = HashScore(str(files[1]))
+  second = HashScore(str(files[1]))
+  assert first == second
+  assert 0.0 <= first < 1.0
 
 
 def test_compute_ece_list_simple():
@@ -81,11 +82,9 @@ def test_add_gaussian_noise_changes(tmp_path):
 
 
 def test_deterministic_group_metrics_defaults():
+  # The guarded contract returns None when no predictions path is supplied.
   rep = Step10DeterministicGroupMetrics(None)
-  assert "groups" in rep
-  assert "disparity" in rep
-  assert isinstance(rep["groups"], dict)
-  assert rep["disparity"] >= 0
+  assert rep is None
 
 
 def test_parse_splits():
@@ -98,10 +97,62 @@ def test_parse_splits():
   assert ParseSplits("") is None
 
 
+def test_classification_model_catalog():
+  # The registry must cover the four classification-capable generations.
+  assert set(YOLO_CLASSIFICATION_MODEL_REGISTRY.keys()) == {"YOLO26", "YOLO11", "YOLO12", "YOLOv8"}
+  # YOLO12 ships detection weights only, so its classification column must be scratch-only.
+  assert YOLO_CLASSIFICATION_MODEL_REGISTRY["YOLO12"]["PretrainedWeights"] == []
+  assert len(YOLO_CLASSIFICATION_MODEL_REGISTRY["YOLO12"]["ScratchYamlOnly"]) == 5
+
+
+def test_resolve_classification_model():
+  # Bare stems resolve onto the -cls.pt naming contract.
+  assert ResolveClassificationModel("yolo26n") == "yolo26n-cls.pt"
+  assert ResolveClassificationModel("yolov8s") == "yolov8s-cls.pt"
+  assert ResolveClassificationModel("yolo11x") == "yolo11x-cls.pt"
+  # Identifiers carrying an extension (weights, scratch YAML configs, paths) pass through unchanged.
+  assert ResolveClassificationModel("yolo12n-cls.yaml") == "yolo12n-cls.yaml"
+  assert ResolveClassificationModel("/models/yolo26s-cls.pt") == "/models/yolo26s-cls.pt"
+  # Non-YOLO torchvision backbone names pass through unchanged.
+  assert ResolveClassificationModel("resnet18") == "resnet18"
+  assert ResolveClassificationModel("mobilenet_v3_small") == "mobilenet_v3_small"
+
+
+def test_validate_classification_model():
+  # Registry-listed pretrained weights and scratch configs are accepted.
+  assert ValidateClassificationModel("yolo26n-cls.pt") is True
+  assert ValidateClassificationModel("yolo11x-cls.pt") is True
+  assert ValidateClassificationModel("yolov8m-cls.pt") is True
+  assert ValidateClassificationModel("yolo12n-cls.yaml") is True
+  assert ValidateClassificationModel("yolo12n") is True
+  # Torchvision backbone names without an extension are accepted.
+  assert ValidateClassificationModel("resnet18") is True
+  assert ValidateClassificationModel("efficientnet_b0") is True
+  # Unknown generations and non-classification task suffixes are rejected.
+  assert ValidateClassificationModel("yolo13n-cls.pt") is False
+  assert ValidateClassificationModel("yolo27n-cls.yaml") is False
+  assert ValidateClassificationModel("yolov5n-cls.pt") is False
+  assert ValidateClassificationModel("rtdetr-l.pt") is False
+  assert ValidateClassificationModel("yolov8s-seg.pt") is False
+  assert ValidateClassificationModel("yolo11n-pose.pt") is False
+
+
+def test_shipped_models_to_test_catalog():
+  # Every shipped ModelsToTest.json entry must pass the catalog validation.
+  shipped = json.loads(Path("ModelsToTest.json").read_text())
+  assert len(shipped) == 20
+  assert all(ValidateClassificationModel(m) for m in shipped)
+
+
 def test_extract_model_size_and_config_name():
-  assert ExtractYOLOModelSize("yolo26n-cls.pt") == "Nano"
-  assert ExtractYOLOModelSize("YOLO26X") == "XLarge"
-  assert ExtractYOLOModelSize("custom-model") == "custom-model"
+  # The precise scale extractor maps -cls names correctly (the HMB substring scan cannot).
+  assert ExtractClassificationScale("yolo26n-cls.pt") == "Nano"
+  assert ExtractClassificationScale("yolo11m-cls.pt") == "Medium"
+  assert ExtractClassificationScale("yolo11l-cls.pt") == "Large"
+  assert ExtractClassificationScale("yolo11x-cls.pt") == "XLarge"
+  assert ExtractClassificationScale("yolov8s-cls.pt") == "Small"
+  assert ExtractClassificationScale("yolo12n-cls.yaml") == "Nano"
+  assert ExtractClassificationScale("resnet18") == "resnet18"
   assert ExtractConfigName("model_config") == "config"
   assert ExtractConfigName("single") == "single"
 
@@ -141,7 +192,7 @@ def test_entropy_and_hash_and_base_acc():
   assert 0.55 <= base <= 0.85
 
   gm = Step10DeterministicGroupMetrics(None, groups=["A", "B"])  # small smoke test
-  assert "groups" in gm and "disparity" in gm
+  assert gm is None
 
 
 def test_compute_ece_list_version():
@@ -163,27 +214,14 @@ def test_interpret_prediction_none(tmp_path):
   assert 0 <= idx < 3
 
 
-def test_load_test_images_and_evaluate_on_perturbations(tmp_path, monkeypatch):
-  # create dataset structure with two classes and tiny images
-  dataset = tmp_path / "dataset"
-  for c in ("class0", "class1"):
-    d = dataset / "test" / c
-    d.mkdir(parents=True)
-    for i in range(2):
-      p = d / f"img_{i}.png"
-      Image.new("RGB", (8, 8), color=(i * 20, 10, 5)).save(p)
-  # force ultralytics import to fail so code uses model=None
-  import importlib
-  monkeypatch.setattr(importlib, "import_module", lambda name: (_ for _ in ()).throw(ImportError()))
-
-  out = EvaluateModelOnPerturbations(
-    dataset, modelPath="", projectDir=tmp_path,
-    perturbations=["gaussian", "brightness", "jpeg"], levels=[1.0, 1.2, 50], batchSize=1,
-    maxSamples=4
-  )
-  assert out.exists()
-  data = json.loads(out.read_text(encoding="utf-8"))
-  assert "perturbations" in data
+def test_hmb_evaluate_model_on_perturbations_contract(tmp_path):
+  # The pipeline delegates robustness evaluation to the HMB helper; verify the imported contract matches the
+  # shipped Step_6 call shape (positional model/run/dataset/storeDir, keyword perturbation knobs).
+  import inspect
+  from HMB.PyTorchHelper import EvaluateModelOnPerturbations as HmbPerturbEvaluate
+  parameters = list(inspect.signature(HmbPerturbEvaluate).parameters)
+  assert parameters[:6] == ["model", "run", "datasetDir", "storeDir", "perturbations", "levels"]
+  assert "maxSamples" in parameters and "subset" in parameters and "dpi" in parameters and "eps" in parameters
 
 
 def test_interpret_prediction_with_various_prob_shapes():

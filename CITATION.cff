@@ -1,0 +1,32 @@
+# This CITATION.cff file describes the software for citation purposes.
+# It follows the Citation File Format (CFF) specification version 1.2.0.
+# GitHub renders this file in the repository's "Cite this repository"
+# dialog. The `version` and `date-released` fields follow the repository's
+# CHANGELOG.md; the release workflow (.github/workflows/release.yml)
+# refuses a tag whose version does not match the one below, so citation
+# and release can never drift apart.
+cff-version: 1.2.0
+message: "If you use the Complete YOLO Classification Pipeline Launcher in your research, please cite it using the metadata in this file."
+type: software
+title: "Complete YOLO Classification Pipeline Launcher"
+version: "2026-12-31"
+date-released: "2026-12-31"
+authors:
+  - given-names: "Hossam Magdy"
+    family-names: "Balaha"
+    orcid: "https://orcid.org/0000-0002-0686-4411"
+    email: "hmbala01@louisville.edu"
+    affiliation: "Bioengineering Department, J.B. Speed School of Engineering, University of Louisville, USA"
+    website: "https://hossambalaha.github.io/"
+repository-code: "https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+url: "https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+keywords:
+  - "YOLO"
+  - "image classification"
+  - "Ultralytics"
+  - "YOLO26"
+  - "explainable AI"
+  - "model calibration"
+  - "fairness"
+  - "deep learning"
+license: "CC-BY-NC-4.0"
