@@ -1,8 +1,8 @@
 # Step 2 — Evaluation and Metrics Aggregation
 
-> **TL;DR** — This page is the extended reference for `Step_2` (`Step_2.py`): what it does, when to run it, the command,
-> all 9 flags with their defaults, and the artifacts it writes. The one-screen version lives in `docs/step-02.md`; the
-> full pipeline map lives in the repository README.
+> **TL;DR** — This page is the extended reference for `Step_2` (`Step_2_Evaluate.py`): what it does, when to run it, the
+> command, all 9 flags with their defaults, and the artifacts it writes. The one-screen version lives in
+> `docs/step-02.md`; the full pipeline map lives in the repository README.
 
 ## What the step does
 
@@ -12,7 +12,8 @@ exports the misclassified images for review; with `--heavy` it enables the exten
 
 ## When to run it
 
-After every training or tuning round, and before any step that ranks or consumes run metrics (Steps 3, 4, 5, 6, 7).
+After every training or tuning round, and before any step that ranks or consumes run metrics (Steps 3 and 4; the
+prediction-consumer steps 10-12 read the run artifacts it scores).
 
 ## How to run it
 
@@ -21,15 +22,16 @@ python Step_2_Evaluate.py --project Experiments --subset tuning --split test --o
 ```
 
 Or through the launcher: set `RUN_STEP_2=1` in the CONFIGURATION section of `RunPipeline.sh` (Linux/macOS) or
-`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the exact command first.
+`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the pre-flight summary and exits without running
+any step.
 
 ## Outputs
 
-| Artifact                 | Content                                               |
-|--------------------------|-------------------------------------------------------|
-| `EvaluationResults.csv`  | The per-run metrics table every ranking step consumes |
-| `EvaluationSummary.json` | The machine-readable evaluation summary               |
-| `EvaluationFigures/`     | The per-run figures (confusion matrices, curves)      |
+| Artifact                                             | Content                                               |
+|------------------------------------------------------|-------------------------------------------------------|
+| `Experiments/Step2-Evaluation/EvaluationResults.csv` | The per-run metrics table every ranking step consumes |
+| `EvaluationSummary.json`                             | The machine-readable evaluation summary               |
+| `EvaluationFigures/`                                 | The per-run figures (confusion matrices, curves)      |
 
 ## Flags
 
@@ -39,11 +41,11 @@ Or through the launcher: set `RUN_STEP_2=1` in the CONFIGURATION section of `Run
 | `--subset`         | 'tuning'                | Which runs to evaluate: 'tuning' inspects Tuning/*, 'runs' inspects top-level run folders, 'all' searches both. Controls the search scope used by utils.DiscoverRunDirs                              |
 | `--split`          | 'test'                  | Dataset split to evaluate on (test or val). The evaluation code will look under the dataset root for the chosen split folder                                                                         |
 | `--outputFileName` | 'EvaluationResults.csv' | Filename for the aggregated evaluation CSV written under the project folder. Contains per-run metrics (Weighted Average, Top-1, etc.) used by Step_3 visualization                                   |
-| `--failFast`       | required                | Stop the evaluation run on the first error encountered. Useful during debugging, but for production runs leave unset to collect all available results                                                |
+| `--failFast`       | off by default          | Stop the evaluation run on the first error encountered. Useful during debugging, but for production runs leave unset to collect all available results                                                |
 | `--figuresDir`     | 'EvaluationFigures'     | Directory name (under each run folder) to save confusion matrix, ROC and PRC figures. If omitted the default 'EvaluationFigures' is used                                                             |
-| `--heavy`          | required                | Enable heavy evaluation: compute per-class metrics, calibration curves and additional figures. This increases runtime but provides richer diagnostic outputs                                         |
-| `--exportFailures` | required                | Export misclassified samples for inspection into Failures_<split>.csv under each run. Useful for qualitative error analysis                                                                          |
-| `--ece`            | required                | Compute Expected Calibration Error (ECE) when probability vectors are available in predictions. Requires the model to emit per-class probabilities (Ultralytics classification)                      |
+| `--heavy`          | off by default          | Enable heavy evaluation: compute per-class metrics, calibration curves and additional figures. This increases runtime but provides richer diagnostic outputs                                         |
+| `--exportFailures` | off by default          | Export misclassified samples for inspection into Failures_<split>.csv under each run. Useful for qualitative error analysis                                                                          |
+| `--ece`            | off by default          | Compute Expected Calibration Error (ECE) when probability vectors are available in predictions. Requires the model to emit per-class probabilities (Ultralytics classification)                      |
 
 ## Notes and limits
 
@@ -59,4 +61,4 @@ Or through the launcher: set `RUN_STEP_2=1` in the CONFIGURATION section of `Run
 | The reports                     | The JSON summaries and figures this step emits       |
 
 The script reference: [
-`Step_2.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_2.py).
+`Step_2_Evaluate.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_2_Evaluate.py).

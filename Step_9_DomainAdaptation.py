@@ -25,7 +25,7 @@ def main():
   if (sourceModelPath is None or not sourceModelPath.exists()):
     print(f"Warning: Specified source model does not exist: {sourceModelPath}")
     print("Attempting to work on all runs under the project directory instead.")
-    runs = DiscoverRunDirs(projectDir / "Step1", subset="all")
+    runs = DiscoverRunDirs(projectDir / "Step1-Training", subset="all")
     print(f"Found {len(runs)} run(s) under project directory.")
   else:
     runs = [sourceModelPath]

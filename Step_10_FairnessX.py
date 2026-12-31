@@ -265,7 +265,7 @@ def main():
 
   # Otherwise discover runs under Step4 and process each run individually (fall back to synthesized per-run report when no CSV found).
   print("No explicit predictions CSV provided or file not found; discovering runs under Step4 to process individually.")
-  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4")
+  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4-MultiTrial")
 
   for run in runs:
     print("\n" + "=" * 60)

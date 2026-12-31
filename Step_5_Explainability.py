@@ -123,7 +123,7 @@ def main():
   projectDir = ValidateProject(args.project)
   inputDir = ValidateInputDir(args.inputDir)
   validatedTechs = ValidateStep5CamTechniques(args.camType)
-  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=args.weights, stepName="Step4")
+  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=args.weights, stepName="Step4-MultiTrial")
 
   for run in runs:
     print("\n" + "=" * 60)

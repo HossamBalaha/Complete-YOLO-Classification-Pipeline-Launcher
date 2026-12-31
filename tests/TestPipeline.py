@@ -261,7 +261,7 @@ def RunStep0GenerateConfig(datasetPath: str):
 
 def RunStep1(
   datasetPath: str, datasetConfig: str, projectDir: str, epochs: int = 2, balanceDataset: bool = False,
-  minSamples: int = None, preprocessOutput: str = None, tune: bool = False
+  minSamples: int = None, tune: bool = False
 ):
   """Run Step 1: Training using the dataset path and explicit dataset config file.
   The command uses the same CLI flags as `Step_1_Train.py`.
@@ -294,8 +294,6 @@ def RunStep1(
     cmd += f" --balanceDataset"
     if (minSamples is not None):
       cmd += f" --minSamplesPerClass {minSamples}"
-    if (preprocessOutput is not None):
-      cmd += f" --preprocessOutput \"{preprocessOutput}\""
   if (tune):
     cmd += f" --tune"
   print(f"Command: {cmd}\n", flush=True)
@@ -313,7 +311,7 @@ def RunStep2(projectDir: str):
     f"python Step_2_Evaluate.py "
     f"--project \"{projectDir}\" "
     f"--split test "
-    f"--output \"{projectDir}/EvaluationResults.csv\" "
+    f"--outputFileName \"{projectDir}/EvaluationResults.csv\" "
   )
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
@@ -361,7 +359,7 @@ def RunStep4(projectDir: str, preparedDataset: str, balanceDataset: bool = False
     f"--dataset \"{preparedDataset}\" "
     f"--numTrials 2 "
     f"--epochs 1 "
-    f"--output \"{projectDir}/Step4\""
+    f"--output \"{projectDir}/Step4-MultiTrial\""
   )
   if (balanceDataset):
     cmd += " --balanceDataset"
@@ -513,7 +511,7 @@ def RunStep10(predictionsPath: str, projectDir: str):
   print("\n" + "=" * 80, flush=True)
   print("RUNNING STEP 10: FAIRNESS ANALYSIS", flush=True)
   print("=" * 80 + "\n", flush=True)
-  cmd = f"python Step_10_Fairness.py --predictions \"{predictionsPath}\" --project \"{projectDir}\""
+  cmd = f"python Step_10_FairnessX.py --predictions \"{predictionsPath}\" --project \"{projectDir}\""
   print(f"Command: {cmd}\n", flush=True)
   return os.system(cmd) == 0
 
@@ -552,6 +550,37 @@ def RunStep12(predictionsPath: str, projectDir: str, method: str = "all", valFra
   return os.system(cmd) == 0
 
 
+def RunStep13(projectDir: str, modelPath: str = None):
+  """Run Step 13: Federated learning scaffold and privacy accounting.
+  The command uses the same CLI flags as `Step_13_FederatedLearning_and_Privacy.py`.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 13: FEDERATED LEARNING & PRIVACY", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = f"python Step_13_FederatedLearning_and_Privacy.py --project \"{projectDir}\" --rounds 2 --localEpochs 1 --maxSamples 50"
+  # Pass the discovered best model when one exists so the per-client evaluation runs on real weights.
+  if (modelPath and Path(modelPath).exists()):
+    cmd += f" --model \"{modelPath}\""
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
+def RunStep14(projectDir: str):
+  """Run Step 14: Continual learning scaffold in simulation mode.
+  The command uses the same CLI flags as `Step_14_ContinualLearning.py`.
+  """
+  print("\n" + "=" * 80, flush=True)
+  print("RUNNING STEP 14: CONTINUAL LEARNING", flush=True)
+  print("=" * 80 + "\n", flush=True)
+  cmd = (
+    f"python Step_14_ContinualLearning.py "
+    f"--project \"{projectDir}\" "
+    f"--strategy replay --updates 3 --streamBatches 3 --batchSize 8 --simulate"
+  )
+  print(f"Command: {cmd}\n", flush=True)
+  return os.system(cmd) == 0
+
+
 def PrintTestSummary(config: dict):
   """Print a summary of the test configuration and expected outputs.
   This helps users locate results produced by the test run.
@@ -564,15 +593,13 @@ def PrintTestSummary(config: dict):
     print(f"  {key}: {value}", flush=True)
   print("\nExpected outputs:", flush=True)
   projectDir = Path(config["projectDir"])
-  print(f"  - Trained runs under: {projectDir / 'Step1'}", flush=True)
-  print(f"  - Evaluation CSV: {projectDir / 'Step2' / 'EvaluationResults.csv'}", flush=True)
-  print(f"  - Visualizations: {projectDir / 'Step2' / 'BubblePlot.png'}", flush=True)
-  print(f"  - MultiTrial results: {projectDir / 'Step4' / 'MultiTrialResults_Test'}", flush=True)
-  print(f"  - Explainability overlays: {projectDir / 'Explainability'}", flush=True)
-  print(f"  - Drift reports: {projectDir / 'Step11' / 'DriftReport.json'}", flush=True)
-  print(
-    f"  - Calibration reports: {projectDir / 'Step12' / (Path(config['datasetPath']).stem + '_CalibrationReport.json')}",
-    flush=True)
+  print(f"  - Trained runs under: {projectDir / 'Step1-Training'}", flush=True)
+  print(f"  - Evaluation CSV: {projectDir / 'Step2-Evaluation' / 'EvaluationResults.csv'}", flush=True)
+  print(f"  - Visualizations: {projectDir / 'Step3-Bubble' / 'BubblePlot.png'}", flush=True)
+  print(f"  - MultiTrial results: {projectDir / 'Step4-MultiTrial'}", flush=True)
+  print(f"  - Explainability overlays: {projectDir / 'Step5-Explainability'}", flush=True)
+  print(f"  - Drift reports: {projectDir / 'Step11' / 'ProvidedCurrent'}", flush=True)
+  print(f"  - Calibration reports: {projectDir / 'Step12' / 'ProvidedCurrent'}", flush=True)
   print("\n" + "=" * 80, flush=True)
 
 
@@ -818,6 +845,21 @@ def main():
   else:
     print("\nSkipping Step 12: Model Calibration.", flush=True)
     stepsStatus[12] = True
+
+  # Step 13: Federated learning and privacy scaffold.
+  if (ShouldRun(13)):
+    # Pass the discovered best model when one exists; the step falls back to its own discovery.
+    stepsStatus[13] = RunStep13(str(projectDir), modelPath if (modelPath and Path(modelPath).exists()) else None)
+  else:
+    print("\nSkipping Step 13: Federated Learning & Privacy.", flush=True)
+    stepsStatus[13] = True
+
+  # Step 14: Continual learning scaffold (simulation mode; no real model updates).
+  if (ShouldRun(14)):
+    stepsStatus[14] = RunStep14(str(projectDir))
+  else:
+    print("\nSkipping Step 14: Continual Learning.", flush=True)
+    stepsStatus[14] = True
 
   print("\n" + "=" * 80, flush=True)
   print("TEST PIPELINE FINAL REPORT", flush=True)

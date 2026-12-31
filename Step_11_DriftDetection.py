@@ -67,7 +67,7 @@ def main():
           )
       return
 
-  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4")
+  runs, _ = ValidateRuns(projectDir, None, weightsPath=None, stepName="Step4-MultiTrial")
 
   for run in runs:
     print("\n" + "=" * 60)

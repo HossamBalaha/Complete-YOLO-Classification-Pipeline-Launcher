@@ -1,14 +1,14 @@
 # Step 3 — Scale-vs-Metric Bubble Plot
 
-> **TL;DR** — This page is the extended reference for `Step_3` (`Step_3.py`): what it does, when to run it, the command,
-> all 4 flags with their defaults, and the artifacts it writes. The one-screen version lives in `docs/step-03.md`; the
-> full pipeline map lives in the repository README.
+> **TL;DR** — This page is the extended reference for `Step_3` (`Step_3_Visualize.py`): what it does, when to run it,
+> the command, all 4 flags with their defaults, and the artifacts it writes. The one-screen version lives in
+> `docs/step-03.md`; the full pipeline map lives in the repository README.
 
 ## What the step does
 
-Reads the evaluation CSV produced by Step 2 and renders the scale-versus-metric bubble plot: each model family's
-performance against its parameter count, bubble-sized by a third metric, so the accuracy/size trade-off is visible in
-one figure.
+Reads the evaluation CSV produced by Step 2 and renders the scale-versus-metric bubble plot: each run's test
+weighted-average metric against its model scale tier (Nano to XLarge), bubble-sized by top-1 accuracy and colored by
+hyperparameter config, so the accuracy/size trade-off is visible in one figure.
 
 ## When to run it
 
@@ -17,17 +17,18 @@ After Step 2, when the catalog sweep has produced a table of models to compare.
 ## How to run it
 
 ```bash
-python Step_3_Visualize.py --csv Experiments/EvaluationResults.csv --output Experiments/ScaleVsMetric.png --figsize 12x6 --dpi 720
+python Step_3_Visualize.py --csv Experiments/Step2-Evaluation/EvaluationResults.csv --output Experiments/ScaleVsMetric.png --figsize 12x6 --dpi 720
 ```
 
 Or through the launcher: set `RUN_STEP_3=1` in the CONFIGURATION section of `RunPipeline.sh` (Linux/macOS) or
-`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the exact command first.
+`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the pre-flight summary and exits without running
+any step.
 
 ## Outputs
 
-| Artifact              | Content                                      |
-|-----------------------|----------------------------------------------|
-| `The bubble-plot PNG` | Written to --output (default beside the CSV) |
+| Artifact                                  | Content                                                                                                                             |
+|-------------------------------------------|-------------------------------------------------------------------------------------------------------------------------------------|
+| `Experiments/Step3-Bubble/BubblePlot.png` | Written to --output; by default a `Step3-Bubble/` folder beside the CSV (a sibling of `Step2-Evaluation/` when the CSV lives there) |
 
 ## Flags
 
@@ -52,4 +53,4 @@ average; the plot reads the CSV columns directly, so it stays correct when Step 
 | The reports                     | The JSON summaries and figures this step emits       |
 
 The script reference: [
-`Step_3.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_3.py).
+`Step_3_Visualize.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_3_Visualize.py).

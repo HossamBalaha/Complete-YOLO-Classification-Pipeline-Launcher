@@ -59,7 +59,7 @@ def ValidateDatasetDir(datasetDir):
   return datasetDir
 
 
-def ValidateRuns(projectDir, modelPath, weightsPath=None, stepName="Step1", dynamicSteps=True):
+def ValidateRuns(projectDir, modelPath, weightsPath=None, stepName="Step1-Training", dynamicSteps=True):
   # Determine runs to operate on. If a specific model file was provided and exists, use it.
   modelPath = Path(modelPath) if (modelPath) else None
   weightsPath = Path(weightsPath) if (weightsPath) else None
@@ -70,12 +70,12 @@ def ValidateRuns(projectDir, modelPath, weightsPath=None, stepName="Step1", dyna
       (modelPath is not None and "Step1" in str(modelPath)) or
       (weightsPath is not None and "Step1" in str(weightsPath))
     ):
-      stepName = "Step1"
+      stepName = "Step1-Training"
     elif (
       (modelPath is not None and "Step4" in str(modelPath)) or
       (weightsPath is not None and "Step4" in str(weightsPath))
     ):
-      stepName = "Step4"
+      stepName = "Step4-MultiTrial"
 
   if (((modelPath is None) or (not modelPath.exists())) and ((weightsPath is None) or (not weightsPath.exists()))):
     print("No specific model or weights file provided; discovering all runs under project directory.")
@@ -255,11 +255,14 @@ def ValidateStep6Perturbations(perturbations):
     print(f"Received: {perturbations}; will use all perturbations.")
     # Fallback to the default full list of perturbations.
     perturbations = ALL_PERTURBATIONS
-  # Validate perturbations against the supported list.
+  # Validate perturbations against the supported list without mutating the iterated list.
+  validatedPerturbations = []
   for p in perturbations:
-    if (p not in ALL_PERTURBATIONS):
+    if (p in ALL_PERTURBATIONS):
+      validatedPerturbations.append(p)
+    else:
       print(f"ERROR: Perturbation '{p}' is not recognized; will be omitted.")
-      perturbations.remove(p)
+  perturbations = validatedPerturbations
   # Announce which perturbations will be used.
   # Show the chosen perturbations.
   print(f"Using perturbations: {perturbations}")
@@ -279,10 +282,14 @@ def ValidateStep6Levels(levels):
       print("Will use default levels instead.")
       levels = DEFAULT_ROBUSTNESS_LEVELS
   levels = sorted(list(set(levels)))  # Remove duplicates and sort.
+  # Filter out-of-range levels without mutating the iterated list.
+  validLevels = []
   for level in levels:
-    if (level < 0.0):
+    if (level >= 0.0):
+      validLevels.append(level)
+    else:
       print(f"ERROR: Robustness level {level} is out of range [0.0, inf); will be omitted.")
-      levels.remove(level)
+  levels = validLevels
   print(f"Using robustness levels: {levels}")
   return levels
 
@@ -299,25 +306,37 @@ def ValidateStep7Levels(levels):
       print("Will use default levels instead.")
       levels = DEFAULT_COMPRESSION_LEVELS
   levels = sorted(list(set(levels)))  # Remove duplicates and sort.
+  # Filter out-of-range levels without mutating the iterated list.
+  validLevels = []
   for level in levels:
-    if (level < 0.0 or level > 1.0):
+    if (0.0 <= level <= 1.0):
+      validLevels.append(level)
+    else:
       print(f"ERROR: Compression level {level} is out of range [0.0, 1.0]; will be omitted.")
-      levels.remove(level)
+  levels = validLevels
   print(f"Using compression levels: {levels}")
   return levels
 
 
 def ValidateStep7Methods(method):
+  # Expand the request to the full method list when the user asks for all methods.
   if ("all" in method.lower().strip()):
-    selectedMethods = ALL_COMPRESSION_METHODS
+    selectedMethods = list(ALL_COMPRESSION_METHODS)
   else:
-    selectedMethods = [method]
+    # Normalize the legacy "quantize" alias onto "dynamic" (both drive the same dynamic-quantization machinery downstream).
+    requestedMethod = method.strip()
+    if (requestedMethod.lower() == "quantize"):
+      requestedMethod = "dynamic"
+    selectedMethods = [requestedMethod]
+  # Keep only the recognized methods without mutating the iterated list.
+  validatedMethods = []
   for m in selectedMethods:
-    if (m not in ALL_COMPRESSION_METHODS):
+    if (m in ALL_COMPRESSION_METHODS):
+      validatedMethods.append(m)
+    else:
       print(f"ERROR: Compression method '{m}' is not recognized; will be omitted.")
-      selectedMethods.remove(m)
-  print(f"Using compression methods: {selectedMethods}")
-  return selectedMethods
+  print(f"Using compression methods: {validatedMethods}")
+  return validatedMethods
 
 
 def ValidateStep11Metric(metric):

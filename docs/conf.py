@@ -38,8 +38,8 @@ except Exception:
   CffVersion = ""
 
 # Define the short and full documentation versions.
-version = CffVersion or "2026-12-31"
-release = CffVersion or "2026-12-31"
+version = CffVersion or "2027-01-01"
+release = CffVersion or "2027-01-01"
 
 # -- General configuration ---------------------------------------------------
 

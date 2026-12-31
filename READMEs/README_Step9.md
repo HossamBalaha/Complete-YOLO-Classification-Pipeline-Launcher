@@ -1,14 +1,14 @@
 # Step 9 — Domain Adaptation
 
-> **TL;DR** — This page is the extended reference for `Step_9` (`Step_9.py`): what it does, when to run it, the command,
-> all 8 flags with their defaults, and the artifacts it writes. The one-screen version lives in `docs/step-09.md`; the
-> full pipeline map lives in the repository README.
+> **TL;DR** — This page is the extended reference for `Step_9` (`Step_9_DomainAdaptation.py`): what it does, when to run
+> it, the command, all 8 flags with their defaults, and the artifacts it writes. The one-screen version lives in
+> `docs/step-09.md`; the full pipeline map lives in the repository README.
 
 ## What the step does
 
 Adapts a model trained on the source domain to the target domain: fine-tunes from the source weights on target data for
-the requested epochs and reports the adaptation deltas (before/after metrics per split), so the transfer is measured,
-not assumed.
+the requested epochs and reports the top-1 accuracy on the target's test split before and after the fine-tune, so the
+transfer is measured, not assumed.
 
 ## When to run it
 
@@ -21,13 +21,14 @@ python Step_9_DomainAdaptation.py --sourceModel Experiments/Step1-Training/Run1/
 ```
 
 Or through the launcher: set `RUN_STEP_9=1` in the CONFIGURATION section of `RunPipeline.sh` (Linux/macOS) or
-`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the exact command first.
+`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the pre-flight summary and exits without running
+any step.
 
 ## Outputs
 
-| Artifact                   | Content                                                                                                            |
-|----------------------------|--------------------------------------------------------------------------------------------------------------------|
-| `Experiments/Step9/<run>/` | The adapted weights (.pt), AdaptationReport.json, and the interpretation artifacts (Interpretation.json/.png/.txt) |
+| Artifact                   | Content                                                                                                                         |
+|----------------------------|---------------------------------------------------------------------------------------------------------------------------------|
+| `Experiments/Step9/<run>/` | AdaptationReport.json, the fine-tuning run under DomainAdapt/, and the interpretation artifacts (Interpretation.json/.png/.txt) |
 
 ## Flags
 
@@ -44,9 +45,9 @@ Or through the launcher: set `RUN_STEP_9=1` in the CONFIGURATION section of `Run
 
 ## Notes and limits
 
-`--targetData` is required; `--sourceData` is required by some adaptation modes. The step discovers the run directories
-from the project's Step1 family when the model path is omitted. The report carries the before/after metric table and the
-per-class deltas.
+`--targetData` is required; `--sourceData` is required by the parser and recorded in the report. The step discovers the
+run directories from the project's Step1-Training family when the model path is omitted. The report carries the
+before/after accuracy, both measured on the target's test split (targetData/test).
 
 ## Downstream
 
@@ -57,4 +58,4 @@ per-class deltas.
 | The reports                     | The JSON summaries and figures this step emits       |
 
 The script reference: [
-`Step_9.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_9.py).
+`Step_9_DomainAdaptation.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_9_DomainAdaptation.py).

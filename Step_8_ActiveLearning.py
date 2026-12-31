@@ -19,7 +19,7 @@ def main():
 
   # Validate inputs.
   projectDir = ValidateProject(args.project)
-  runs, modelPath = ValidateRuns(projectDir, args.model, stepName="Step1")
+  runs, modelPath = ValidateRuns(projectDir, args.model, stepName="Step1-Training")
 
   unlabeledPath = Path(args.unlabeled)
   if (not unlabeledPath.exists()):

@@ -1,32 +1,164 @@
 # Feature Matrix
 
-Every feature mapped to its implementation file — the code-first inventory.
+The capability inventory of the **Complete YOLO Classification Pipeline Launcher** (release 2027-01-01), at
+a glance: every step script and every cross-cutting feature, where it lives, and what it does. The
+authoritative run instructions are in [Commands.md](Commands.md); the per-key configuration reference is in
+`docs/configuration.md`, and the extended per-step references live in `READMEs/README_Step0.md` …
+`READMEs/README_Step14.md`.
 
-| Feature                               | Implementation                                                                             |
-|---------------------------------------|--------------------------------------------------------------------------------------------|
-| Multi-generation YOLO catalog         | `utils/SimpleUtils.py` (`YOLO_CLASSIFICATION_MODEL_REGISTRY`, `DEFAULT_YOLO_MODELS_SWEEP`) |
-| Identifier resolution / validation    | `utils/SimpleUtils.py` (`ResolveClassificationModel`, `ValidateClassificationModel`)       |
-| Model list loading (JSON/YAML shapes) | `utils/SimpleUtils.py` (`LoadModelsList`, `PrintModelsList`)                               |
-| Hyperparameter set loading / listing  | `utils/SimpleUtils.py` (`LoadValidateHyperParams`, `PrintHyperParamsList`)                 |
-| Dataset preparation                   | `Step_1_Train.py` + `HMB.DatasetsHelper.GenericImagesDatasetHandler`                       |
-| Training + tuning sweep               | `Step_1_Train.py`, `utils/Utils.py` (`Step1PerformComprehensiveTuning`)                    |
-| Evaluation, ECE, failure exports      | `Step_2_Evaluate.py`, `utils/Utils.py` (`Step2EvaluateRun`)                                |
-| Scale-vs-metric bubble plot           | `Step_3_Visualize.py`, `ExtractClassificationScale`                                        |
-| Multi-trial validation                | `Step_4_MultiTrial.py` (`Step4PerformMultiTrialEvaluation`)                                |
-| Grad-CAM explainability               | `Step_5_Explainability.py` + `HMB.ExplainabilityHelper.CAMExplainerPyTorch`                |
-| Robustness perturbation sweeps        | `Step_6_Robustness.py` + `HMB.PyTorchHelper.EvaluateModelOnPerturbations`                  |
-| Compression & latency                 | `Step_7_Compression.py` + `HMB.YOLOHelper` exports                                         |
-| Active-learning selection             | `Step_8_ActiveLearning.py` (`Step8SelectUncertainSamples`)                                 |
-| Domain adaptation                     | `Step_9_DomainAdaptation.py`                                                               |
-| Fairness / subgroup metrics           | `Step_10_FairnessX.py` (`Step10DeterministicGroupMetrics`)                                 |
-| Drift detection (PSI/JSD/KL)          | `Step_11_DriftDetection.py`, `utils/SimpleUtils.py` (ComputePSI/ComputeJSD/ComputeKL)      |
-| Model calibration                     | `Step_12_ModelCalibration.py`                                                              |
-| Federated learning & privacy          | `Step_13_FederatedLearning_and_Privacy.py`                                                 |
-| Continual learning                    | `Step_14_ContinualLearning.py`                                                             |
-| Input validation surface              | `utils/InputValidation.py`                                                                 |
-| Launcher entry points                 | `RunPipeline.sh`, `RunPipeline.bat`                                                        |
-| CI gates                              | `.github/workflows/ci.yml`, `scripts/VerifyConfig.py`, `.github/scripts/CheckRepo.py`      |
-| Pages deployment                      | `.github/workflows/gh-pages.yml`, `docs/index.html`                                        |
-| Release packaging                     | `.github/workflows/release.yml`, `tools/PackageRelease.py`                                 |
-| Lint ratchet                          | `tools/RunLintBudget.py`, `.lint-warning-budget`                                           |
-| Test suite                            | `tests/Test_Utils.py`, `tests/TestPipeline.py`                                             |
+## The 15 Step Scripts
+
+### Step 0 — Dataset Configuration
+
+| Aspect             | Detail                                                                                                                                                                                                                                              |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Scans a raw image dataset (class subfolders, a pre-split layout, or a custom mapping) and writes a portable `DatasetConfig.json`; pre-split datasets are detected and left unsplit, others get the `--splits` ratios or the 70/15/15 default        |
+| Implementing files | `Step_0_GenerateConfig.py` + `HMB.DatasetsHelper.GenericImagesDatasetHandler` (`DetectPreSplitStructure`, `CreateConfigFile`, `PlotClassDistribution`), `ParseSplits` / `ValidateSplitsRatios` (`utils/SimpleUtils.py`, `utils/InputValidation.py`) |
+| Key outputs        | `<dataset>/DatasetConfig.json`, `Interpretation.txt`, `ClassDistribution.png`                                                                                                                                                                       |
+
+### Step 1 — Training and Hyperparameter Tuning
+
+| Aspect             | Detail                                                                                                                                                                                                                                                                                                                                   |
+|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Prepares the YOLO-format dataset (train/val/test with optional balancing) into `--outputDatasetDir`, then either trains one model or runs the full model x hyperparameter tuning sweep; `--listModels` / `--listHparams` print the parsed catalogs and exit                                                                              |
+| Implementing files | `Step_1_Train.py`, `Step1PerformComprehensiveTuning` (`utils/Utils.py`), `ResolveClassificationModel` / `ValidateClassificationModel` / `LoadModelsList` / `LoadValidateHyperParams` / `CleanupProjectDirectory` (`utils/SimpleUtils.py`), `HMB.DatasetsHelper.GenericImagesDatasetHandler.Prepare`, `HMB.GPUHelper.EnsureCUDAAvailable` |
+| Key outputs        | The prepared dataset (`Dataset.yaml` + split folders); `<project>/Step1-Training/<name>/` single runs; `Step1-Training/Tuning/<model>_<hparams>/` sweep runs; `TuningProgress.json`, `TuningResults.csv`, `BestConfiguration.json`; optional per-image `Predictions.csv` (`--savePredictions`)                                           |
+
+### Step 2 — Evaluation and Metrics Aggregation
+
+| Aspect             | Detail                                                                                                                                                                                                                |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Discovers the Step 1 runs, evaluates each on the chosen split (Top-1/Top-5, weighted metrics, confusion matrices), and aggregates everything into one CSV plus a summary JSON with the top-5 by Top-1 accuracy        |
+| Implementing files | `Step_2_Evaluate.py`, `Step2EvaluateRun` (`utils/Utils.py`), `DiscoverRunDirs` / `SelectWeights` / `LoadArgsYaml` (`utils/SimpleUtils.py`), `EvaluatePredictPlotSubset` (HMB), `HMB.SerializationHelper.DumpJsonFile` |
+| Key outputs        | `<project>/Step2-Evaluation/EvaluationResults.csv`, `EvaluationSummary.json`, per-run `EvaluationFigures/` (confusion matrices, ROC/PRC; failure exports and ECE behind `--exportFailures` / `--ece`)                 |
+
+### Step 3 — Result Visualization
+
+| Aspect             | Detail                                                                                                                                                                                                  |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Reads the Step 2 CSV and plots the model-scale vs weighted-metric bubble chart (bubble size = Top-1 accuracy, color = hyperparameter config, background = performance zones and the concentration peak) |
+| Implementing files | `Step_3_Visualize.py`, `Step3PrepareAndPlotBubble` (`utils/Utils.py`), `ExtractClassificationScale` / `ExtractConfigName` (`utils/SimpleUtils.py`), `GenerateGenericBubblePlot` (HMB)                   |
+| Key outputs        | `<project>/Step3-Bubble/BubblePlot.png`                                                                                                                                                                 |
+
+### Step 4 — Multi-Trial Validation
+
+| Aspect             | Detail                                                                                                                                                                                                                                                                                                                                                            |
+|--------------------|-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Takes the top-1 model from the evaluation CSV and re-trains it across independent stratified splits (per-trial dataset copies, training, and per-split evaluation), then aggregates mean/std/min/max statistics, per-trial artifacts, and a statistical analysis report; `--reevalOnly` skips retraining                                                          |
+| Implementing files | `Step_4_MultiTrial.py`, `Step4GetTop1ModelFromEvaluation` / `Step4PerformMultiTrialEvaluation` / `Step4ReevaluateOnly` (`utils/Utils.py`), `FindWeightsForRun` / `CopyBestCheckpoint` / `GenerateWeightedMetricsCSV` (`utils/SimpleUtils.py`), `HMB.StatisticalAnalysisHelper`                                                                                    |
+| Key outputs        | `<project>/Step4-MultiTrial/Trial_XXX/` (`Dataset/`, `Training/weights/best.pt`, evaluation folders, `Artifacts/` NPY files) plus `SummaryStatistics.json`, `TrialResults.json` / `.csv`, `WeightedMetrics.csv`, `AllPredictions.npy`, `AllGroundTruths.npy`, `AllProbabilities.npy`, `CompleteResults.pkl`, `StatisticalAnalysisReport.csv`, `PerformancePlots/` |
+
+### Step 5 — Explainability
+
+| Aspect             | Detail                                                                                                                                                                                                                                                                               |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Generates CAM saliency overlays, per-image result rows, and Top-N uncertainty/confidence summaries for a chosen run or weights file; images come from `--inputDir` or a dataset split, optionally class-balanced                                                                     |
+| Implementing files | `Step_5_Explainability.py`, `Step5LoadTrainedModelClassNames` / `Step5SaveTopNSummary` (`utils/Utils.py`), `ValidateStep5CamTechniques` (`utils/InputValidation.py`), `HMB.ExplainabilityHelper.CAMExplainerPyTorch`, `HMB.ImagesHelper.GroupImagesByClass` / `SelectBalancedImages` |
+| Key outputs        | `<project>/Step5-Explainability/<run>/<technique>/` with `ExplainabilityResults.csv`, `Params.json`, `TopNSummary.json`, and the overlay grids; supported techniques: `gradcam`, `gradcampp`, `xgradcam`, `eigencam`, `layercam`, `scorecam`, `ablationcam`, or `all`                |
+
+### Step 6 — Robustness
+
+| Aspect             | Detail                                                                                                                                                                                                                |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Sweeps a model across perturbation families and severity levels on the test split and reports the accuracy degradation                                                                                                |
+| Implementing files | `Step_6_Robustness.py`, `ValidateStep6Perturbations` / `ValidateStep6Levels` (`utils/InputValidation.py`, nineteen perturbation families and the default level set), `HMB.PyTorchHelper.EvaluateModelOnPerturbations` |
+| Key outputs        | `<project>/Step6-Robustness/<run>/` (the per-perturbation, per-level report and figures)                                                                                                                              |
+
+### Step 7 — Compression and Latency
+
+| Aspect             | Detail                                                                                                                                                                                                                                                                                                 |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Exports a model (TorchScript, ONNX), prunes it, or quantizes it, then measures file size and latency against the original across the level grid                                                                                                                                                        |
+| Implementing files | `Step_7_Compression.py` (`Step7Compression`), `ValidateStep7Methods` / `ValidateStep7Levels` (`utils/InputValidation.py`), `HMB.YOLOHelper` exports and transforms (`ExportYOLO2TorchScript`, `ExportYOLO2ONNX`, `ApplyYOLOPruning`, `ApplyDynamicQuantizationTorch`, `MeasureLatencyWithUltralytics`) |
+| Key outputs        | `<project>/Step7-Compression/<run>/` with `Artifacts_<method>_<level>/Compression.json`, `Interpretation.txt`, `Interpretation.png`                                                                                                                                                                    |
+
+### Step 8 — Active Learning
+
+| Aspect             | Detail                                                                                                                                                                                                                                              |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Runs the selection loop over an unlabeled pool: scores candidates by model entropy (hash-score fallback), optionally clusters embeddings for diversity, writes the selected batches for human labeling, and supports a signal-file auto-ingest flow |
+| Implementing files | `Step_8_ActiveLearning.py`, `Step8SelectUncertainSamples` / `Step8ComputeEmbedding` / `Step8ClusterCoverage` (`utils/Utils.py`, ResNet18 embeddings with a grayscale fallback, KMeans coverage)                                                     |
+| Key outputs        | `<project>/Step8/<run>/` with `Iteration_<n>_Selected.json` / `.csv`, `Iteration_<n>_Ingested.json`, `Interpretation.json`, `Interpretation.png`, `Recommendations.txt`                                                                             |
+
+### Step 9 — Domain Adaptation
+
+| Aspect             | Detail                                                                                                                                                                          |
+|--------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Fine-tunes a source model on a target dataset, measuring the test-split accuracy before and after; a deterministic estimate fills in when training or evaluation is unavailable |
+| Implementing files | `Step_9_DomainAdaptation.py`, `Step9EvaluateModelOnTestSplit` / `Step9DeterministicBaseAcc` (`utils/Utils.py`), `DiscoverRunDirs` / `SelectWeights` (`utils/SimpleUtils.py`)    |
+| Key outputs        | `<project>/Step9/<run>/` with the `DomainAdapt/` training outputs, `AdaptationReport.json`, `Interpretation.txt`                                                                |
+
+### Step 10 — Fairness and Subgroup Analysis
+
+| Aspect             | Detail                                                                                                                                                                                   |
+|--------------------|------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Computes per-group accuracy and counts from a predictions CSV's `group` column and reports the accuracy disparity (max minus min), with interpretation, recommendations, and a figure    |
+| Implementing files | `Step_10_FairnessX.py` (`BuildInterpretationAndWrite`), `Step10DeterministicGroupMetrics` (`utils/Utils.py`), `LoadPredictionsCSV` / `ExtractClassIndexAndConf` (`utils/SimpleUtils.py`) |
+| Key outputs        | `<project>/Step10/` (or `Step10/<run>/`): `FairnessReport*.json`, `Interpretation.txt` / `.json`, `Recommendations.txt`, `Interpretation.png`                                            |
+
+### Step 11 — Drift Detection
+
+| Aspect             | Detail                                                                                                                                                                                                                                                   |
+|--------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Compares a current predictions CSV against a baseline (synthesized by subsampling when absent) and computes PSI on class frequencies or JSD/KL on per-class confidence distributions, judging every class Safe/Watch/Action against the thresholds       |
+| Implementing files | `Step_11_DriftDetection.py`, `Step11DriftDetection` (`utils/Utils.py`), `ComputePSI` / `ComputeJSD` / `ComputeKL` (`utils/SimpleUtils.py`), `ValidateStep11Metric` / `ValidateStep11Threshold` (`utils/InputValidation.py`)                              |
+| Key outputs        | `<project>/Step11-DriftDetection/<run>/Drift_<file>_<metric>_<threshold>/` with `DriftReport_*.json`, `PerClassDrift_*.csv`, `DriftInterpretation_*.txt`, `DriftPlot_*.png`; with no `--metric`, all three metrics run across the default threshold grid |
+
+### Step 12 — Model Calibration
+
+| Aspect             | Detail                                                                                                                                                                                                                                                                                                                         |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Fits a calibrator (temperature, Platt, isotonic, histogram binning, or beta) on a held-out fraction of a predictions CSV, applies it, and judges Accept/Reject from the log-loss and ECE improvement; ships a per-method usage guide for inference time                                                                        |
+| Implementing files | `Step_12_ModelCalibration.py`, `Step12ModelCalibration` and the fit/apply helpers (`Step12FitTemperatureScaling`, `Step12FitIsotonicCalibration`, `Step12ApplyHistogramBinning`, `Step12PlotCorrectIncorrectPerClass`) in `utils/Utils.py`, `ComputeECE` (HMB), `ValidateStep12CalibrationMethod` (`utils/InputValidation.py`) |
+| Key outputs        | `<project>/Step12-ModelCalibration/<run>/Calibration_<file>_<method>/` with `Calibrator_*.pkl`, `Calibrated_*.csv`, `CalibrationPlot_*.png`, `CalibrationReport.json`, `MetricsComparison_*.csv`, `CMs/`, `CalibrationInterpretation.txt`, `HowToUseCalibrator.txt`                                                            |
+
+### Step 13 — Federated Learning and Privacy
+
+| Aspect             | Detail                                                                                                                                                                                                                |
+|--------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Evaluates the base model per client folder, reports the weighted global accuracy per round, and — behind `--dp` — the differential-privacy accounting (per-round epsilon, delta, and the simple additive composition) |
+| Implementing files | `Step_13_FederatedLearning_and_Privacy.py` (`EvaluateModelOnClient`), the model-discovery chain over `EvaluationSummary.json` / `EvaluationResults.csv` / the Step 1 runs (`utils/SimpleUtils.py`)                    |
+| Key outputs        | `<project>/Step13/Federated_Eval_<timestamp>/` with `FederatedReport.json`, `Interpretation.txt`                                                                                                                      |
+
+### Step 14 — Continual Learning
+
+| Aspect             | Detail                                                                                                                                                                                                                               |
+|--------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| What it does       | Simulates a continual-learning stream (fineTune / replay / ewc strategies, replay-buffer stabilization) and reports the accuracy trajectory and the forgetting metric; a real `--streamDir` produces the scaffolded per-batch report |
+| Implementing files | `Step_14_ContinualLearning.py` (`ComputeForgetting`), `Args.py` (`Step14Args`)                                                                                                                                                       |
+| Key outputs        | `<project>/Step14/Continual_Sim_<timestamp>/` with `ContinualReport.json`, `Interpretation.txt`; scaffold mode writes `ContinualReport_Scaffold.json`                                                                                |
+
+## The Launcher
+
+`RunPipeline.sh` (Linux/macOS; carries an SLURM header for cluster submission) and `RunPipeline.bat`
+(Windows) are the recommended entry points. They share one configuration model:
+
+| Capability            | Detail                                                                                                                                                                                                                                             |
+|-----------------------|----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Per-step toggles      | `RUN_STEP_0` … `RUN_STEP_14` (1 = enable, 0 = disable) cover all fifteen steps, each with its `STEPN_*` configuration group                                                                                                                        |
+| Preflight inspection  | `DRY_RUN=1` prints the resolved configuration (paths, enabled steps, environment check) and exits without executing anything                                                                                                                       |
+| Catalog inspection    | `LIST_MODELS=1` / `LIST_HPARAMS=1` (or `./RunPipeline.sh --listModels` / `--listHparams`) print the parsed model sweep and the hyperparameter sets with their active flags, then exit                                                              |
+| Environment detection | A `venv/` beside the launcher wins, otherwise `python3` then `python` (the `.bat` prefers `venv\Scripts\python.exe`); `PYTHONPATH` is extended with the repository root so `utils/` imports resolve, and the working directory is never changed    |
+| Built-in help         | `--help` / `-h` prints the usage summary and the common options                                                                                                                                                                                    |
+| Guard rails           | A missing `DATASET_PATH` warns with an interactive cancel prompt; Step 8 refuses to run without `STEP8_UNLABELED`; Step 9 requires `STEP9_SOURCE_DATA` and `STEP9_TARGET_DATA`; `PAUSE_ON_ERROR=1` pauses interactively on failures (set 0 for CI) |
+| Timestamped runs      | `TIMESTAMP_POSTFIX=1` appends `YYYYMMDD_HHMMSS` to the project directory for every run                                                                                                                                                             |
+| Tuning controls       | `STEP1_ENABLE_TUNING`, `STEP1_TUNE_EPOCHS`, `STEP1_HYPERPARAMS_FILE`, `STEP1_INCLUDE_INACTIVE` (the `.sh` also honors the `INCLUDE_INACTIVE` environment variable), `STEP1_MAX_EXPERIMENTS`, `STEP1_RESUME_TUNING`, `STEP1_CLEAN_START`            |
+
+## Cross-Cutting Capabilities
+
+| Feature                              | Where                                                                                                                                                                                                   | Notes                                                                                                                                                                                                                                                                                                                             |
+|--------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|-----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| Multi-generation YOLO catalog        | `YOLO_CLASSIFICATION_MODEL_REGISTRY` (`utils/SimpleUtils.py`)                                                                                                                                           | Four generations: YOLO26, YOLO11, YOLOv8 pretrained ImageNet `-cls.pt` weights (n/s/m/l/x) and YOLO12 scratch `-cls.yaml` configs; `DEFAULT_YOLO_MODELS_SWEEP` covers the fifteen pretrained checkpoints; `ModelsToTest.json` ships all twenty identifiers                                                                        |
+| Identifier resolution and validation | `ResolveClassificationModel`, `ValidateClassificationModel` (`utils/SimpleUtils.py`)                                                                                                                    | Bare stems gain `-cls.pt`; local paths, scratch YAMLs, and torchvision backbone names pass through; unknown generations, non-classification suffixes, and detection-only families fail `ValidateClassificationModel` — Step 1 exits with a clear message before any Ultralytics call and `LoadModelsList` flags them at load time |
+| Scale extraction                     | `ExtractClassificationScale` (`utils/SimpleUtils.py`)                                                                                                                                                   | Maps `-cls` names onto Nano/Small/Medium/Large/XLarge by matching the scale letter on the isolated stem (a substring scan misclassifies `yolo11m-cls.pt` because the `-cls` suffix contains the letters s and l)                                                                                                                  |
+| Resumable tuning engine              | `Step1PerformComprehensiveTuning` (`utils/Utils.py`)                                                                                                                                                    | The full model x hyperparameter grid with per-experiment progress (`TuningProgress.json`), `--resume` skip logic, `--maxExperiments` random subsetting, inactive-set filtering, and the `BestConfiguration.json` winner                                                                                                           |
+| Model/hparams list loading           | `LoadModelsList`, `LoadValidateHyperParams`, `PrintModelsList`, `PrintHyperParamsList` (`utils/SimpleUtils.py`)                                                                                         | JSON or YAML inputs; four accepted models-file shapes; the nineteen required hyperparameter keys checked at load time; the listing modes power the launcher's inspection flags                                                                                                                                                    |
+| Dataset preparation and balancing    | `GenericImagesDatasetHandler` (HMB) + Step 1's `--balanceDataset` / `--balanceMethod` / `--minSamplesPerClass` / `--balanceTarget`                                                                      | Nested, flat, pre-split, or JSON-mapped custom layouts; duplication or augmentation balancing                                                                                                                                                                                                                                     |
+| Input validation surface             | `utils/InputValidation.py`                                                                                                                                                                              | Every path, perturbation, level, method, threshold, figure size, and storage directory validated before a model loads; run discovery and weights selection in `utils/SimpleUtils.py`                                                                                                                                              |
+| Verification gates                   | `python -m compileall -q .`, `python -m pytest tests/`, `python scripts/VerifyConfig.py`, `python .github/scripts/CheckRepo.py`, `python tools/RunLintBudget.py`, `python Step_1_Train.py --listModels` | Syntax, the 26-test unit suite, the configuration gate (catalog + hyperparameters + dataset fixtures), the governance gate, and the lint ratchet                                                                                                                                                                                  |
+| Test suite                           | `tests/Test_Utils.py`, `tests/TestPipeline.py`                                                                                                                                                          | The unit suite covers the catalog contract, resolution, loaders, and helpers; the pipeline runner exercises all steps end-to-end on synthetic, MNIST, or CIFAR-10 data with `--runSteps` / `--skipSteps` control                                                                                                                  |
+| CI                                   | `.github/workflows/ci.yml`                                                                                                                                                                              | Byte-compilation across Python 3.10/3.12 plus the configuration and governance gates on every push and pull request; the training steps are deliberately not executed in CI                                                                                                                                                       |
+| Pages and ReadTheDocs                | `.github/workflows/gh-pages.yml`, `docs/`, `.readthedocs.yaml`                                                                                                                                          | The Sphinx/MyST/Furo handbook (one page per step) and the self-contained GitHub Pages site published from `docs/index.html`                                                                                                                                                                                                       |
+| Release automation                   | `.github/workflows/release.yml`, `tools/PackageRelease.py`                                                                                                                                              | Tag-gated (`v*`) deterministic ZIP with a SHA-256 sidecar; the workflow rejects a tag whose version does not match `CITATION.cff`                                                                                                                                                                                                 |
+| Documentation surfaces               | `README.md`, `Commands.md`, `ARCHITECTURE.md`, this file, `READMEs/`, `docs/`, `KNOWN-ISSUES.md`, `CHANGELOG.md`                                                                                        | The entry inventory, the command walk-through, the architecture map, the feature matrix, the per-step references, the handbook, the limits, and the history                                                                                                                                                                       |
+| Community and legal surface          | repository root                                                                                                                                                                                         | `LICENCE` (CC BY-NC 4.0), `CITATION.cff`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `SECURITY.md`, `ATTRIBUTION.md`, `DISCLAIMER.md`, `IP_NOTICE.md`, `.env.example`                                                                                                                                                               |

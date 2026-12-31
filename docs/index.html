@@ -32,6 +32,8 @@
       "name": "Complete YOLO Classification Pipeline Launcher",
       "applicationCategory": "Scientific Application",
       "operatingSystem": "Linux, Windows, macOS",
+      "softwareVersion": "2027-01-01",
+      "programmingLanguage": "Python",
       "author": {
         "@type": "Person",
         "name": "Hossam Magdy Balaha",
@@ -40,446 +42,2027 @@
       "url": "https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
     }
   </script>
+  <script>
+    // Apply the saved color theme BEFORE first paint (no flash of the wrong
+    // theme). The LIGHT theme is the default; a visitor's saved choice wins.
+    (function () {
+      var theme = "light";
+      try {
+        var saved = localStorage.getItem("yolo-pipeline-theme");
+        if (saved === "dark" || saved === "light") {
+          theme = saved;
+        }
+      } catch (e) { /* storage unavailable — stay on the default */
+      }
+      document.documentElement.dataset.theme = theme;
+    })();
+  </script>
   <style>
+    /* ════════════════════════════════════════════════════════════════
+       THEME TOKENS — the light theme is the default (:root); the dark
+       theme overrides every token via [data-theme="dark"]. Every color
+       is a token: no component hardcodes a color, so switching the
+       attribute re-themes the whole page at once.
+       ════════════════════════════════════════════════════════════════ */
     :root {
-      --maxw: 62rem;
+      --maxw: 68rem;
+      --radius: 14px;
       --bg: #f6f8fb;
-      --card: #fff;
+      --bg-soft: #edf2f8;
+      --bg-header: rgba(246, 248, 251, 0.94);
+      --bg-footer: #e9eef5;
+      --bg-code: #f2f6fb;
+      --code-text: #33465f;
+      --card: #ffffff;
+      --card-hover: #f7fafd;
       --line: #d8e2ee;
       --text: #1b2534;
       --muted: #5b6b83;
       --accent: #0d9488;
-      --accent-soft: rgba(13, 148, 136, 0.1);
-      --shadow: 0 18px 40px rgba(23, 42, 74, 0.12);
+      --accent-soft: rgba(13, 148, 136, 0.10);
+      --accent-line: rgba(13, 148, 136, 0.38);
+      --amber: #b45309;
+      --amber-soft: rgba(180, 83, 9, 0.09);
+      --amber-line: rgba(180, 83, 9, 0.34);
+      --green: #047857;
+      --green-soft: rgba(4, 120, 87, 0.09);
+      --green-line: rgba(4, 120, 87, 0.34);
+      --violet: #6d28d9;
+      --violet-soft: rgba(109, 40, 217, 0.09);
+      --pink: #be185d;
+      --pink-soft: rgba(190, 24, 93, 0.09);
+      --muted-tag: #55657d;
+      --shadow: 0 20px 45px rgba(23, 42, 74, 0.14);
+      --hero-tint-1: radial-gradient(1100px 480px at 80% -10%, rgba(13, 148, 136, 0.10), transparent 60%);
+      --hero-tint-2: radial-gradient(900px 420px at 12% 8%, rgba(109, 40, 217, 0.07), transparent 55%);
+      --glance-grad: linear-gradient(160deg, #ffffff 0%, #f0f5fb 55%, #e7eef8 100%);
+      --stat-bg: rgba(23, 42, 74, 0.045);
+      --phase-bar: linear-gradient(90deg, var(--accent), transparent 70%);
+      --support-grad: linear-gradient(165deg, rgba(255, 221, 0, 0.10), var(--card) 60%);
+      --support-line: rgba(180, 140, 0, 0.35);
+      --qr-line: rgba(180, 140, 0, 0.45);
     }
 
     html[data-theme="dark"] {
       --bg: #0b1220;
+      --bg-soft: #0f1828;
+      --bg-header: rgba(11, 18, 32, 0.92);
+      --bg-footer: #0a101c;
+      --bg-code: #0a1424;
+      --code-text: #c4d4ec;
       --card: #131d31;
+      --card-hover: #17223a;
       --line: #22304d;
       --text: #dde6f2;
       --muted: #93a4c0;
       --accent: #2dd4bf;
       --accent-soft: rgba(45, 212, 191, 0.12);
-      --shadow: 0 20px 50px rgba(0, 0, 0, 0.45);
+      --accent-line: rgba(45, 212, 191, 0.42);
+      --amber: #f5b544;
+      --amber-soft: rgba(245, 181, 68, 0.12);
+      --amber-line: rgba(245, 181, 68, 0.40);
+      --green: #3ecf8e;
+      --green-soft: rgba(62, 207, 142, 0.12);
+      --green-line: rgba(62, 207, 142, 0.40);
+      --violet: #a78bfa;
+      --violet-soft: rgba(167, 139, 250, 0.13);
+      --pink: #f472b6;
+      --pink-soft: rgba(244, 114, 182, 0.12);
+      --muted-tag: #93a4c0;
+      --shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+      --hero-tint-1: radial-gradient(1100px 480px at 80% -10%, rgba(45, 212, 191, 0.13), transparent 60%);
+      --hero-tint-2: radial-gradient(900px 420px at 12% 8%, rgba(167, 139, 250, 0.10), transparent 55%);
+      --glance-grad: linear-gradient(160deg, #16223a 0%, #0f1a2f 55%, #0c1526 100%);
+      --stat-bg: rgba(255, 255, 255, 0.03);
+      --phase-bar: linear-gradient(90deg, var(--accent), transparent 70%);
+      --support-grad: linear-gradient(165deg, rgba(255, 221, 0, 0.05), var(--card) 60%);
+      --support-line: rgba(255, 221, 0, 0.22);
+      --qr-line: rgba(255, 221, 0, 0.3);
     }
 
     *, *::before, *::after {
       box-sizing: border-box;
     }
 
+    html {
+      scroll-behavior: smooth;
+    }
+
     body {
       margin: 0;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Arial, sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.65;
+      -webkit-font-smoothing: antialiased;
+      transition: background 0.25s ease, color 0.25s ease;
     }
 
+    /* ── Header ────────────────────────────────────────────────── */
+    .site-header {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: var(--bg-header);
+      backdrop-filter: blur(8px);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .header-inner {
+      max-width: var(--maxw);
+      margin: 0 auto;
+      padding: 0.7rem 1.25rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 0.55rem;
+      text-decoration: none;
+      color: var(--text);
+      font-weight: 700;
+      font-size: 0.98rem;
+      letter-spacing: 0.01em;
+    }
+
+    .brand .logo {
+      font-size: 1.45rem;
+      line-height: 1;
+    }
+
+    .brand small {
+      display: block;
+      font-weight: 500;
+      font-size: 0.7rem;
+      color: var(--muted);
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    .nav {
+      margin-left: auto;
+      display: flex;
+      gap: 0.15rem;
+      flex-wrap: wrap;
+    }
+
+    .nav a {
+      color: var(--muted);
+      text-decoration: none;
+      font-size: 0.86rem;
+      padding: 0.4rem 0.6rem;
+      border-radius: 8px;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+
+    .nav a:hover {
+      color: var(--text);
+      background: var(--card);
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    .theme-toggle {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 2.3rem;
+      height: 2.3rem;
+      font-size: 1.05rem;
+      line-height: 1;
+      background: var(--card);
+      color: var(--text);
+      border: 1px solid var(--line);
+      border-radius: 9px;
+      cursor: pointer;
+      transition: background 0.15s ease, transform 0.12s ease;
+    }
+
+    .theme-toggle:hover {
+      background: var(--card-hover);
+      transform: translateY(-1px);
+    }
+
+    /* The icons swap with the theme: show 🌙 while light (click → dark),
+       ☀️ while dark (click → light). */
+    .theme-toggle .icon-sun {
+      display: none;
+    }
+
+    html[data-theme="dark"] .theme-toggle .icon-sun {
+      display: inline;
+    }
+
+    html[data-theme="dark"] .theme-toggle .icon-moon {
+      display: none;
+    }
+
+    .header-cta {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.4rem;
+      background: #24292e;
+      color: #fff;
+      font-size: 0.85rem;
+      font-weight: 600;
+      text-decoration: none;
+      padding: 0.45rem 0.85rem;
+      border-radius: 9px;
+      border: 1px solid #3a4149;
+      transition: background 0.15s ease;
+    }
+
+    .header-cta:hover {
+      background: #30363d;
+    }
+
+    /* ── Layout helpers ───────────────────────────────────────── */
     .wrap {
       max-width: var(--maxw);
       margin: 0 auto;
       padding: 0 1.25rem;
     }
 
-    header.site-header {
-      position: sticky;
-      top: 0;
-      z-index: 50;
-      background: rgba(246, 248, 251, 0.94);
-      backdrop-filter: blur(8px);
-      border-bottom: 1px solid var(--line);
+    section {
+      padding: clamp(2.6rem, 6vw, 4.2rem) 0;
     }
 
-    html[data-theme="dark"] header.site-header {
-      background: rgba(11, 18, 32, 0.92);
-    }
-
-    .header-inner {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 0.7rem 0;
-      gap: 0.75rem;
-      flex-wrap: wrap;
-    }
-
-    .brand {
-      font-weight: 700;
-      color: var(--text);
-      text-decoration: none;
-      font-size: 1rem;
-    }
-
-    nav a {
-      color: var(--muted);
-      text-decoration: none;
-      margin-left: 0.9rem;
-      font-size: 0.93rem;
-    }
-
-    nav a:hover {
-      color: var(--accent);
-    }
-
-    .hero {
-      padding: 3.2rem 0 2.4rem;
-      text-align: center;
-      background: radial-gradient(900px 380px at 50% -10%, var(--accent-soft), transparent 60%);
-    }
-
-    .hero h1 {
-      font-size: clamp(1.7rem, 5vw, 2.6rem);
-      margin: 0.4rem 0 0.8rem;
+    section:nth-of-type(even) {
+      background: var(--bg-soft);
     }
 
     .kicker {
       display: inline-block;
-      font-size: 0.8rem;
-      letter-spacing: 0.09em;
-      text-transform: uppercase;
       color: var(--accent);
+      font-size: 0.78rem;
       font-weight: 700;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      margin-bottom: 0.6rem;
     }
 
-    .hero p {
+    h2 {
+      margin: 0 0 0.75rem;
+      font-size: clamp(1.45rem, 3.6vw, 2.1rem);
+      line-height: 1.25;
+      letter-spacing: -0.01em;
+    }
+
+    h3 {
+      margin: 0 0 0.4rem;
+      font-size: 1.02rem;
+    }
+
+    .section-lead {
       color: var(--muted);
-      max-width: 44rem;
-      margin: 0 auto;
+      max-width: 46rem;
+      margin: 0 0 1.8rem;
+      font-size: 1.0rem;
+    }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.84em;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border-radius: 5px;
+      padding: 0.08rem 0.35rem;
+    }
+
+    /* ── Hero ──────────────────────────────────────────────────── */
+    .hero {
+      padding: clamp(3rem, 8vw, 5.5rem) 0 clamp(2.6rem, 6vw, 4rem);
+      background: var(--hero-tint-1), var(--hero-tint-2), var(--bg);
+      border-bottom: 1px solid var(--line);
+    }
+
+    .hero-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr);
+      gap: clamp(1.6rem, 4vw, 3.2rem);
+      align-items: center;
+    }
+
+    .release-eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      color: var(--amber);
+      background: var(--amber-soft);
+      border: 1px solid var(--amber-line);
+      border-radius: 999px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 0.32rem 0.9rem;
+      margin-bottom: 1.1rem;
+    }
+
+    .hero h1 {
+      margin: 0 0 0.5rem;
+      font-size: clamp(1.85rem, 5vw, 3.15rem);
+      line-height: 1.14;
+      letter-spacing: -0.015em;
+    }
+
+    .hero h1 .thin {
+      font-weight: 400;
+      color: var(--accent);
+    }
+
+    .hero .subtitle {
+      color: var(--muted);
+      font-size: clamp(1rem, 2.4vw, 1.18rem);
+      margin: 0 0 1.15rem;
+      max-width: 40rem;
+    }
+
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.45rem;
+      margin: 0 0 1.5rem;
+    }
+
+    .badge-row img {
+      height: 21px;
+      display: block;
+      border-radius: 4px;
+    }
+
+    .badge-row a {
+      display: inline-flex;
+      transition: transform 0.12s ease;
+    }
+
+    .badge-row a:hover {
+      transform: translateY(-1px);
     }
 
     .btn-row {
-      margin-top: 1.4rem;
       display: flex;
-      gap: 0.75rem;
-      justify-content: center;
       flex-wrap: wrap;
+      gap: 0.7rem;
+      margin-bottom: 1.15rem;
     }
 
     .btn {
-      display: inline-block;
-      padding: 0.6rem 1.2rem;
-      border-radius: 10px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      font-weight: 700;
       text-decoration: none;
-      font-weight: 600;
+      border-radius: 11px;
+      padding: 0.78rem 1.35rem;
       font-size: 0.95rem;
-      border: 1px solid var(--line);
-      background: var(--card);
-      color: var(--text);
+      transition: transform 0.12s ease, filter 0.15s ease, background 0.15s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      filter: brightness(1.07);
     }
 
     .btn-primary {
       background: var(--accent);
       color: #fff;
-      border-color: var(--accent);
     }
 
-    section {
-      padding: 2rem 0;
+    .btn-ghost {
+      background: transparent;
+      color: var(--text);
+      border: 1px solid var(--line);
     }
 
-    h2 {
-      font-size: 1.45rem;
-      margin: 0 0 1rem;
+    .btn-ghost:hover {
+      background: var(--card);
     }
 
-    .cards {
+    .btn-coffee {
+      background: #ffdd00;
+      color: #1f1a00;
+    }
+
+    .hero-note {
+      color: var(--muted);
+      font-size: 0.84rem;
+      margin: 0;
+    }
+
+    /* At-a-glance panel (pure CSS, no external images) */
+    .glance-card {
+      position: relative;
+      border-radius: 18px;
+      background: var(--glance-grad);
+      border: 1px solid var(--line);
+      padding: clamp(1.3rem, 3vw, 2.1rem);
+      box-shadow: var(--shadow);
+    }
+
+    .glance-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 auto 0 0;
+      width: 9px;
+      border-radius: 18px 0 0 18px;
+      background: linear-gradient(180deg, #14b8a6, #0f766e 55%, #115e59);
+    }
+
+    html[data-theme="dark"] .glance-card::before {
+      background: linear-gradient(180deg, #2dd4bf, #137a6d 55%, #0b3a34);
+    }
+
+    .glance-tag {
+      color: var(--accent);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      margin: 0 0 0.4rem;
+    }
+
+    .glance-card h2 {
+      font-size: clamp(1.15rem, 2.6vw, 1.55rem);
+      margin: 0 0 0.35rem;
+    }
+
+    .glance-card .vol {
+      color: var(--muted);
+      font-size: 0.92rem;
+      margin: 0 0 1.1rem;
+    }
+
+    .glance-stats {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr));
-      gap: 1rem;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 0.6rem;
+    }
+
+    .glance-stat {
+      background: var(--stat-bg);
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      padding: 0.6rem 0.75rem;
+    }
+
+    .glance-stat b {
+      display: block;
+      font-size: 1.18rem;
+      color: var(--accent);
+    }
+
+    .glance-stat span {
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+
+    .glance-footer {
+      margin: 1.1rem 0 0;
+      padding-top: 0.9rem;
+      border-top: 1px dashed var(--line);
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    /* ── Quick facts strip ─────────────────────────────────────── */
+    .facts {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+      gap: 0.75rem;
+    }
+
+    .fact {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.05rem 1.1rem;
+      text-align: center;
+    }
+
+    .fact b {
+      display: block;
+      font-size: 1.6rem;
+      color: var(--accent);
+      line-height: 1.2;
+    }
+
+    .fact span {
+      color: var(--muted);
+      font-size: 0.84rem;
+    }
+
+    /* ── Feature cards ─────────────────────────────────────────── */
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 20rem), 1fr));
+      gap: 0.9rem;
     }
 
     .card {
       background: var(--card);
       border: 1px solid var(--line);
-      border-radius: 12px;
-      padding: 1rem 1.15rem;
-      box-shadow: var(--shadow);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.35rem;
+      transition: border-color 0.15s ease, background 0.15s ease;
     }
 
-    .card h3 {
-      margin: 0 0 0.35rem;
-      font-size: 1.03rem;
+    .card:hover {
+      border-color: var(--accent-line);
+      background: var(--card-hover);
+    }
+
+    .card .icon {
+      font-size: 1.5rem;
+      margin-bottom: 0.5rem;
+      display: block;
     }
 
     .card p {
       color: var(--muted);
-      margin: 0;
       font-size: 0.92rem;
+      margin: 0.25rem 0 0;
+    }
+
+    /* ── Steps table ───────────────────────────────────────────── */
+    .table-wrap {
+      overflow-x: auto;
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      background: var(--card);
+      box-shadow: var(--shadow);
     }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      background: var(--card);
-      border: 1px solid var(--line);
-      border-radius: 10px;
-      overflow: hidden;
-      font-size: 0.92rem;
-    }
-
-    th, td {
-      text-align: left;
-      padding: 0.55rem 0.8rem;
-      border-bottom: 1px solid var(--line);
+      font-size: 0.9rem;
+      min-width: 48rem;
     }
 
     th {
+      text-align: left;
+      padding: 0.7rem 0.95rem;
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      color: var(--text);
       background: var(--accent-soft);
+      border-bottom: 1px solid var(--line);
+      white-space: nowrap;
     }
 
-    .footer-note {
+    td {
+      padding: 0.62rem 0.95rem;
+      border-bottom: 1px solid var(--line);
+      vertical-align: top;
+      color: var(--text);
+    }
+
+    tbody tr:last-child td {
+      border-bottom: none;
+    }
+
+    tbody tr:hover td {
+      background: var(--card-hover);
+    }
+
+    .step-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 2.1rem;
+      height: 2.1rem;
+      padding: 0 0.4rem;
+      border-radius: 9px;
+      font-weight: 800;
+      font-size: 0.95rem;
+      background: var(--accent-soft);
+      color: var(--accent);
+      border: 1px solid var(--accent-line);
+      text-decoration: none;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .step-link:hover {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    a.script-link {
+      color: var(--text);
+      text-decoration: none;
+      border-bottom: 1px dotted var(--accent-line);
+      white-space: nowrap;
+    }
+
+    a.script-link:hover {
+      color: var(--accent);
+      border-bottom-style: solid;
+    }
+
+    td .dir {
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    /* ── Contract / note block ─────────────────────────────────── */
+    .note-card {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-left: 4px solid var(--accent);
+      border-radius: 12px;
+      padding: 1.15rem 1.35rem;
+      margin-top: 1.4rem;
+    }
+
+    .note-card h3 {
+      margin: 0 0 0.4rem;
+    }
+
+    .note-card p {
+      color: var(--muted);
+      font-size: 0.93rem;
+      margin: 0;
+    }
+
+    /* ── Onboarding path ───────────────────────────────────────── */
+    .path-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+      gap: 0.9rem;
+    }
+
+    .phase {
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.3rem;
+      position: relative;
+      overflow: hidden;
+    }
+
+    .phase::before {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      background: var(--phase-bar);
+    }
+
+    .phase .phase-kicker {
+      color: var(--accent);
+      font-size: 0.76rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+    }
+
+    .phase ul {
+      margin: 0.6rem 0 0;
+      padding-left: 1.1rem;
       color: var(--muted);
       font-size: 0.88rem;
     }
 
-    footer.site-footer {
-      border-top: 1px solid var(--line);
-      padding: 1.6rem 0;
+    .phase ul li {
+      margin-bottom: 0.35rem;
     }
 
-    .support {
+    .phase ul li code {
+      word-break: break-all;
+    }
+
+    /* ── Reference tiles ───────────────────────────────────────── */
+    .ref-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13.5rem), 1fr));
+      gap: 0.75rem;
+      margin-top: 1.4rem;
+    }
+
+    .ref-tile {
       display: flex;
-      gap: 1.2rem;
-      align-items: center;
-      justify-content: center;
-      flex-wrap: wrap;
-    }
-
-    .support img {
-      width: 132px;
-      height: 132px;
-      border: 1px solid var(--line);
-      border-radius: 10px;
-    }
-
-    #theme-toggle {
-      border: 1px solid var(--line);
+      flex-direction: column;
+      gap: 0.3rem;
       background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 0.95rem 1.05rem;
+      text-decoration: none;
+      transition: border-color 0.15s ease, transform 0.12s ease, background 0.15s ease;
+    }
+
+    .ref-tile:hover {
+      border-color: var(--accent-line);
+      background: var(--card-hover);
+      transform: translateY(-2px);
+    }
+
+    .ref-tile b {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.88rem;
+      color: var(--accent);
+    }
+
+    .ref-tile span {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    /* ── Author ────────────────────────────────────────────────── */
+    .author-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
+      gap: clamp(1.4rem, 4vw, 2.8rem);
+      align-items: start;
+    }
+
+    .author-grid p {
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .author-grid p strong {
       color: var(--text);
-      border-radius: 8px;
-      padding: 0.3rem 0.6rem;
-      cursor: pointer;
+    }
+
+    .author-links {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 11rem), 1fr));
+      gap: 0.6rem;
+    }
+
+    .link-card {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      padding: 0.85rem 0.95rem;
+      text-decoration: none;
+      transition: border-color 0.15s ease, transform 0.12s ease;
+    }
+
+    .link-card:hover {
+      border-color: var(--accent-line);
+      transform: translateY(-2px);
+    }
+
+    .link-card b {
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+
+    .link-card span {
+      color: var(--muted);
+      font-size: 0.78rem;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      word-break: break-all;
+    }
+
+    /* ── Featured projects ─────────────────────────────────────── */
+    .projects {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 17rem), 1fr));
+      gap: 0.9rem;
+    }
+
+    .project {
+      display: flex;
+      flex-direction: column;
+      gap: 0.45rem;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.3rem;
+      transition: border-color 0.15s ease, background 0.15s ease, transform 0.12s ease;
+    }
+
+    .project:hover {
+      border-color: var(--accent-line);
+      background: var(--card-hover);
+      transform: translateY(-2px);
+    }
+
+    .project .tag {
+      align-self: flex-start;
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.09em;
+      text-transform: uppercase;
+      border-radius: 6px;
+      padding: 0.2rem 0.55rem;
+    }
+
+    .tag.library {
+      background: var(--accent-soft);
+      color: var(--accent);
+    }
+
+    .tag.book {
+      background: var(--amber-soft);
+      color: var(--amber);
+    }
+
+    .tag.ide {
+      background: var(--violet-soft);
+      color: var(--violet);
+    }
+
+    .tag.education {
+      background: var(--pink-soft);
+      color: var(--pink);
+    }
+
+    .project h3 {
+      margin: 0.1rem 0 0;
+      font-size: 0.99rem;
+    }
+
+    .project p {
+      margin: 0;
+      color: var(--muted);
+      font-size: 0.86rem;
+      flex: 1;
+    }
+
+    .project .links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-top: 0.3rem;
+    }
+
+    .project .links a {
+      color: var(--accent);
+      font-size: 0.83rem;
+      font-weight: 600;
+      text-decoration: none;
+      border-bottom: 1px dotted var(--accent-line);
+    }
+
+    .project .links a:hover {
+      border-bottom-style: solid;
+    }
+
+    /* ── Citation ──────────────────────────────────────────────── */
+    .cite-box {
+      background: var(--bg-code);
+      border: 1px solid var(--line);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .cite-box .cite-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.8rem;
+      flex-wrap: wrap;
+      padding: 0.8rem 1.15rem;
+      border-bottom: 1px solid var(--line);
+      background: var(--card);
+    }
+
+    .cite-box .cite-head span {
+      color: var(--muted);
       font-size: 0.85rem;
+      font-weight: 600;
+    }
+
+    .copy-btn {
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-line);
+      border-radius: 8px;
+      padding: 0.4rem 0.95rem;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .copy-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .cite-box pre {
+      margin: 0;
+      padding: 1.1rem 1.15rem 1.2rem;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.83rem;
+      line-height: 1.6;
+      color: var(--code-text);
+    }
+
+    .cite-alt {
+      color: var(--muted);
+      font-size: 0.88rem;
+      margin-top: 0.9rem;
+    }
+
+    .cite-alt a {
+      color: var(--accent);
+      text-decoration: none;
+      font-weight: 600;
+    }
+
+    .cite-alt a:hover {
+      text-decoration: underline;
+    }
+
+    /* ── Support ───────────────────────────────────────────────── */
+    .support-grid {
+      display: grid;
+      grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+      gap: clamp(1.4rem, 4vw, 2.6rem);
+      align-items: center;
+    }
+
+    .support-card {
+      background: var(--support-grad);
+      border: 1px solid var(--support-line);
+      border-radius: var(--radius);
+      padding: 1.4rem 1.5rem;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 0.9rem;
+      text-align: center;
+    }
+
+    .support-card img {
+      width: min(100%, 9.5rem);
+      height: auto;
+      border-radius: 10px;
+      border: 1px solid var(--qr-line);
+      background: #fff;
+      padding: 0.35rem;
+    }
+
+    .support-card .qr-caption {
+      color: var(--muted);
+      font-size: 0.8rem;
+    }
+
+    .support-note {
+      color: var(--muted);
+      font-size: 0.86rem;
+      margin-top: 0.35rem;
+    }
+
+    .support-note a {
+      color: var(--accent);
+    }
+
+    /* ── Footer ────────────────────────────────────────────────── */
+    .site-footer {
+      border-top: 1px solid var(--line);
+      background: var(--bg-footer);
+      padding: 2.2rem 0 2.6rem;
+      font-size: 0.86rem;
+    }
+
+    .footer-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+      gap: 1.4rem;
+      margin-bottom: 1.6rem;
+    }
+
+    .footer-grid h4 {
+      margin: 0 0 0.6rem;
+      font-size: 0.78rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+
+    .footer-grid a {
+      display: block;
+      color: var(--muted);
+      text-decoration: none;
+      padding: 0.18rem 0;
+    }
+
+    .footer-grid a:hover {
+      color: var(--accent);
+    }
+
+    .footer-bottom {
+      border-top: 1px solid var(--line);
+      padding-top: 1.3rem;
+      color: var(--muted);
+      font-size: 0.8rem;
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.4rem 1.5rem;
+      justify-content: space-between;
+    }
+
+    .footer-bottom a {
+      color: var(--muted);
+    }
+
+    /* ── Responsive collapse ───────────────────────────────────── */
+    @media (max-width: 900px) {
+      .hero-grid, .author-grid, .support-grid {
+        grid-template-columns: 1fr;
+      }
+
+      .glance-card {
+        order: -1;
+      }
+
+      .nav {
+        order: 3;
+        width: 100%;
+        justify-content: center;
+      }
+
+      .nav a {
+        font-size: 0.8rem;
+        padding: 0.35rem 0.5rem;
+      }
+    }
+
+    @media (max-width: 640px) {
+      .glance-stats {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .facts {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
+      .btn-row .btn {
+        flex: 1 1 100%;
+      }
     }
   </style>
 </head>
 <body>
 <header class="site-header">
-  <div class="wrap header-inner">
-    <a class="brand" href="#">📷 YOLO Classification Pipeline</a>
-    <nav aria-label="Primary">
+  <div class="header-inner">
+    <a class="brand" href="#top">
+      <span class="logo">📷</span>
+      <span>
+          YOLO Classification Pipeline
+          <small>Classification · Launcher · Project Site</small>
+        </span>
+    </a>
+    <nav aria-label="Sections" class="nav">
+      <a href="#features">Features</a>
       <a href="#steps">Steps</a>
       <a href="#models">Models</a>
+      <a href="#path">Path</a>
       <a href="#docs">Docs</a>
+      <a href="#author">Author</a>
+      <a href="#projects">Projects</a>
       <a href="#cite">Cite</a>
       <a href="#support">Support</a>
     </nav>
-    <button aria-label="Toggle color theme" id="theme-toggle" type="button">Theme</button>
+    <div class="header-actions">
+      <button aria-label="Toggle light / dark theme" class="theme-toggle" id="theme-toggle"
+              title="Toggle light / dark theme"
+              type="button">
+        <span aria-hidden="true" class="icon-moon">🌙</span>
+        <span aria-hidden="true" class="icon-sun">☀️</span>
+      </button>
+      <a class="header-cta"
+         href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+         rel="noopener" target="_blank">
+        <svg aria-hidden="true" fill="currentColor" height="16" viewBox="0 0 16 16" width="16">
+          <path
+              d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z"/>
+        </svg>
+        GitHub
+      </a>
+    </div>
   </div>
 </header>
 
-<main>
-  <section class="hero">
+<main id="top">
+  <!-- ── Hero ─────────────────────────────────────────────── -->
+  <section class="hero" id="overview">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="release-eyebrow">✦ Release 2027-01-01 · Powered by the Ultralytics Engine</span>
+        <h1>
+          Complete YOLO Classification<br>
+          <span class="thin">Pipeline Launcher</span>
+        </h1>
+        <p class="subtitle">
+          A production-grade, end-to-end pipeline for training, evaluating, and
+          deploying YOLO classification models on <strong>any image
+          dataset</strong> — one launcher orchestrates fifteen standalone steps
+          across every classification-capable generation: YOLO26, YOLO11, and
+          YOLOv8 pretrained ImageNet weights, plus YOLO12 scratch
+          configurations.
+        </p>
+        <div aria-label="Version, license, and documentation badges" class="badge-row" role="list">
+          <img alt="Python 3.10 or newer"
+               src="https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white">
+          <img alt="PyTorch 2.7 or newer"
+               src="https://img.shields.io/badge/PyTorch-2.7%2B-EE4C2C?logo=pytorch&logoColor=white">
+          <img alt="Ultralytics 8.3 or newer"
+               src="https://img.shields.io/badge/Ultralytics-8.3%2B-06c9fc?logo=ultralytics&logoColor=white">
+          <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/LICENCE"
+             rel="noopener" target="_blank">
+            <img alt="License: Creative Commons Attribution-NonCommercial 4.0"
+                 src="https://img.shields.io/badge/License-CC%20BY--NC%204.0-blue">
+          </a>
+          <a href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/" rel="noopener"
+             target="_blank">
+            <img alt="Documentation on ReadTheDocs"
+                 src="https://img.shields.io/badge/docs-ReadTheDocs-8ca1af?logo=readthedocs">
+          </a>
+          <a href="https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/" rel="noopener"
+             target="_blank">
+            <img alt="Project site on GitHub Pages"
+                 src="https://img.shields.io/badge/project_site-GitHub_Pages-0f6cbd?logo=github">
+          </a>
+          <a href="https://www.buymeacoffee.com/hossammbalaha" rel="noopener" target="_blank">
+            <img alt="Buy Me A Coffee — say thanks"
+                 src="https://img.shields.io/badge/Buy_Me_A_Coffee-say_thanks-FFDD00?logo=buy-me-a-coffee&logoColor=black">
+          </a>
+        </div>
+        <div class="btn-row">
+          <a class="btn btn-primary"
+             href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+             rel="noopener" target="_blank">🚀 Get Started on GitHub</a>
+          <a class="btn btn-ghost" href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/"
+             rel="noopener" target="_blank">📖 Read the Docs</a>
+          <a class="btn btn-ghost" href="#steps">🪜 The 15 Steps</a>
+        </div>
+        <p class="hero-note">
+          CUDA recommended for the training steps · everything else runs on CPU ·
+          every artifact lands under <code>Experiments/</code>
+        </p>
+      </div>
+
+      <aside aria-label="At a glance" class="glance-card">
+        <p class="glance-tag">At a glance</p>
+        <h2>One launcher. Fifteen steps.</h2>
+        <p class="vol">YOLO26 · YOLO11 · YOLOv8 pretrained — YOLO12 from scratch</p>
+        <div class="glance-stats">
+          <div class="glance-stat"><b>15</b><span>Standalone step scripts</span></div>
+          <div class="glance-stat"><b>4</b><span>YOLO generations</span></div>
+          <div class="glance-stat"><b>20</b><span>Catalog identifiers</span></div>
+          <div class="glance-stat"><b>30</b><span>Hyperparameter sets</span></div>
+        </div>
+        <p class="glance-footer">Point <code>DATASET_PATH</code> at any folder-based image
+          dataset, flip the per-step toggles, and the launcher carries you from
+          raw images to tuned, evaluated, explained, and deployment-ready
+          classifiers — with statistical validation, fairness auditing, and
+          compression evidence along the way.</p>
+      </aside>
+    </div>
+  </section>
+
+  <!-- ── Why this pipeline ───────────────────────────────── -->
+  <section id="features">
     <div class="wrap">
-      <span class="kicker">One launcher · fifteen steps · any YOLO classifier</span>
-      <h1>Complete YOLO Classification Pipeline Launcher</h1>
-      <p>A production-grade, end-to-end pipeline for training, evaluating, and deploying YOLO classification models on
-        any image dataset — from plant diseases to medical diagnostics — with statistical validation, fairness auditing,
-        explainability, robustness, compression, drift, calibration, federated, and continual learning built in.</p>
-      <div class="btn-row">
-        <a class="btn btn-primary" href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
-           rel="noopener" target="_blank">GitHub Repository</a>
-        <a class="btn" href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/" rel="noopener"
-           target="_blank">ReadTheDocs</a>
-        <a class="btn" href="#steps">The 15 Steps</a>
+      <span class="kicker">Why this pipeline stands out</span>
+      <h2>More than a training script — a full research lifecycle</h2>
+      <p class="section-lead">
+        The launcher turns a folder of images into a defensible classification
+        study: every step is a standalone script, every artifact lands in a
+        documented directory, and every experiment is reproducible from the
+        shipped configuration files.
+      </p>
+      <div class="grid-2">
+        <article class="card">
+          <span class="icon">🚀</span>
+          <h3>One Launcher, Fifteen Steps</h3>
+          <p><code>RunPipeline.sh</code> and <code>RunPipeline.bat</code>
+            assemble every step from one CONFIGURATION section: per-step toggles
+            run the enabled steps in order, <code>DRY_RUN=1</code> prints the
+            pre-flight summary and exits, and <code>LIST_MODELS</code> /
+            <code>LIST_HPARAMS</code> are inspection modes that print the parsed
+            model catalog and hyperparameter sets (both also work as CLI
+            arguments and are used by CI).</p>
+        </article>
+        <article class="card">
+          <span class="icon">🧭</span>
+          <h3>Every Classification-Capable Generation</h3>
+          <p>The catalog covers all four generations — YOLO26, YOLO11, and
+            YOLOv8 pretrained ImageNet <code>-cls.pt</code> weights, plus
+            YOLO12 <code>-cls.yaml</code> scratch configs (detection weights
+            only). One identifier-resolution contract validates every model
+            name before any Ultralytics call, so mistakes fail loudly —
+            not as an opaque download error.</p>
+        </article>
+        <article class="card">
+          <span class="icon">🔁</span>
+          <h3>Resumable Tuning Sweeps</h3>
+          <p><code>STEP1_ENABLE_TUNING=1</code> sweeps the 20-identifier model
+            catalog against the shipped hyperparameter sets (30 sets, exactly
+            one active by default). Progress is checkpointed in
+            <code>TuningProgress.json</code> — <code>--resume</code> skips
+            completed experiments after an interruption — and the sweep ends
+            with <code>TuningResults.csv</code> plus
+            <code>BestConfiguration.json</code>.</p>
+        </article>
+        <article class="card">
+          <span class="icon">📊</span>
+          <h3>Statistical Multi-Trial Validation</h3>
+          <p>Step 4 retrains the top-1 model across N independent trials and
+            aggregates the results with confidence intervals
+            (<code>SummaryStatistics.json</code>, <code>TrialResults.csv</code>,
+            per-trial artifacts) — evidence instead of a single lucky run.</p>
+        </article>
+        <article class="card">
+          <span class="icon">🔍</span>
+          <h3>Grad-CAM Explainability</h3>
+          <p>Step 5 ships seven CAM techniques — Grad-CAM, Grad-CAM++,
+            XGrad-CAM, Eigen-CAM, Layer-CAM, Score-CAM, and Ablation-CAM — run
+            individually or all at once with <code>--camType all</code>, over
+            balanced class samples, exporting overlay grids, heatmaps, and a
+            <code>TopNSummary.json</code> of the most uncertain and most
+            confident predictions.</p>
+        </article>
+        <article class="card">
+          <span class="icon">🧪</span>
+          <h3>19-Perturbation Robustness (Step 6)</h3>
+          <p>Step 6 sweeps 19 perturbation families — from Gaussian noise,
+            motion blur, and JPEG compression to fog, snow, and pixelation —
+            at multiple severity levels, so you know how the classifier holds
+            up before reality throws corrupted images at it.</p>
+        </article>
+        <article class="card">
+          <span class="icon">📦</span>
+          <h3>Compression &amp; Latency for Edge Deployment</h3>
+          <p>Step 7 exports ONNX and TorchScript artifacts, applies dynamic
+            quantization and unstructured pruning, and benchmarks latency per
+            artifact — the size-vs-speed evidence an edge deployment needs,
+            with a per-method recommendation report.</p>
+        </article>
+        <article class="card">
+          <span class="icon">🏭</span>
+          <h3>The Production Lifecycle Steps</h3>
+          <p>Fairness auditing with per-group metrics and disparity reporting
+            (Step 10), PSI/JSD/KL drift monitoring (Step 11), five calibration
+            methods — temperature, Platt, isotonic, histogram, beta (Step 12) —
+            federated-style evaluation with differential-privacy accounting
+            (Step 13), and continual learning with forgetting metrics
+            (Step 14).</p>
+        </article>
+        <article class="card">
+          <span class="icon">✅</span>
+          <h3>Verification Gates</h3>
+          <p><code>python -m compileall</code> over every script, a 26-test
+            pytest suite, <code>scripts/VerifyConfig.py</code> (model catalog +
+            hyperparameters + dataset-config fixtures),
+            <code>.github/scripts/CheckRepo.py</code> (governance surface), and
+            a zero-warning lint budget — CI runs the configuration and
+            repository gates on every push.</p>
+        </article>
       </div>
     </div>
   </section>
 
+  <!-- ── The 15 steps ────────────────────────────────────── -->
   <section id="steps">
     <div class="wrap">
       <span class="kicker">The workflow</span>
-      <h2>Fifteen steps, one command</h2>
-      <table>
-        <thead>
-        <tr>
-          <th>Step</th>
-          <th>What it does</th>
-        </tr>
-        </thead>
-        <tbody>
-        <tr>
-          <td>0 — Dataset config</td>
-          <td>Scan a raw dataset and emit a portable DatasetConfig.json</td>
-        </tr>
-        <tr>
-          <td>1 — Train &amp; tune</td>
-          <td>Prepare the dataset and train/tune YOLO classifiers</td>
-        </tr>
-        <tr>
-          <td>2 — Evaluate</td>
-          <td>Per-run metrics, confusion matrices, ECE, failure exports</td>
-        </tr>
-        <tr>
-          <td>3 — Visualize</td>
-          <td>Scale-vs-metric bubble plot with config coloring</td>
-        </tr>
-        <tr>
-          <td>4 — Multi-trial</td>
-          <td>N independent trials with confidence intervals</td>
-        </tr>
-        <tr>
-          <td>5 — Explainability</td>
-          <td>Grad-CAM family saliency maps</td>
-        </tr>
-        <tr>
-          <td>6 — Robustness</td>
-          <td>Perturbation and corruption sweeps</td>
-        </tr>
-        <tr>
-          <td>7 — Compression</td>
-          <td>ONNX/TorchScript export, quantization, pruning, latency</td>
-        </tr>
-        <tr>
-          <td>8 — Active learning</td>
-          <td>Uncertainty + diversity sample selection</td>
-        </tr>
-        <tr>
-          <td>9 — Domain adaptation</td>
-          <td>Fine-tune onto a target dataset</td>
-        </tr>
-        <tr>
-          <td>10 — Fairness</td>
-          <td>Subgroup metrics and disparity reporting</td>
-        </tr>
-        <tr>
-          <td>11 — Drift</td>
-          <td>PSI/JSD/KL distribution drift monitoring</td>
-        </tr>
-        <tr>
-          <td>12 — Calibration</td>
-          <td>Temperature / isotonic / beta calibration</td>
-        </tr>
-        <tr>
-          <td>13 — Federated &amp; privacy</td>
-          <td>Federated averaging and DP training</td>
-        </tr>
-        <tr>
-          <td>14 — Continual</td>
-          <td>Incremental class extension with replay</td>
-        </tr>
-        </tbody>
-      </table>
+      <h2>Fifteen steps, one launcher</h2>
+      <p class="section-lead">
+        Every step is a standalone <code>Step_N_*.py</code> script with its own
+        CLI parser in <code>Args.py</code> — one step, one script, no hidden
+        coupling. The step number opens the step's ReadTheDocs page; the script
+        name opens its source on GitHub.
+      </p>
+      <div class="facts" style="margin-bottom: 1.8rem;">
+        <div class="fact"><b>15</b><span>Step scripts</span></div>
+        <div class="fact"><b>2</b><span>Launcher entry points</span></div>
+        <div class="fact"><b>15</b><span>Step pages on ReadTheDocs</span></div>
+        <div class="fact"><b>16</b><span>Per-step README references</span></div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+          <tr>
+            <th>Step</th>
+            <th>Script</th>
+            <th>Purpose</th>
+            <th>Writes to</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-00/">0</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_0_GenerateConfig.py"
+                   rel="noopener" target="_blank"><code>Step_0_GenerateConfig.py</code></a></td>
+            <td>Scan a raw dataset and emit a portable
+              <code>DatasetConfig.json</code></td>
+            <td class="dir"><code>&lt;dataset&gt;/DatasetConfig.json</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-01/">1</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_1_Train.py"
+                   rel="noopener" target="_blank"><code>Step_1_Train.py</code></a></td>
+            <td>Dataset preparation + training/tuning</td>
+            <td class="dir"><code>Experiments/Step1-Training/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-02/">2</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_2_Evaluate.py"
+                   rel="noopener" target="_blank"><code>Step_2_Evaluate.py</code></a></td>
+            <td>Per-run metrics, ECE, failure exports</td>
+            <td class="dir"><code>Experiments/Step2-Evaluation/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-03/">3</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_3_Visualize.py"
+                   rel="noopener" target="_blank"><code>Step_3_Visualize.py</code></a></td>
+            <td>Scale-vs-metric bubble plot</td>
+            <td class="dir"><code>Experiments/Step3-Bubble/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-04/">4</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_4_MultiTrial.py"
+                   rel="noopener" target="_blank"><code>Step_4_MultiTrial.py</code></a></td>
+            <td>Multi-trial statistics with confidence intervals</td>
+            <td class="dir"><code>Experiments/Step4-MultiTrial/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-05/">5</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_5_Explainability.py"
+                   rel="noopener" target="_blank"><code>Step_5_Explainability.py</code></a></td>
+            <td>Grad-CAM family saliency</td>
+            <td class="dir"><code>Experiments/Step5-Explainability/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-06/">6</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_6_Robustness.py"
+                   rel="noopener" target="_blank"><code>Step_6_Robustness.py</code></a></td>
+            <td>Perturbation and corruption sweeps</td>
+            <td class="dir"><code>Experiments/Step6-Robustness/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-07/">7</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_7_Compression.py"
+                   rel="noopener" target="_blank"><code>Step_7_Compression.py</code></a></td>
+            <td>Exports, quantization, pruning, latency</td>
+            <td class="dir"><code>Experiments/Step7-Compression/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-08/">8</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_8_ActiveLearning.py"
+                   rel="noopener" target="_blank"><code>Step_8_ActiveLearning.py</code></a></td>
+            <td>Uncertainty + diversity selection</td>
+            <td class="dir"><code>Experiments/Step8/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-09/">9</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_9_DomainAdaptation.py"
+                   rel="noopener" target="_blank"><code>Step_9_DomainAdaptation.py</code></a></td>
+            <td>Target-domain fine-tuning</td>
+            <td class="dir"><code>Experiments/Step9/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-10/">10</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_10_FairnessX.py"
+                   rel="noopener" target="_blank"><code>Step_10_FairnessX.py</code></a></td>
+            <td>Subgroup metrics and disparity</td>
+            <td class="dir"><code>Experiments/Step10/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-11/">11</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_11_DriftDetection.py"
+                   rel="noopener" target="_blank"><code>Step_11_DriftDetection.py</code></a></td>
+            <td>PSI/JSD/KL drift</td>
+            <td class="dir"><code>Experiments/Step11/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-12/">12</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_12_ModelCalibration.py"
+                   rel="noopener" target="_blank"><code>Step_12_ModelCalibration.py</code></a></td>
+            <td>Temperature/isotonic/beta calibration</td>
+            <td class="dir"><code>Experiments/Step12/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-13/">13</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_13_FederatedLearning_and_Privacy.py"
+                   rel="noopener" target="_blank"><code>Step_13_FederatedLearning_and_Privacy.py</code></a></td>
+            <td>Federated evaluation + DP accounting</td>
+            <td class="dir"><code>Experiments/Step13/</code></td>
+          </tr>
+          <tr>
+            <td><a class="step-link"
+                   href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/en/latest/step-14/">14</a>
+            </td>
+            <td><a class="script-link"
+                   href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_14_ContinualLearning.py"
+                   rel="noopener" target="_blank"><code>Step_14_ContinualLearning.py</code></a></td>
+            <td>Incremental updates, forgetting metrics</td>
+            <td class="dir"><code>Experiments/Step14/</code></td>
+          </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   </section>
 
+  <!-- ── The model catalog ───────────────────────────────── -->
   <section id="models">
     <div class="wrap">
       <span class="kicker">The catalog</span>
       <h2>Every classification-capable YOLO generation</h2>
-      <div class="cards">
-        <article class="card"><h3>YOLO26</h3>
-          <p>Current flagship. Pretrained ImageNet weights: yolo26n/s/m/l/x-cls.pt.</p></article>
-        <article class="card"><h3>YOLO11</h3>
-          <p>Pretrained ImageNet weights: yolo11n/s/m/l/x-cls.pt.</p></article>
-        <article class="card"><h3>YOLOv8</h3>
-          <p>The long-supported line. Pretrained weights: yolov8n/s/m/l/x-cls.pt.</p></article>
-        <article class="card"><h3>YOLO12</h3>
-          <p>Detection weights only — classification trains from yolo12n/s/m/l/x-cls.yaml scratch configs.</p></article>
+      <p class="section-lead">
+        <code>ModelsToTest.json</code> ships all 20 identifiers — 15 pretrained
+        ImageNet checkpoints plus 5 scratch configurations — mirrored by the
+        <code>YOLO_CLASSIFICATION_MODEL_REGISTRY</code> in
+        <code>utils/SimpleUtils.py</code>. Pretrained weights download
+        automatically through the
+        <a href="https://docs.ultralytics.com/tasks/classify/"
+           rel="noopener" style="color:var(--accent);font-weight:600;"
+           target="_blank">Ultralytics classification stack</a>.
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+          <tr>
+            <th>Generation</th>
+            <th>Pretrained weights</th>
+            <th>Scratch configs</th>
+            <th>Notes</th>
+          </tr>
+          </thead>
+          <tbody>
+          <tr>
+            <td><b>YOLO26</b></td>
+            <td class="dir"><code>yolo26n/s/m/l/x-cls.pt</code></td>
+            <td>—</td>
+            <td>Current Ultralytics flagship, ImageNet-pretrained</td>
+          </tr>
+          <tr>
+            <td><b>YOLO11</b></td>
+            <td class="dir"><code>yolo11n/s/m/l/x-cls.pt</code></td>
+            <td>—</td>
+            <td>ImageNet-pretrained</td>
+          </tr>
+          <tr>
+            <td><b>YOLOv8</b></td>
+            <td class="dir"><code>yolov8n/s/m/l/x-cls.pt</code></td>
+            <td>—</td>
+            <td>ImageNet-pretrained</td>
+          </tr>
+          <tr>
+            <td><b>YOLO12</b></td>
+            <td>—</td>
+            <td class="dir"><code>yolo12n/s/m/l/x-cls.yaml</code></td>
+            <td>Detection weights only; classification trains from scratch</td>
+          </tr>
+          </tbody>
+        </table>
       </div>
-      <p class="footer-note" style="margin-top:0.8rem;">Bare stems resolve automatically; detection-only families
-        (RT-DETR, YOLO-World, YOLOE, SAM) are rejected with a clear error before training starts.</p>
+      <div class="note-card">
+        <h3>The identifier-resolution contract</h3>
+        <p>
+          Every entry point resolves identifiers through one contract before
+          any Ultralytics call: bare stems (<code>yolo26n</code>) resolve to
+          the <code>-cls.pt</code> naming automatically; local
+          <code>.pt</code> paths and torchvision backbone names pass through;
+          unknown generations (<code>yolo13n-cls.pt</code>), non-classification
+          task suffixes (<code>-seg</code>, <code>-pose</code>), and
+          detection-only families (RT-DETR, YOLO-World, YOLOE, SAM) are
+          rejected with a clear error before Ultralytics raises an opaque
+          download failure.
+        </p>
+      </div>
     </div>
   </section>
 
+  <!-- ── Onboarding path ─────────────────────────────────── -->
+  <section id="path">
+    <div class="wrap">
+      <span class="kicker">From clone to analysis</span>
+      <h2>The onboarding path</h2>
+      <p class="section-lead">
+        Six phases from a fresh clone to the analysis suite. The commands below
+        are the real ones; the full step-by-step terminal sequence lives in
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Commands.md"
+           rel="noopener" style="color:var(--accent);font-weight:600;"
+           target="_blank">Commands.md</a>.
+      </p>
+      <div class="path-grid">
+        <div class="phase">
+          <span class="phase-kicker">Phase 1 · Minutes</span>
+          <h3>Install the Stack</h3>
+          <ul>
+            <li><a href="https://www.python.org/downloads/" rel="noopener"
+                   style="color: var(--accent);" target="_blank">Python 3.10+</a>
+              — the floor is set by HMB Helpers 0.8.0 and the current
+              Ultralytics line
+            </li>
+            <li><code>python -m venv venv</code> then
+              <code>source venv/bin/activate</code></li>
+            <li><code>pip install -r requirements.txt</code></li>
+            <li>CUDA build for the training steps:
+              <a href="https://pytorch.org/get-started/locally/" rel="noopener"
+                 style="color: var(--accent);" target="_blank">pytorch.org</a></li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-kicker">Phase 2 · Minutes</span>
+          <h3>Organize the Dataset</h3>
+          <ul>
+            <li>Nested class folders:
+              <code>Dataset/&lt;ClassName&gt;/*.jpg</code></li>
+            <li>Or a pre-split
+              <code>Dataset/train|val|test/&lt;Class&gt;/</code> layout
+            </li>
+            <li>Or any folder shape + a <code>DatasetConfig.json</code> —
+              Step 0 scans and emits it; three worked examples ship with the
+              repository
+            </li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-kicker">Phase 3 · Minutes</span>
+          <h3>Configure the Launcher</h3>
+          <ul>
+            <li>Edit the CONFIGURATION section of
+              <code>RunPipeline.sh</code></li>
+            <li><code>DATASET_PATH="path/to/your/dataset"</code></li>
+            <li><code>RUN_STEP_1=1</code>,
+              <code>STEP1_ENABLE_TUNING=1</code>,
+              <code>STEP1_MAX_EXPERIMENTS=3</code></li>
+            <li>Validate first:
+              <code>python scripts/VerifyConfig.py</code></li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-kicker">Phase 4 · First Run</span>
+          <h3>Launch the Pipeline</h3>
+          <ul>
+            <li><code>DRY_RUN=1 ./RunPipeline.sh</code> — pre-flight summary,
+              nothing runs
+            </li>
+            <li><code>./RunPipeline.sh</code> (Linux/macOS) or
+              <code>RunPipeline.bat</code> (Windows)
+            </li>
+            <li>The launcher auto-detects a local <code>venv/</code> and runs
+              the enabled steps in order
+            </li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-kicker">Phase 5 · After Training</span>
+          <h3>Evaluate Every Run</h3>
+          <ul>
+            <li><code>python Step_2_Evaluate.py --project Experiments --subset all</code>
+            </li>
+            <li><code>python Step_3_Visualize.py --csv Experiments/Step2-Evaluation/EvaluationResults.csv</code>
+            </li>
+            <li>Per-run metrics, ECE, failure exports, and the scale-vs-metric
+              bubble plot
+            </li>
+          </ul>
+        </div>
+        <div class="phase">
+          <span class="phase-kicker">Phase 6 · On Demand</span>
+          <h3>Run the Analysis Suite</h3>
+          <ul>
+            <li><code>python Step_5_Explainability.py --project Experiments --camType all</code>
+            </li>
+            <li><code>python Step_6_Robustness.py --dataset PreparedDataset-YOLO --perturbations all</code>
+            </li>
+            <li><code>python Step_7_Compression.py --project Experiments --method all</code>
+            </li>
+            <li>Steps 8–14: active learning, domain adaptation, fairness,
+              drift, calibration, federated, continual
+            </li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Documentation ───────────────────────────────────── -->
   <section id="docs">
     <div class="wrap">
-      <span class="kicker">Documentation</span>
-      <h2>Read the docs</h2>
-      <div class="cards">
-        <article class="card"><h3>Getting Started</h3>
-          <p>Install, configure, first run in five minutes — <a
-              href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/">ReadTheDocs</a>.</p>
+      <span class="kicker">The documentation</span>
+      <h2>Two documentation surfaces, one repository</h2>
+      <p class="section-lead">
+        The guided onboarding lives on ReadTheDocs — one dedicated page per
+        step and a full configuration reference. The exhaustive references
+        stay in the repository.
+      </p>
+      <div class="grid-2">
+        <article class="card">
+          <span class="icon">📖</span>
+          <h3>ReadTheDocs Handbook</h3>
+          <p>The guided entry: <em>Getting Started</em> (environment, dataset
+            layouts, first run, troubleshooting), the <em>Step Inventory</em>
+            with one dedicated page per step — what it does, when to run it,
+            inputs, outputs, configuration keys — the complete
+            <em>Configuration Reference</em> (every launcher variable and CLI
+            flag on a single page), the <em>Results &amp; Outputs</em> artifact
+            map, and the <em>Learning Resources</em> library. Built with
+            Sphinx, MyST, and the Furo theme from the repository's own
+            <code>docs/</code>.</p>
+          <p><a href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/"
+                rel="noopener"
+                style="color:var(--accent);font-weight:600;text-decoration:none;border-bottom:1px dotted var(--accent-line);"
+                target="_blank">Open
+            the handbook →</a></p>
         </article>
-        <article class="card"><h3>Step Inventory</h3>
-          <p>The one-table map of all fifteen steps and their artifacts.</p></article>
-        <article class="card"><h3>Configuration Reference</h3>
-          <p>Every knob: model catalog files, hyperparameter shape, launcher variables.</p></article>
-        <article class="card"><h3>Project site</h3>
-          <p>This page — <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
-                            rel="noopener" target="_blank">GitHub Pages</a> under /docs.</p></article>
+        <article class="card">
+          <span class="icon">🌐</span>
+          <h3>This Project Site</h3>
+          <p>The page you are reading — a static landing site published to
+            GitHub Pages on every push to <code>master</code> that touches
+            <code>docs/</code> or the README: the overview, the step guide,
+            the model catalog, the onboarding path, the author's featured
+            projects, and the support page. No build step, no tracking.</p>
+          <p><a
+              href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/tree/master/docs"
+              rel="noopener"
+              style="color:var(--accent);font-weight:600;text-decoration:none;border-bottom:1px dotted var(--accent-line);"
+              target="_blank">Browse
+            the site sources →</a></p>
+        </article>
+      </div>
+      <h3 style="margin-top: 2rem;">The repository references</h3>
+      <div class="ref-grid">
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/README.md"
+           rel="noopener" target="_blank"><b>README.md</b><span>The canonical feature inventory, setup, and execution guide</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/ARCHITECTURE.md"
+           rel="noopener" target="_blank"><b>ARCHITECTURE.md</b><span>The design view of the pipeline</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Commands.md"
+           rel="noopener" target="_blank"><b>Commands.md</b><span>The step-by-step terminal sequence</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/FEATURE-MATRIX.md"
+           rel="noopener" target="_blank"><b>FEATURE-MATRIX.md</b><span>The code-first feature inventory</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/CHANGELOG.md"
+           rel="noopener" target="_blank"><b>CHANGELOG.md</b><span>The latest changes, release by release</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/KNOWN-ISSUES.md"
+           rel="noopener" target="_blank"><b>KNOWN-ISSUES.md</b><span>Current known issues and workarounds</span></a>
+        <a class="ref-tile"
+           href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/UPDATES.md"
+           rel="noopener" target="_blank"><b>UPDATES.md</b><span>The issue-tracker and update guide</span></a>
       </div>
     </div>
   </section>
 
-  <section id="cite">
-    <div class="wrap">
-      <span class="kicker">Citation</span>
-      <h2>Cite this work</h2>
-      <p>If the pipeline helped your research or teaching, cite it. GitHub's "Cite this repository" dialog renders the
-        machine-readable CITATION.cff entry — or copy the BibTeX below.</p>
-      <pre>@software{Balaha_Complete_YOLO_Classification_Pipeline,
-  author  = {Balaha, Hossam Magdy},
-  title   = {Complete YOLO Classification Pipeline Launcher},
-  year    = {2026},
-  version = {2026-12-31},
-  url     = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
-}</pre>
+  <!-- ── Author ──────────────────────────────────────────── -->
+  <section id="author">
+    <div class="wrap author-grid">
+      <div>
+        <span class="kicker">About the author</span>
+        <h2>Hossam Magdy Balaha</h2>
+        <p>
+          <strong>Hossam Magdy Balaha</strong> is a Ph.D. candidate and
+          Graduate Teaching Assistant in the Bioengineering Department at the
+          J.B. Speed School of Engineering, University of Louisville, USA. He
+          built this pipeline — and the
+          <a href="https://github.com/HossamBalaha/HMB-Helpers-Package"
+             rel="noopener" style="color: var(--accent); font-weight: 600;"
+             target="_blank">HMB Helpers Package</a>
+          (MIT) that powers its dataset preparation, evaluation metrics,
+          explainability, and statistical helpers.
+        </p>
+        <p>
+          <a href="https://hossambalaha.github.io/" rel="noopener"
+             style="color: var(--accent); font-weight: 600; text-decoration: none;"
+             target="_blank">View his full CV &amp; publication
+            list →</a>
+        </p>
+      </div>
+      <div aria-label="Author links" class="author-links" role="list">
+        <a class="link-card" href="https://hossambalaha.github.io/" rel="noopener" target="_blank">
+          <b>🎓 Portfolio &amp; CV</b>
+          <span>hossambalaha.github.io</span>
+        </a>
+        <a class="link-card" href="https://orcid.org/0000-0002-0686-4411" rel="noopener" target="_blank">
+          <b>🆔 ORCiD</b>
+          <span>0000-0002-0686-4411</span>
+        </a>
+        <a class="link-card" href="https://github.com/HossamBalaha" rel="noopener" target="_blank">
+          <b>🐙 GitHub</b>
+          <span>github.com/HossamBalaha</span>
+        </a>
+      </div>
     </div>
   </section>
 
+  <!-- ── Featured projects ───────────────────────────────── -->
+  <section id="projects">
+    <div class="wrap">
+      <span class="kicker">Explore more from the author</span>
+      <h2>Featured projects &amp; repositories</h2>
+      <p class="section-lead">
+        A curated selection of the author's other pinned repositories — the
+        toolkits and platforms this pipeline's ecosystem builds on, all open
+        on GitHub.
+      </p>
+      <div class="projects">
+        <article class="project">
+          <span class="tag library">Library</span>
+          <h3>HMB Helpers Package</h3>
+          <p>Well-tested Python utility modules for computer vision, deep
+            learning, and text analytics — supporting PyTorch and TensorFlow.
+            This pipeline's plotting, statistics, efficiency profiling, and
+            XAI helpers come from it.</p>
+          <div class="links">
+            <a href="https://github.com/HossamBalaha/HMB-Helpers-Package" rel="noopener"
+               target="_blank">GitHub</a>
+            <a href="https://pypi.org/project/hmb-helpers/" rel="noopener" target="_blank">PyPI</a>
+            <a href="https://hmb-helpers-package.readthedocs.io/en/latest/" rel="noopener"
+               target="_blank">Docs</a>
+          </div>
+        </article>
+        <article class="project">
+          <span class="tag book">Book</span>
+          <h3>Statistical Inference for AI Experiments, Vol. 1</h3>
+          <p><em>Foundations of Data and Assumption Checking</em> — the
+            companion repository with production-ready Python helper classes
+            and capstone case studies for rigorous ML validation.</p>
+          <div class="links">
+            <a href="https://github.com/HossamBalaha/Statistical-Inference-AI-Experiments-Vol1"
+               rel="noopener" target="_blank">GitHub</a>
+          </div>
+        </article>
+        <article class="project">
+          <span class="tag book">Book</span>
+          <h3>The AI Starter Kit, Vol. 1</h3>
+          <p><em>From Data to Models with Python</em> — hands-on machine
+            learning and deep learning foundations in the same no-shortcuts
+            style.</p>
+          <div class="links">
+            <a href="https://github.com/HossamBalaha/Machine-Learning-Deep-Learning-Mastery-Volume-1-Foundations-of-Machine-Learning"
+               rel="noopener" target="_blank">GitHub</a>
+          </div>
+        </article>
+        <article class="project">
+          <span class="tag ide">IDE</span>
+          <h3>Praxam</h3>
+          <p>The browser &amp; desktop polyglot IDE — Python first, plus 29+
+            languages, with local-first execution, live variable inspection,
+            and collaboration rooms.</p>
+          <div class="links">
+            <a href="https://github.com/HossamBalaha/Praxam" rel="noopener" target="_blank">GitHub</a>
+          </div>
+        </article>
+        <article class="project">
+          <span class="tag education">Education</span>
+          <h3>AnatoLab</h3>
+          <p>The browser &amp; desktop 3D anatomy and physiology study
+            environment — a real-body 3D atlas, live labs, quiz modes, and a
+            zero-config classroom.</p>
+          <div class="links">
+            <a href="https://github.com/HossamBalaha/AnatoLab" rel="noopener" target="_blank">GitHub</a>
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── Citation ────────────────────────────────────────── -->
+  <section id="cite">
+    <div class="wrap">
+      <span class="kicker">Cite this work</span>
+      <h2>Citation</h2>
+      <p class="section-lead">
+        If the pipeline helped your research or teaching, cite it. GitHub's
+        "Cite this repository" dialog renders the machine-readable
+        <code style="font-family:inherit;">CITATION.cff</code> entry — or copy
+        the BibTeX below.
+      </p>
+      <div class="cite-box">
+        <div class="cite-head">
+          <span>BibTeX — the pipeline repository</span>
+          <button class="copy-btn" id="copy-bibtex" type="button">Copy BibTeX</button>
+        </div>
+        <pre id="bibtex-block">@software{Balaha_Complete_YOLO_Classification_Pipeline,
+  author  = {Balaha, Hossam Magdy},
+  title   = {Complete YOLO Classification Pipeline Launcher},
+  year    = {2027},
+  version = {2027-01-01},
+  url     = {https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher}
+}</pre>
+      </div>
+      <p class="cite-alt">
+        The machine-readable entry (with the author's ORCiD and affiliation)
+        is the repository's
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/CITATION.cff"
+           rel="noopener" target="_blank">CITATION.cff</a>.
+      </p>
+    </div>
+  </section>
+
+  <!-- ── Support ─────────────────────────────────────────── -->
   <section id="support">
-    <div class="wrap support">
+    <div class="wrap support-grid">
       <div>
         <span class="kicker">Support this work</span>
         <h2>Buy the author a coffee ☕</h2>
-        <p>Sponsoring is entirely optional: the pipeline stays free for academic, research, and non-commercial use
-          whether you sponsor or not.</p>
-        <div class="btn-row" style="justify-content: flex-start;">
-          <a class="btn btn-primary" href="https://www.buymeacoffee.com/hossammbalaha" rel="noopener" target="_blank">☕
-            Buy Me A Coffee</a>
-          <a class="btn" href="https://github.com/sponsors/HossamBalaha" rel="noopener" target="_blank">💜 Sponsor on
-            GitHub</a>
+        <p style="color: var(--muted); font-size: 0.95rem;">
+          Building a production-grade research pipeline — the training and
+          tuning engine, the 15-step analysis suite, the explainability
+          battery, and this documentation — takes hundreds of hours.
+          Sponsoring is <strong style="color: var(--text);">entirely
+          optional</strong>: the pipeline stays free for academic, research,
+          and non-commercial use whether you sponsor or not.
+        </p>
+        <div class="btn-row" style="margin-top: 1.2rem;">
+          <a class="btn btn-coffee" href="https://www.buymeacoffee.com/hossammbalaha" rel="noopener"
+             target="_blank">☕ Buy Me A Coffee</a>
+          <a class="btn btn-ghost" href="https://github.com/sponsors/HossamBalaha" rel="noopener"
+             target="_blank">💜 Sponsor on GitHub</a>
         </div>
+        <p class="support-note">
+          Other ways to support: star the repository, report issues through
+          the issue tracker (see
+          <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/UPDATES.md"
+             rel="noopener" target="_blank">UPDATES.md</a>),
+          or cite the pipeline in your next paper.
+        </p>
       </div>
-      <aside aria-label="Support QR code">
-        <img alt="QR code linking to the author's Buy Me A Coffee page" height="132" src="qr-code.png" width="132">
-        <p class="footer-note" style="text-align: center;">buymeacoffee.com/hossammbalaha</p>
+      <aside aria-label="Support QR code" class="support-card">
+        <img alt="QR code linking to the author's Buy Me A Coffee page" height="152" src="qr-code.png" width="152">
+        <p class="qr-caption">Scan to support<br>(buymeacoffee.com/hossammbalaha)</p>
       </aside>
     </div>
   </section>
 </main>
 
+<!-- ── Footer ─────────────────────────────────────────────── -->
 <footer class="site-footer">
   <div class="wrap">
-    <p class="footer-note">Complete YOLO Classification Pipeline Launcher · Hossam Magdy Balaha · CC BY-NC 4.0 · <a
-        href="https://hossambalaha.github.io/" rel="noopener" target="_blank">hossambalaha.github.io</a></p>
+    <div class="footer-grid">
+      <div>
+        <h4>The Pipeline</h4>
+        <a href="#overview">Overview</a>
+        <a href="#steps">Step guide</a>
+        <a href="#models">Model catalog</a>
+        <a href="#path">Onboarding path</a>
+        <a href="https://hossambalaha.github.io/Complete-YOLO-Classification-Pipeline-Launcher/sitemap.xml"
+           rel="noopener" target="_blank">Sitemap</a>
+      </div>
+      <div>
+        <h4>The Repository</h4>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher"
+           rel="noopener" target="_blank">Pipeline code</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/CHANGELOG.md"
+           rel="noopener" target="_blank">Changelog</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/KNOWN-ISSUES.md"
+           rel="noopener" target="_blank">Known issues</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/releases"
+           rel="noopener" target="_blank">Releases</a>
+      </div>
+      <div>
+        <h4>Documentation</h4>
+        <a href="https://complete-yolo-classification-pipeline-launcher.readthedocs.io/"
+           rel="noopener" target="_blank">ReadTheDocs handbook</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Commands.md"
+           rel="noopener" target="_blank">Commands reference</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/FEATURE-MATRIX.md"
+           rel="noopener" target="_blank">Feature matrix</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/UPDATES.md"
+           rel="noopener" target="_blank">Updates guide</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/issues"
+           rel="noopener" target="_blank">Report an issue</a>
+      </div>
+      <div>
+        <h4>Legal</h4>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/LICENCE"
+           rel="noopener" target="_blank">License (CC BY-NC 4.0)</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/IP_NOTICE.md"
+           rel="noopener" target="_blank">IP notice</a>
+        <a href="https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/DISCLAIMER.md"
+           rel="noopener" target="_blank">Disclaimer</a>
+        <a href="#cite">Citation</a>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>© 2027 Hossam Magdy Balaha · Licensed CC BY-NC 4.0 — free for academic, research, and non-commercial use.</span>
+      <span>Project site · <a href="https://hossambalaha.github.io/" rel="noopener"
+                              style="color: var(--muted);"
+                              target="_blank">hossambalaha.github.io</a> · Last updated: January 2027</span>
+    </div>
   </div>
 </footer>
 
 <script>
-  // Apply the saved color theme before first paint.
+  // ── Theme toggle ──────────────────────────────────────────
+  // The default is the light theme (set before first paint in
+  // <head>); this handler flips the attribute and remembers the
+  // visitor's choice across visits.
   (function () {
-    var theme = "light";
-    try {
-      var saved = localStorage.getItem("yolo-pipeline-theme");
-      if (saved === "dark" || saved === "light") {
-        theme = saved;
+    var btn = document.getElementById("theme-toggle");
+    if (!btn) {
+      return;
+    }
+    btn.addEventListener("click", function () {
+      var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+      document.documentElement.dataset.theme = next;
+      try {
+        localStorage.setItem("yolo-pipeline-theme", next);
+      } catch (e) { /* ignore */
       }
-    } catch (e) {
-    }
-    document.documentElement.dataset.theme = theme;
+    });
   })();
-  // Wire the theme toggle with persistence.
-  document.getElementById("theme-toggle").addEventListener("click", function () {
-    var next = (document.documentElement.dataset.theme === "dark") ? "light" : "dark";
-    document.documentElement.dataset.theme = next;
-    try {
-      localStorage.setItem("yolo-pipeline-theme", next);
-    } catch (e) {
+
+  // ── Copy-to-clipboard for the BibTeX block ───────────────
+  (function () {
+    var btn = document.getElementById("copy-bibtex");
+    var pre = document.getElementById("bibtex-block");
+    if (!btn || !pre) {
+      return;
     }
-  });
+    btn.addEventListener("click", function () {
+      var text = pre.textContent;
+      var done = function () {
+        btn.textContent = "Copied ✓";
+        setTimeout(function () {
+          btn.textContent = "Copy BibTeX";
+        }, 1800);
+      };
+      var fallback = function () {
+        var ta = document.createElement("textarea");
+        ta.value = text;
+        ta.style.position = "fixed";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.select();
+        try {
+          document.execCommand("copy");
+          done();
+        } catch (e) { /* no-op */
+        }
+        document.body.removeChild(ta);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else {
+        fallback();
+      }
+    });
+  })();
 </script>
 </body>
 </html>

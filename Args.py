@@ -659,13 +659,10 @@ def Step5Args():
     "--camType",
     type=str,
     default="gradcam",
-    choices=[
-      "gradcam", "gradcampp", "xgradcam", "eigencam", "layercam", "scorecam", "ablationcam",
-      "saliency", "smoothgrad", "integratedgradients", "occlusion", "gradxinput",
-      "smoothgradcampp", "all",
-    ],
     help=(
-      "CAM/attribution method to compute. 'all' will run all supported types sequentially (slower)."
+      "CAM technique to apply. Supported: gradcam, gradcampp, xgradcam, eigencam, layercam, "
+      "scorecam, ablationcam. Comma-separated lists run several techniques; 'all' runs every "
+      "supported technique sequentially."
     )
   )
   parser.add_argument(
@@ -1175,8 +1172,8 @@ def Step12Args():
     "--method",
     type=str,
     default=None,
-    choices=["temperature", "platt", "isotonic", "histogram", "beta", "none"],
-    help="Calibration method to apply. 'temperature' fits a single scalar temperature; 'isotonic' fits per-class isotonic regressors."
+    choices=["temperature", "platt", "isotonic", "histogram", "beta", "none", "all"],
+    help="Calibration method to apply. 'temperature' fits a single scalar temperature; 'isotonic' fits per-class isotonic regressors; 'all' runs every method."
   )
   parser.add_argument(
     "--valFraction",

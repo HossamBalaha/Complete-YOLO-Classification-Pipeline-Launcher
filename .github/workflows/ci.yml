@@ -15,10 +15,13 @@
 #      model identifiers against the classification catalog embedded in
 #      utils/SimpleUtils.py, and confirms every hyperparameter entry
 #      carries the required keys.
-#   4. REPO — `.github/scripts/CheckRepo.py` validates the governance
-#      surface: the required files exist, CITATION.cff and every workflow
-#      parse as YAML, no bytecode is tracked, and no placeholder text
-#      survives in the governance markdown files.
+#   4. REPO — the job first installs the YAML readers (PyYAML) because
+#      the fresh setup-python environment ships none, then
+#      `.github/scripts/CheckRepo.py` validates the governance surface:
+#      the required files exist, CITATION.cff and every workflow parse
+#      as YAML, no bytecode is tracked, and no placeholder text survives
+#      in the governance markdown files. Without the reader install the
+#      gate would skip its YAML checks instead of running them.
 #
 # NOTE — the step scripts (training, tuning, evaluation, fairness,
 # robustness) are deliberately NOT executed in CI: they download
@@ -67,6 +70,13 @@ jobs:
         uses: actions/setup-python@v7
         with:
           python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: "requirements.txt"
+
+      - name: "Install the YAML readers"
+        run: |
+          python -m pip install --upgrade pip
+          pip install pyyaml
 
       - name: "Validate the pipeline configuration"
         run: python scripts/VerifyConfig.py

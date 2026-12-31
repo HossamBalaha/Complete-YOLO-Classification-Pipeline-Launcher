@@ -9,8 +9,8 @@ cff-version: 1.2.0
 message: "If you use the Complete YOLO Classification Pipeline Launcher in your research, please cite it using the metadata in this file."
 type: software
 title: "Complete YOLO Classification Pipeline Launcher"
-version: "2026-12-31"
-date-released: "2026-12-31"
+version: "2027-01-01"
+date-released: "2027-01-01"
 authors:
   - given-names: "Hossam Magdy"
     family-names: "Balaha"
@@ -29,4 +29,16 @@ keywords:
   - "model calibration"
   - "fairness"
   - "deep learning"
+  - "domain adaptation"
+  - "active learning"
+abstract: >-
+  A production-grade, end-to-end pipeline for training, evaluating, and deploying YOLO
+  classification models on any image dataset, driven by a 15-step launcher: dataset
+  preparation, multi-generation model tuning (YOLO26, YOLO11, and YOLOv8 pretrained
+  ImageNet weights plus YOLO12 scratch configs), statistical multi-trial validation,
+  explainability, robustness testing, edge-deployment compression, active learning,
+  domain adaptation, fairness auditing, drift detection, calibration, federated-style
+  evaluation with differential-privacy accounting, and continual learning. Every step
+  is a standalone script driven by a shared argument surface, a resumable tuning
+  engine, and a documented model-catalog contract.
 license: "CC-BY-NC-4.0"

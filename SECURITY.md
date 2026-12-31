@@ -4,7 +4,7 @@
 
 | Version                    | Supported |
 |----------------------------|-----------|
-| 2026-12-31 (this delivery) | yes       |
+| 2027-01-01 (this delivery) | yes       |
 | earlier                    | no        |
 
 ## Reporting a vulnerability

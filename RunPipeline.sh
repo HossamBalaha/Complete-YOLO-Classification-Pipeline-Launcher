@@ -24,6 +24,8 @@
 #  Step 10: Fairness & subgroup analysis (group metrics, disparity).
 #  Step 11: Drift Detection.
 #  Step 12: Model Calibration.
+#  Step 13: Federated Learning & Privacy (federated rounds, DP accounting).
+#  Step 14: Continual Learning (incremental updates, forgetting metrics).
 # Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
 # Edit the CONFIGURATION section below to customize all parameters.
 # ========================================================================
@@ -58,10 +60,10 @@ if [[ "$1" = "--help" ]] || [[ "$1" = "-h" ]]; then
     echo "  RunPipeline.sh --help     Show this help message and exit."
     echo
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..12    Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..14    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
-    echo "  DRY_RUN=1        Print commands but do not execute them."
+    echo "  DRY_RUN=1        Print the pre-flight summary and exit without running any step."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from the hyperparameters JSON file and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
@@ -157,9 +159,13 @@ RUN_STEP_10=0
 RUN_STEP_11=0
 # Enable Step 12 (model calibration)? 1 = yes, 0 = no.
 RUN_STEP_12=0
+# Enable Step 13 (federated learning and privacy)? 1 = yes, 0 = no.
+RUN_STEP_13=0
+# Enable Step 14 (continual learning)? 1 = yes, 0 = no.
+RUN_STEP_14=0
 
-# Dry-run flag: set to 1 to only print commands without executing them.
-DRY_RUN=0
+# Dry-run flag: set to 1 to print the pre-flight summary and exit without executing any step.
+DRY_RUN="${DRY_RUN:-0}"
 
 # List models preflight flag: set to 1 to list parsed models and exit.
 LIST_MODELS=0
@@ -232,7 +238,7 @@ STEP1_TEST_SPLIT=0.1
 # Dataset balancing options (Step_1 Args: --balanceDataset, --balanceMethod, --minSamplesPerClass, --balanceTarget)
 # BALANCE_DATASET: 1 = enable dataset balancing, 0 = disabled.
 STEP1_BALANCE_DATASET=0
-# BALANCE_METHOD: method to balance ('duplication', 'undersample', etc.).
+# BALANCE_METHOD: method to balance ('duplication' or 'augmentation').
 STEP1_BALANCE_METHOD="duplication"
 # MIN_SAMPLES_PER_CLASS: minimum samples per class when balancing (integer or empty).
 STEP1_MIN_SAMPLES_PER_CLASS=""
@@ -333,8 +339,8 @@ STEP4_OUTPUT=""
 # STEP 5 CONFIGURATION - Explainability (Gradient-Based Saliency).
 # ========================================================================
 
-# Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set).
-STEP5_EXPL_RUN="yolo26n-cls_VeryLowLR"
+# Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set). Leave empty to auto-discover runs.
+STEP5_EXPL_RUN=""
 
 # Alternatively, point to a specific weights file to explain (absolute or relative path).
 STEP5_EXPL_WEIGHTS=""
@@ -355,7 +361,7 @@ STEP5_EXPL_BALANCED=1
 STEP5_EXPL_OUTPUT=""
 
 # Optional input directory containing class subdirectories for explainability. Leave empty to use run dataset.
-STEP5_EXPL_INPUT_DIR="Lung Cancer Dataset YOLO/test"
+STEP5_EXPL_INPUT_DIR=""
 
 # CAM variant to use for explainability. Use "all" to run all supported CAM variants in sequence.
 STEP5_EXPL_CAM_TYPE="gradcam"
@@ -378,8 +384,8 @@ STEP5_EXPL_CONTRAST=0
 # Path to prepared dataset for robustness testing (default: OUTPUT_DIR).
 STEP6_DATASET="$OUTPUT_DIR"
 
-# Optional: specific model/run to evaluate for robustness (path or project-run name).
-STEP6_MODEL="$PROJECT_DIR/Step4/Trial_009/training/weights/best.pt"
+# Optional: specific model/run to evaluate for robustness (path or project-run name). Leave empty to auto-discover runs under Step4-MultiTrial.
+STEP6_MODEL=""
 
 # Comma-separated perturbations to apply (supported by Step_6_Robustness.py).
 STEP6_PERTURBATIONS="all"
@@ -400,8 +406,8 @@ STEP6_DPI=720
 # STEP 7 CONFIGURATION - Compression and latency benchmarking.
 # ========================================================================
 
-# Optional: specific model to compress/evaluate (path or run); leave empty to use selected project model.
-STEP7_MODEL="$PROJECT_DIR/Step4/Trial_009/training/weights/best.pt"
+# Optional: specific model to compress/evaluate (path or run). Leave empty to auto-discover runs under Step4-MultiTrial.
+STEP7_MODEL=""
 
 # Compression method to test (e.g. quantize, prune). Use 'all' to run all supported methods.
 STEP7_METHOD="all"
@@ -497,7 +503,7 @@ STEP9_DPI=720
 # STEP 10 CONFIGURATION - Fairness and subgroup analysis.
 # ========================================================================
 
-# Predictions CSV to use for fairness analysis (defaults to project's Step1 predictions if empty).
+# Predictions CSV to use for fairness analysis. Leave empty to auto-discover prediction CSVs under the project runs.
 STEP10_PREDICTIONS=""
 
 # DPI for fairness analysis plots.
@@ -507,8 +513,8 @@ STEP10_DPI=720
 # STEP 11 CONFIGURATION - Drift Detection.
 # ========================================================================
 
-# Path to predictions CSV used as the current dataset for drift detection.
-STEP11_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
+# Path to predictions CSV used as the current dataset for drift detection. Leave empty to auto-discover prediction CSVs under the project runs.
+STEP11_PREDICTIONS=""
 
 # Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
 STEP11_BASELINE=""
@@ -529,8 +535,8 @@ STEP11_DPI=720
 # STEP 12 CONFIGURATION - Model Calibration.
 # ========================================================================
 
-# Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
-STEP12_PREDICTIONS="$PROJECT_DIR/Step1/Predictions.csv"
+# Predictions CSV to use for calibration. Leave empty to auto-discover prediction CSVs under the project runs.
+STEP12_PREDICTIONS=""
 
 # Method: "temperature", "platt", "isotonic", "histogram", "beta", "none", or "" for all.
 STEP12_METHOD="temperature"
@@ -543,6 +549,69 @@ STEP12_MAXSAMPLES=20000
 
 # DPI for any calibration figures.
 STEP12_DPI=720
+
+# ========================================================================
+# STEP 13 CONFIGURATION - Federated Learning and Privacy.
+# ========================================================================
+
+# Path to a directory containing per-client dataset folders (each client folder holds class subfolders).
+# Required for real federated evaluation; leave empty to run the reporting scaffold only.
+STEP13_CLIENTS_DIR=""
+
+# Number of federated aggregation rounds to simulate/report.
+STEP13_ROUNDS=5
+
+# Number of local epochs per client per round (informational).
+STEP13_LOCAL_EPOCHS=1
+
+# Optional base model weights used as the seed for federated updates (empty = discover the best model from Step 2 outputs).
+STEP13_MODEL=""
+
+# Enable differential privacy accounting? 1 = yes (adds --dp with the epsilon/delta below), 0 = no.
+STEP13_DP=0
+
+# Per-round epsilon to report when differential privacy accounting is enabled.
+STEP13_EPSILON=1.0
+
+# Delta parameter for differential privacy accounting (reported when accounting is enabled).
+STEP13_DELTA=1e-5
+
+# Maximum number of samples to evaluate per client (bounds runtime on large client datasets).
+STEP13_MAX_SAMPLES=500
+
+# Optional output folder override (empty = <project>/Step13/<run>).
+STEP13_OUTPUT=""
+
+# ========================================================================
+# STEP 14 CONFIGURATION - Continual Learning.
+# ========================================================================
+
+# Path to base model weights to continually update (empty = simulation mode).
+STEP14_MODEL=""
+
+# Optional path to a folder of sequential batch subfolders representing the data stream (empty = simulated stream).
+STEP14_STREAM_DIR=""
+
+# Continual learning strategy to apply: fineTune | replay | ewc.
+STEP14_STRATEGY="replay"
+
+# Maximum number of examples retained in the replay buffer (strategy: replay).
+STEP14_REPLAY_SIZE=200
+
+# Maximum number of incremental updates (batches) to process from the stream.
+STEP14_UPDATES=10
+
+# When simulating, the number of sequential batches generated for the synthetic stream.
+STEP14_STREAM_BATCHES=10
+
+# When simulating, the number of samples per synthetic stream batch.
+STEP14_BATCH_SIZE=32
+
+# Run a simulation of continual learning instead of actual model updates? 1 = yes (adds --simulate), 0 = no.
+STEP14_SIMULATE=1
+
+# Optional output folder override (empty = <project>/Step14/<run>).
+STEP14_OUTPUT=""
 
 # ========================================================================
 # EXECUTION.
@@ -569,7 +638,7 @@ echo "Dataset path:    $DATASET_PATH"
 echo "Dataset config:  $DATASET_CONFIG"
 echo "Output dir:      $OUTPUT_DIR"
 echo "Project dir:     $PROJECT_DIR"
-echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12"
+echo "Steps enabled:    RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12 RUN13=$RUN_STEP_13 RUN14=$RUN_STEP_14"
 echo "List models:     $LIST_MODELS"
 echo "----------------------------------------------------------------------"
 
@@ -586,7 +655,7 @@ fi
 
 # Notify about OUTPUT_DIR and CLEAN_START implications.
 if [[ -d "$OUTPUT_DIR" ]]; then
-    if [[ "$CLEAN_START" -eq 1 ]] 2>/dev/null; then
+    if [[ "$STEP1_CLEAN_START" -eq 1 ]] 2>/dev/null; then
         echo
         echo "NOTE: CLEAN_START=1 - existing Output directory will be removed when Step 1 runs: $OUTPUT_DIR"
     else
@@ -775,7 +844,7 @@ fi
 if [[ $RUN_STEP_3 -eq 1 ]]; then
     echo
     echo "[STEP 3] Visualizing results..."
-    CSV_PATH="${STEP3_VIZ_CSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
+    CSV_PATH="${STEP3_VIZ_CSV:-$ACTUAL_PROJECT_DIR/Step2-Evaluation/EvaluationResults.csv}"
     CMD=("$PYTHON_CMD" "Step_3_Visualize.py" "--csv" "$CSV_PATH" "--figsize" "$STEP3_VIZ_FIGSIZE" "--dpi" "$STEP3_VIZ_DPI")
     if [[ -n "$STEP3_VIZ_OUTPUT" ]]; then
         CMD+=(--output "$STEP3_VIZ_OUTPUT")
@@ -790,7 +859,7 @@ if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo "Step 4: Multi-Trial Robust Validation."
     echo "========================================================================"
     echo "NOTE: Step 4 may be time-consuming; consider lowering TRIAL_EPOCHS and NUM_TRIALS for quick tests."
-    EVAL_CSV_ARG="${STEP4_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2/EvaluationResults.csv}"
+    EVAL_CSV_ARG="${STEP4_EVALCSV:-$ACTUAL_PROJECT_DIR/Step2-Evaluation/EvaluationResults.csv}"
     echo "Dataset:      $STEP4_DATASET"
     echo "Trials:       $STEP4_NUM_TRIALS"
     echo "Train Split:  $STEP4_TRAIN_SPLIT"
@@ -798,7 +867,11 @@ if [[ $RUN_STEP_4 -eq 1 ]]; then
     echo "Batch Size:   $STEP4_BATCH_SIZE"
     echo
 
-    CMD=("$PYTHON_CMD" "Step_4_MultiTrial.py" "--evalCsv" "$EVAL_CSV_ARG" "--dataset" "$STEP4_DATASET" "--numTrials" "$STEP4_NUM_TRIALS" "--epochs" "$STEP4_EPOCHS" "--output" "${STEP4_OUTPUT:-$ACTUAL_PROJECT_DIR}")
+    CMD=("$PYTHON_CMD" "Step_4_MultiTrial.py" "--evalCsv" "$EVAL_CSV_ARG" "--dataset" "$STEP4_DATASET" "--numTrials" "$STEP4_NUM_TRIALS" "--epochs" "$STEP4_EPOCHS")
+    # Pass the output override only when one is configured; otherwise the step resolves it next to the evaluation CSV.
+    if [[ -n "$STEP4_OUTPUT" ]]; then
+        CMD+=("--output" "$STEP4_OUTPUT")
+    fi
     CMD+=("--trainSplit" "$STEP4_TRAIN_SPLIT")
     if [[ -n "$STEP4_BATCH_SIZE" ]]; then
         CMD+=("--batchSize" "$STEP4_BATCH_SIZE")
@@ -845,9 +918,9 @@ if [[ "$RUN_STEP_5" -eq 1 ]]; then
         if [[ -n "$STEP5_EXPL_RUN" ]]; then
             # Check for tuning.
             if [[ "$STEP1_ENABLE_TUNING" -eq 1 ]]; then
-                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/Tuning/$STEP5_EXPL_RUN" --device "$STEP5_EXPL_DEVICE" --maxImages "$STEP5_EXPL_MAX_IMAGES" --camType "$STEP5_EXPL_CAM_TYPE" --figsize "$STEP5_EXPL_FIGSIZE" --dpi "$STEP5_EXPL_DPI" --fontSize "$STEP5_EXPL_FONTSIZE")
+                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1-Training/Tuning/$STEP5_EXPL_RUN" --device "$STEP5_EXPL_DEVICE" --maxImages "$STEP5_EXPL_MAX_IMAGES" --camType "$STEP5_EXPL_CAM_TYPE" --figsize "$STEP5_EXPL_FIGSIZE" --dpi "$STEP5_EXPL_DPI" --fontSize "$STEP5_EXPL_FONTSIZE")
             else
-                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1/$STEP5_EXPL_RUN" --device "$STEP5_EXPL_DEVICE" --maxImages "$STEP5_EXPL_MAX_IMAGES" --camType "$STEP5_EXPL_CAM_TYPE" --figsize "$STEP5_EXPL_FIGSIZE" --dpi "$STEP5_EXPL_DPI" --fontSize "$STEP5_EXPL_FONTSIZE")
+                CMD=("$PYTHON_CMD" Step_5_Explainability.py --project "$ACTUAL_PROJECT_DIR" --model "$ACTUAL_PROJECT_DIR/Step1-Training/$STEP5_EXPL_RUN" --device "$STEP5_EXPL_DEVICE" --maxImages "$STEP5_EXPL_MAX_IMAGES" --camType "$STEP5_EXPL_CAM_TYPE" --figsize "$STEP5_EXPL_FIGSIZE" --dpi "$STEP5_EXPL_DPI" --fontSize "$STEP5_EXPL_FONTSIZE")
             fi
             if [[ -n "$STEP5_EXPL_INPUT_DIR" ]]; then
                 CMD+=(--inputDir "$STEP5_EXPL_INPUT_DIR")
@@ -1064,9 +1137,11 @@ fi
 if [[ "$RUN_STEP_10" -eq 1 ]]; then
     echo
     echo "[STEP 10] Fairness and subgroup analysis..."
-    # Determine predictions CSV to use (Args.py requires --predictions)
-    STEP10_PRED_CSV="${STEP10_PREDICTIONS:-$ACTUAL_PROJECT_DIR/Step1/Predictions.csv}"
-    CMD=("$PYTHON_CMD" "Step_10_FairnessX.py" "--project" "$ACTUAL_PROJECT_DIR" "--predictions" "$STEP10_PRED_CSV")
+    CMD=("$PYTHON_CMD" "Step_10_FairnessX.py" "--project" "$ACTUAL_PROJECT_DIR")
+    # Pass the predictions CSV only when one is configured; otherwise the step discovers prediction CSVs itself.
+    if [[ -n "$STEP10_PREDICTIONS" ]]; then
+        CMD+=("--predictions" "$STEP10_PREDICTIONS")
+    fi
     CMD+=("--dpi" "$STEP10_DPI")
 
     echo "Running: ${CMD[*]}"
@@ -1134,30 +1209,94 @@ if [[ "$RUN_STEP_12" -eq 1 ]]; then
     fi
 fi
 
+# ========================================================================
+# STEP 13: Federated Learning and Privacy execution.
+# ========================================================================
+if [[ "$RUN_STEP_13" -eq 1 ]]; then
+    echo
+    echo "[STEP 13] Federated Learning and Privacy..."
+    CMD=("$PYTHON_CMD" "Step_13_FederatedLearning_and_Privacy.py" "--project" "$ACTUAL_PROJECT_DIR" "--rounds" "$STEP13_ROUNDS" "--localEpochs" "$STEP13_LOCAL_EPOCHS" "--maxSamples" "$STEP13_MAX_SAMPLES")
+    if [[ -n "$STEP13_CLIENTS_DIR" ]]; then
+        CMD+=("--clientsDir" "$STEP13_CLIENTS_DIR")
+    fi
+    if [[ -n "$STEP13_MODEL" ]]; then
+        CMD+=("--model" "$STEP13_MODEL")
+    fi
+    if [[ "$STEP13_DP" -eq 1 ]]; then
+        CMD+=("--dp" "--epsilon" "$STEP13_EPSILON" "--delta" "$STEP13_DELTA")
+    fi
+    if [[ -n "$STEP13_OUTPUT" ]]; then
+        CMD+=("--output" "$STEP13_OUTPUT")
+    fi
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 13 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
+# ========================================================================
+# STEP 14: Continual Learning execution.
+# ========================================================================
+if [[ "$RUN_STEP_14" -eq 1 ]]; then
+    echo
+    echo "[STEP 14] Continual Learning..."
+    CMD=("$PYTHON_CMD" "Step_14_ContinualLearning.py" "--project" "$ACTUAL_PROJECT_DIR" "--strategy" "$STEP14_STRATEGY" "--replaySize" "$STEP14_REPLAY_SIZE" "--updates" "$STEP14_UPDATES")
+    if [[ -n "$STEP14_MODEL" ]]; then
+        CMD+=("--model" "$STEP14_MODEL")
+    fi
+    if [[ -n "$STEP14_STREAM_DIR" ]]; then
+        CMD+=("--streamDir" "$STEP14_STREAM_DIR")
+    else
+        CMD+=("--streamBatches" "$STEP14_STREAM_BATCHES" "--batchSize" "$STEP14_BATCH_SIZE")
+    fi
+    if [[ "$STEP14_SIMULATE" -eq 1 ]]; then
+        CMD+=("--simulate")
+    fi
+    if [[ -n "$STEP14_OUTPUT" ]]; then
+        CMD+=("--output" "$STEP14_OUTPUT")
+    fi
+    echo "Running: ${CMD[*]}"
+    "${CMD[@]}"
+    if [[ $? -ne 0 ]]; then
+        echo "ERROR: Step 14 failed." >&2
+        if [[ "$PAUSE_ON_ERROR" -eq 1 ]] 2>/dev/null; then
+            pauseIfInteractive
+        fi
+        exit 1
+    fi
+fi
+
 echo
 echo "======================================================================="
 echo "Pipeline finished."
 # Show which steps were enabled (1 = enabled)
-echo "Steps enabled: RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12"
+echo "Steps enabled: RUN1=$RUN_STEP_1 RUN2=$RUN_STEP_2 RUN3=$RUN_STEP_3 RUN4=$RUN_STEP_4 RUN5=$RUN_STEP_5 RUN6=$RUN_STEP_6 RUN7=$RUN_STEP_7 RUN8=$RUN_STEP_8 RUN9=$RUN_STEP_9 RUN10=$RUN_STEP_10 RUN11=$RUN_STEP_11 RUN12=$RUN_STEP_12 RUN13=$RUN_STEP_13 RUN14=$RUN_STEP_14"
 echo "Results saved to: $ACTUAL_PROJECT_DIR"
 echo "======================================================================="
 echo
 echo "Generated files (if corresponding steps were run):"
-echo "  - Step2/EvaluationResults.csv - Metrics for evaluated experiments."
-echo "  - BubblePlot.png - Visualization of model vs config performance (Step 3)."
-echo "  - Step4/ - Multi-trial robustness results."
-echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs."
-echo "  - Step6/ - Robustness sweep outputs."
-echo "  - Step7/ - Compression & latency reports."
+echo "  - Step2-Evaluation/EvaluationResults.csv - Metrics for evaluated experiments."
+echo "  - Step3-Bubble/BubblePlot.png - Visualization of model vs config performance (Step 3)."
+echo "  - Step4-MultiTrial/ - Multi-trial statistical validation results."
+echo "  - Step5-Explainability/ - Grad-CAM family overlays and summaries."
+echo "  - Step6-Robustness/ - Robustness sweep outputs."
+echo "  - Step7-Compression/ - Compression & latency reports."
 echo "  - Step8/ - Active learning logs and selected samples."
 echo "  - Step9/ - Domain adaptation outputs."
 echo "  - Step10/ - Fairness & subgroup analysis reports."
 echo "  - Step11/ - Drift detection reports."
 echo "  - Step12/ - Calibration outputs and updated predictions."
+echo "  - Step13/ - Federated learning and privacy accounting reports."
+echo "  - Step14/ - Continual learning and forgetting metrics."
 echo
 echo "Next steps:"
-echo "  1. Review $ACTUAL_PROJECT_DIR/Step2/$EVAL_OUTPUT for best model."
-echo "  2. View $ACTUAL_PROJECT_DIR/BubblePlot.png for visual performance comparison (if generated)."
+echo "  1. Review $ACTUAL_PROJECT_DIR/Step2-Evaluation/$EVAL_OUTPUT for best model."
+echo "  2. View $ACTUAL_PROJECT_DIR/Step3-Bubble/BubblePlot.png for visual performance comparison (if generated)."
 echo "  3. Analyze $ACTUAL_PROJECT_DIR/Step4/ for robustness (if Step 4 was run)."
 echo "  4. Inspect $ACTUAL_PROJECT_DIR/Step5/ for interpretation overlays and CSVs (if run)."
 echo

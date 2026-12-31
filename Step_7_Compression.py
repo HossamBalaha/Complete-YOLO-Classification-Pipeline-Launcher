@@ -278,7 +278,7 @@ def main():
 
   # Validate inputs.
   projectDir = ValidateProject(args.project)
-  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=None, stepName="Step4")
+  runs, modelPath = ValidateRuns(projectDir, args.model, weightsPath=None, stepName="Step4-MultiTrial")
   levels = ValidateStep7Levels(args.levels)
   selectedMethods = ValidateStep7Methods(args.method)
 

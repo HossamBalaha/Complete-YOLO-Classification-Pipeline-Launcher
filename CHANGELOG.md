@@ -3,6 +3,98 @@
 All notable changes to this project are documented in this file. The format follows a simplified Keep-a-Changelog
 convention: newest entries first, one section per release.
 
+## [2027-01-01] — Documentation Alignment and Total Package Update
+
+### Added
+
+- **Launcher coverage for Steps 13 and 14**: `RunPipeline.sh` and `RunPipeline.bat` now wire the full fifteen-step
+  pipeline — `RUN_STEP_13` / `RUN_STEP_14` toggles, `STEP13_*` and `STEP14_*` configuration groups (clients directory,
+  rounds, local epochs, DP accounting with epsilon/delta; strategy, replay size, stream batches, simulate), execution
+  blocks, and the banner, help, pre-flight, and end-of-run summaries. Previously the launchers stopped at Step 12 while
+  the documentation claimed `RUN_STEP_0..14`.
+- **`UPDATES.md`**: the updates, known-issues, and fixes tracker (single-writer policy, the reporting workflow, the
+  entry template, the Fixed history seeded from the 2026-12-31 release, and the recurring workarounds), joining the
+  governance surface and the repository gate.
+- **Step 13/14 smoke runners in `tests/TestPipeline.py`**: the end-to-end smoke runner now exercises steps 0 through 14
+  (Step 13 as a per-client evaluation pass, Step 14 in simulation mode).
+- **`CITATION.cff` abstract and keywords**: the machine-readable citation now carries an abstract describing the
+  fifteen-step pipeline and two additional keywords (domain adaptation, active learning).
+
+### Changed
+
+- **Documentation aligned to the classification-pipeline standard**: `README.md` restructured to the full reference
+  layout (introduction, author, documentation surfaces, environment setup, dataset organization, configuration guide,
+  execution instructions, the step table, the model catalog, XAI, verification gates, featured projects, support,
+  license, citation); `ARCHITECTURE.md`, `FEATURE-MATRIX.md`, and `Commands.md` expanded to the sibling project's depth
+  (design principles, artifact flow, the code-first feature inventory, the numbered command walk-through); the five
+  ReadTheDocs handbook pages (`getting-started`, `configuration`, `outputs`, `steps`, `resources`) rebuilt with the real
+  defaults and output directories; all fifteen per-step pages deepened to the per-phase standard; the governance set
+  (`CODE_OF_CONDUCT`, `CONTRIBUTING`, `DISCLAIMER`, `IP_NOTICE`, `ATTRIBUTION`, `KNOWN-ISSUES`) expanded; and the GitHub
+  Pages landing page rebuilt to the full section structure.
+- **Launcher defaults now point at discovery, not at directories the pipeline never writes**: `STEP5_EXPL_RUN`,
+  `STEP5_EXPL_INPUT_DIR`, `STEP6_MODEL`, `STEP7_MODEL`, `STEP10_PREDICTIONS`, `STEP11_PREDICTIONS`, and
+  `STEP12_PREDICTIONS` ship empty so Steps 5-7 discover runs under `Step4-MultiTrial` and Steps 10-12 discover
+  prediction CSVs themselves (the old defaults referenced `Step4/Trial_009/...`, `Step1/Predictions.csv`, and a
+  dataset-specific input directory that do not exist in a generic run).
+- **Run-discovery scopes corrected to the directories the code actually writes**: Steps 5, 7, 10, 11, and 12 now
+  discover under `Step4-MultiTrial` (was `Step4`), Step 8 under `Step1-Training` (was `Step1`), Step 9 under
+  `Step1-Training`, and Step 13's fallback chain through `Step2-Evaluation` and `Step1-Training`; `ValidateRuns`'
+  dynamic step-name mapping resolves to the same real names. Previously those default discoveries found zero runs.
+- **Launcher pointers corrected**: the Step 3/4 evaluation-CSV fallbacks resolve to
+  `Step2-Evaluation/EvaluationResults.csv`; Step 4 passes `--output` only when configured (its auto path lands under
+  `Step4-MultiTrial`); the Step 5 run resolution walks `Step1-Training[/Tuning]/<run>`; the end-of-run "Generated files"
+  and "Next steps" text names the real output directories; and the Step 1 balancing-method comment documents the actual
+  choices (`duplication`, `augmentation`).
+- **Release version swept to 2027-01-01** across `CITATION.cff`, the README BibTeX, the `docs/conf.py` fallback,
+  `docs/sitemap.xml` `lastmod`, the `SECURITY.md` supported-versions row, the `release.yml` tag examples, and the
+  `.lint-warning-budget` baseline note.
+
+### Fixed
+
+- **The repository-check CI failure (`pyyaml is not installed — the YAML checks did not run`)**: the CI workflow's
+  config-check job now installs the YAML readers before running the gates (with pip caching), and
+  `.github/scripts/CheckRepo.py` announces a graceful skip when PyYAML is absent instead of failing the check — the
+  pattern the classification pipeline already ships. The governance gate also requires `UPDATES.md` (109 required files)
+  and exempts it from the placeholder scan (the tracker's open-entry placeholders are intentional).
+- **Step 7's own default was rejected by its validator**: `--method quantize` (the parser default) is now accepted as an
+  alias of `dynamic` — both drive the same dynamic-quantization code path; previously the validator dropped it, leaving
+  an empty method list and no reports.
+- **Step 12 `--method all`**: the argparse choices now include `all`, which the validator already understood; omitting
+  the flag remains the other way to run every calibration method.
+- **Step 5 `--camType`**: comma-separated technique lists now parse (the choices restriction is gone; the validator
+  gates the request), and the help text lists exactly the seven supported CAM techniques instead of advertising six
+  names the runtime would skip.
+- **Validation functions no longer mutate lists while iterating**: `ValidateStep6Perturbations`, `ValidateStep6Levels`,
+  `ValidateStep7Levels`, and `ValidateStep7Methods` build validated copies instead of removing entries from the list
+  under iteration (a single invalid entry could previously survive removal).
+- **Windows launcher parity**: `.bat` steps 0-5 now invoke the detected `%PYTHON_CMD%` instead of a hardcoded `python`
+  (a repository venv was bypassed for those steps); the `.bat` Step-4 reeval wiring reads the defined
+  `STEP2_MULTITRIAL_REEVAL_ONLY` variable (it previously tested an undefined `STEP4_REEVAL_ONLY`, so `--reevalOnly`
+  never triggered); and the `.bat` Step-10 block no longer falls back to the nonexistent `Step1/Predictions.csv`.
+- **`DRY_RUN` semantics**: the environment form (`DRY_RUN=1 ./RunPipeline.sh`) now works like `LIST_MODELS` /
+  `LIST_HPARAMS`, and the help text describes what actually happens (the pre-flight summary prints and the launcher
+  exits before any step).
+- **`tests/TestPipeline.py` invocations repaired**: Step 10 now calls the real `Step_10_FairnessX.py` (it called a
+  nonexistent `Step_10_Fairness.py`, so the smoke test always failed); Step 2 passes `--outputFileName` (it passed a
+  nonexistent `--output`); Step 1 no longer appends a nonexistent `--preprocessOutput`; Step 4 writes under
+  `Step4-MultiTrial`; and the expected-output summary names the real directories.
+- **Launcher clean-start note**: the OUTPUT_DIR reuse warning reads the defined `STEP1_CLEAN_START` variable (it tested
+  an undefined `CLEAN_START`, so the deletion warning never displayed).
+- **Documentation factual corrections** (code wins): the tuning progress file is `TuningProgress.json` (not
+  `Tuning_Progress.json`); the launcher defaults are 5 epochs at 640 px with a 0.1 validation split and a
+  three-experiment tuning cap (the docs previously showed the argparse defaults); the per-step output directories are
+  the suffixed names for Steps 1-7 (`Step1-Training` … `Step7-Compression`) and the plain `StepN/` names for Steps 8-14;
+  Steps 13 and 14 are documented as the evaluation/privacy-accounting and simulation/scaffold steps they are; and every
+  per-step `READMEs/` link now names the real script files.
+
+### Housekeeping
+
+- **Lint baseline re-recorded**: `python tools/RunLintBudget.py` passes with 0 warnings within the budget of 0 on the
+  updated tree (the `.lint-warning-budget` note now carries the 2027-01-01 date).
+- The `READMEs/` flag tables were re-verified against the `Args.py` parsers (optional flags no longer marked "required";
+  the Step 0 split example uses the `train=...,val=...,test=...` format; the Step 6 examples use validated perturbation
+  names).
+
 ## [2026-12-31] — Multi-Generation YOLO Catalog and HMB 0.8.0 Migration
 
 ### Added

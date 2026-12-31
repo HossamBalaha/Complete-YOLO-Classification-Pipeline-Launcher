@@ -16,6 +16,8 @@ REM   Step 9: Domain Adaptation (fine-tune on target dataset).
 REM  Step 10: Fairness & subgroup analysis (group metrics, disparity).
 REM  Step 11: Drift Detection (data distribution shift detection).
 REM  Step 12: Model Calibration (temperature scaling, Platt, isotonic).
+REM  Step 13: Federated Learning & Privacy (federated rounds, DP accounting).
+REM  Step 14: Continual Learning (incremental updates, forgetting metrics).
 REM Works with ANY image classification dataset - not limited to IQ-OTHNCCD.
 REM Edit the CONFIGURATION section below to customize all parameters.
 REM ========================================================================
@@ -52,10 +54,10 @@ if "%~1"=="--help" (
     echo "  RunPipeline.bat --help     Show this help message and exit."
     echo.
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..12    Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..14    Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
-    echo "  DRY_RUN=1        Print commands but do not execute them."
+    echo "  DRY_RUN=1        Print the pre-flight summary and exit without running any step."
     echo "  LIST_MODELS=1    List parsed models from ModelsToTest.json and exit (useful for CI)."
     echo "  LIST_HPARAMS=1   List hyperparameter sets and their 'active' flags from hyperparameters-yolo.json and exit."
     echo "  INCLUDE_INACTIVE=1  Include hyperparameter sets marked inactive during tuning (equivalent to --includeInactive)."
@@ -71,7 +73,7 @@ if "%~1"=="-h" (
     echo "  RunPipeline.bat --help     Show this help message and exit."
     echo.
     echo "Common options (edit directly in this file):"
-    echo "  RUN_STEP_0..12   Enable (1) or disable (0) each pipeline step."
+    echo "  RUN_STEP_0..14   Enable (1) or disable (0) each pipeline step."
     echo "  DATASET_PATH     Path to your dataset (required for Step 1)."
     echo "  PROJECT_DIR      Where experiment outputs are written."
     echo "  DRY_RUN=1        Print commands but do not execute them."
@@ -115,7 +117,7 @@ if "%LIST_HPARAMS%"=="1" (
 REM Beginner-friendly guidance (matches RunPipeline.sh).
 echo.
 echo "NOTE: Edit this file to configure which steps to run and dataset paths."
-echo "To enable a step set RUN_STEP_1=1 (or RUN_STEP_2..RUN_STEP_12) near the top of this file."
+echo "To enable a step set RUN_STEP_1=1 (or RUN_STEP_2..RUN_STEP_14) near the top of this file."
 echo "For timestamped runs set TIMESTAMP_POSTFIX=1. For a clean start set CLEAN_START=1 (WARNING: deletes old results!)."
 echo.
 
@@ -148,9 +150,13 @@ REM Enable Step 11 (drift detection)? 1 = yes, 0 = no.
 set "RUN_STEP_11=0"
 REM Enable Step 12 (model calibration)? 1 = yes, 0 = no.
 set "RUN_STEP_12=0"
+REM Enable Step 13 (federated learning and privacy)? 1 = yes, 0 = no.
+set "RUN_STEP_13=0"
+REM Enable Step 14 (continual learning)? 1 = yes, 0 = no.
+set "RUN_STEP_14=0"
 
-REM Dry-run flag: set to 1 to only print commands without executing them.
-set "DRY_RUN=0"
+REM Dry-run flag: set to 1 to print the pre-flight summary and exit without executing any step.
+if not defined DRY_RUN set "DRY_RUN=0"
 
 REM List models preflight flag: set to 1 to list parsed models and exit.
 set "LIST_MODELS=0"
@@ -317,8 +323,8 @@ REM ========================================================================
 REM STEP 5 CONFIGURATION - Explainability (Grad-CAM variants).
 REM ========================================================================
 
-REM Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set).
-set "STEP5_EXPL_RUN=yolo26n-cls_VeryLowLR"
+REM Choose a run name under the project to explain (overrides EXPL_WEIGHTS if set). Leave empty to auto-discover runs.
+set "STEP5_EXPL_RUN="
 
 REM Alternatively, point to a specific weights file to explain (absolute or relative path).
 set "STEP5_EXPL_WEIGHTS="
@@ -339,7 +345,7 @@ REM Optional output directory for explainability results (defaults under project
 set "STEP5_EXPL_OUTPUT="
 
 REM Optional input directory containing class subdirectories for explainability. Leave empty to use run dataset.
-set "STEP5_EXPL_INPUT_DIR=\Lung Cancer Dataset YOLO\test"
+set "STEP5_EXPL_INPUT_DIR="
 
 REM CAM variant to use for explainability. Use "all" to run all supported CAM variants in sequence.
 set "STEP5_EXPL_CAM_TYPE=gradcam"
@@ -362,8 +368,8 @@ REM Description: Runs the model across a set of perturbations and multiple level
 REM Path to prepared dataset for robustness testing (default: OUTPUT_DIR).
 set "STEP6_DATASET=%OUTPUT_DIR%"
 
-REM Optional: specific model/run to evaluate for robustness (path or project-run name).
-set "STEP6_MODEL=%PROJECT_DIR%/Step4/Trial_009/training/weights/best.pt"
+REM Optional: specific model/run to evaluate for robustness (path or project-run name). Leave empty to auto-discover runs under Step4-MultiTrial.
+set "STEP6_MODEL="
 
 REM Comma-separated perturbations to apply (supported by Step_6_Robustness.py).
 set "STEP6_PERTURBATIONS=all"
@@ -384,8 +390,8 @@ REM ========================================================================
 REM STEP 7 CONFIGURATION - Compression and latency benchmarking.
 REM ========================================================================
 
-REM Optional: specific model to compress/evaluate (path or run); leave empty to use selected project model.
-set "STEP7_MODEL=%PROJECT_DIR%/Step4/Trial_009/training/weights/best.pt"
+REM Optional: specific model to compress/evaluate (path or run). Leave empty to auto-discover runs under Step4-MultiTrial.
+set "STEP7_MODEL="
 
 REM Compression method to test (e.g. quantize, prune). Use 'all' to run all supported methods.
 set "STEP7_METHOD=all"
@@ -481,7 +487,7 @@ REM ========================================================================
 REM STEP 10 CONFIGURATION - Fairness and subgroup analysis.
 REM ========================================================================
 
-REM Predictions CSV to use for fairness analysis (defaults to project's Step1 predictions if empty).
+REM Predictions CSV to use for fairness analysis. Leave empty to auto-discover prediction CSVs under the project runs.
 set "STEP10_PREDICTIONS="
 
 REM DPI for fairness analysis plots.
@@ -491,8 +497,8 @@ REM ========================================================================
 REM STEP 11 CONFIGURATION - Drift Detection.
 REM ========================================================================
 
-REM Path to predictions CSV used as the current dataset for drift detection.
-set "STEP11_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
+REM Path to predictions CSV used as the current dataset for drift detection. Leave empty to auto-discover prediction CSVs under the project runs.
+set "STEP11_PREDICTIONS="
 
 REM Optional baseline predictions CSV. Leave empty to synthesize baseline from current.
 set "STEP11_BASELINE="
@@ -513,8 +519,8 @@ REM ========================================================================
 REM STEP 12 CONFIGURATION - Model Calibration.
 REM ========================================================================
 
-REM Predictions CSV to use for calibration. Defaults to Step1 Predictions.csv.
-set "STEP12_PREDICTIONS=%PROJECT_DIR%/Step1/Predictions.csv"
+REM Predictions CSV to use for calibration. Leave empty to auto-discover prediction CSVs under the project runs.
+set "STEP12_PREDICTIONS="
 
 REM Method: "temperature", "platt", "isotonic", "histogram", "beta", "none", or "" for all.
 set "STEP12_METHOD=temperature"
@@ -527,6 +533,69 @@ set "STEP12_MAXSAMPLES=20000"
 
 REM DPI for any calibration figures.
 set "STEP12_DPI=720"
+
+REM ========================================================================
+REM STEP 13 CONFIGURATION - Federated Learning and Privacy.
+REM ========================================================================
+
+REM Path to a directory containing per-client dataset folders (each client folder holds class subfolders).
+REM Required for real federated evaluation; leave empty to run the reporting scaffold only.
+set "STEP13_CLIENTS_DIR="
+
+REM Number of federated aggregation rounds to simulate/report.
+set "STEP13_ROUNDS=5"
+
+REM Number of local epochs per client per round (informational).
+set "STEP13_LOCAL_EPOCHS=1"
+
+REM Optional base model weights used as the seed for federated updates (empty = discover the best model from Step 2 outputs).
+set "STEP13_MODEL="
+
+REM Enable differential privacy accounting? 1 = yes (adds --dp with the epsilon/delta below), 0 = no.
+set "STEP13_DP=0"
+
+REM Per-round epsilon to report when differential privacy accounting is enabled.
+set "STEP13_EPSILON=1.0"
+
+REM Delta parameter for differential privacy accounting (reported when accounting is enabled).
+set "STEP13_DELTA=1e-5"
+
+REM Maximum number of samples to evaluate per client (bounds runtime on large client datasets).
+set "STEP13_MAX_SAMPLES=500"
+
+REM Optional output folder override (empty = <project>/Step13/<run>).
+set "STEP13_OUTPUT="
+
+REM ========================================================================
+REM STEP 14 CONFIGURATION - Continual Learning.
+REM ========================================================================
+
+REM Path to base model weights to continually update (empty = simulation mode).
+set "STEP14_MODEL="
+
+REM Optional path to a folder of sequential batch subfolders representing the data stream (empty = simulated stream).
+set "STEP14_STREAM_DIR="
+
+REM Continual learning strategy to apply: fineTune | replay | ewc.
+set "STEP14_STRATEGY=replay"
+
+REM Maximum number of examples retained in the replay buffer (strategy: replay).
+set "STEP14_REPLAY_SIZE=200"
+
+REM Maximum number of incremental updates (batches) to process from the stream.
+set "STEP14_UPDATES=10"
+
+REM When simulating, the number of sequential batches generated for the synthetic stream.
+set "STEP14_STREAM_BATCHES=10"
+
+REM When simulating, the number of samples per synthetic stream batch.
+set "STEP14_BATCH_SIZE=32"
+
+REM Run a simulation of continual learning instead of actual model updates? 1 = yes (adds --simulate), 0 = no.
+set "STEP14_SIMULATE=1"
+
+REM Optional output folder override (empty = <project>/Step14/<run>).
+set "STEP14_OUTPUT="
 
 REM ========================================================================
 REM EXECUTION.
@@ -555,7 +624,7 @@ echo "Dataset path:    %DATASET_PATH%"
 echo "Dataset config:  %DATASET_CONFIG%"
 echo "Output dir:      %OUTPUT_DIR%"
 echo "Project dir:     %PROJECT_DIR%"
-echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5% RUN6=%RUN_STEP_6% RUN7=%RUN_STEP_7% RUN8=%RUN_STEP_8% RUN9=%RUN_STEP_9% RUN10=%RUN_STEP_10% RUN11=%RUN_STEP_11% RUN12=%RUN_STEP_12%"
+echo "Steps enabled:    RUN1=%RUN_STEP_1% RUN2=%RUN_STEP_2% RUN3=%RUN_STEP_3% RUN4=%RUN_STEP_4% RUN5=%RUN_STEP_5% RUN6=%RUN_STEP_6% RUN7=%RUN_STEP_7% RUN8=%RUN_STEP_8% RUN9=%RUN_STEP_9% RUN10=%RUN_STEP_10% RUN11=%RUN_STEP_11% RUN12=%RUN_STEP_12% RUN13=%RUN_STEP_13% RUN14=%RUN_STEP_14%"
 echo "List models:     %LIST_MODELS%"
 echo "-----------------------------------------------------------------------"
 
@@ -628,7 +697,7 @@ if !RUN_STEP_0! equ 1 (
         echo "Dataset:    !DATASET_PATH!"
         echo "Output:     !STEP0_OUTPUT!"
         if "%DRY_RUN%"=="0" (
-            set "CMD=python Step_0_GenerateConfig.py --dataset "!DATASET_PATH!""
+            set "CMD=%PYTHON_CMD% Step_0_GenerateConfig.py --dataset "!DATASET_PATH!""
             if not "!STEP0_OUTPUT!"=="" (
                 set "CMD=!CMD! --output "!STEP0_OUTPUT!""
             ) else (
@@ -659,9 +728,9 @@ if !RUN_STEP_1! equ 1 (
 
         REM Build the python command in a variable to avoid complex inline conditionals.
         if "!DATASET_CONFIG!" neq "" (
-            set "CMD=python Step_1_Train.py --dataset "!DATASET_PATH!" --datasetConfig "!DATASET_CONFIG!" --outputDatasetDir "!OUTPUT_DIR!" --model !STEP1_MODEL! --epochs !STEP1_EPOCHS! --imgsz !STEP1_IMG_SIZE! --batch !STEP1_BATCH_SIZE! --project "!ACTUAL_PROJECT_DIR!" --name "!STEP1_EXPERIMENT_NAME!" --valSplit !STEP1_VAL_SPLIT! --testSplit !STEP1_TEST_SPLIT!"
+            set "CMD=%PYTHON_CMD% Step_1_Train.py --dataset "!DATASET_PATH!" --datasetConfig "!DATASET_CONFIG!" --outputDatasetDir "!OUTPUT_DIR!" --model !STEP1_MODEL! --epochs !STEP1_EPOCHS! --imgsz !STEP1_IMG_SIZE! --batch !STEP1_BATCH_SIZE! --project "!ACTUAL_PROJECT_DIR!" --name "!STEP1_EXPERIMENT_NAME!" --valSplit !STEP1_VAL_SPLIT! --testSplit !STEP1_TEST_SPLIT!"
         ) else (
-            set "CMD=python Step_1_Train.py --dataset "!DATASET_PATH!" --outputDatasetDir "!OUTPUT_DIR!" --model !STEP1_MODEL! --epochs !STEP1_EPOCHS! --imgsz !STEP1_IMG_SIZE! --batch !STEP1_BATCH_SIZE! --project "!ACTUAL_PROJECT_DIR!" --name "!STEP1_EXPERIMENT_NAME!" --valSplit !STEP1_VAL_SPLIT! --testSplit !STEP1_TEST_SPLIT!"
+            set "CMD=%PYTHON_CMD% Step_1_Train.py --dataset "!DATASET_PATH!" --outputDatasetDir "!OUTPUT_DIR!" --model !STEP1_MODEL! --epochs !STEP1_EPOCHS! --imgsz !STEP1_IMG_SIZE! --batch !STEP1_BATCH_SIZE! --project "!ACTUAL_PROJECT_DIR!" --name "!STEP1_EXPERIMENT_NAME!" --valSplit !STEP1_VAL_SPLIT! --testSplit !STEP1_TEST_SPLIT!"
         )
 
         REM Append balance-related flags.
@@ -721,7 +790,7 @@ if !RUN_STEP_2! equ 1 (
     echo "Output:   !STEP2_EVAL_OUTPUT!"
     echo.
 
-    set "CMD=python Step_2_Evaluate.py --project "!ACTUAL_PROJECT_DIR!" --subset !STEP2_EVAL_SUBSET! --split !STEP2_EVAL_SPLIT! --outputFileName "!STEP2_EVAL_OUTPUT!" --figuresDir "!STEP2_EVAL_FIGURES_DIR!""
+    set "CMD=%PYTHON_CMD% Step_2_Evaluate.py --project "!ACTUAL_PROJECT_DIR!" --subset !STEP2_EVAL_SUBSET! --split !STEP2_EVAL_SPLIT! --outputFileName "!STEP2_EVAL_OUTPUT!" --figuresDir "!STEP2_EVAL_FIGURES_DIR!""
     if !STEP2_EVAL_FAIL_FAST! equ 1 (
         set "CMD=!CMD! --failFast"
     )
@@ -754,13 +823,13 @@ if !RUN_STEP_3! equ 1 (
      if not "!STEP3_VIZ_CSV!"=="" (
          set "CSV_FILE=!STEP3_VIZ_CSV!"
      ) else (
-         set "CSV_FILE=!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
+         set "CSV_FILE=!ACTUAL_PROJECT_DIR!/Step2-Evaluation/EvaluationResults.csv"
      )
      echo "CSV File:  !CSV_FILE!"
      echo "Figure:    !STEP3_VIZ_FIGSIZE!"
      echo "DPI:       !STEP3_VIZ_DPI!"
 
-     set "CMD=python Step_3_Visualize.py --csv "!CSV_FILE!" --figsize !STEP3_VIZ_FIGSIZE! --dpi !STEP3_VIZ_DPI!"
+     set "CMD=%PYTHON_CMD% Step_3_Visualize.py --csv "!CSV_FILE!" --figsize !STEP3_VIZ_FIGSIZE! --dpi !STEP3_VIZ_DPI!"
      if not "!STEP3_VIZ_OUTPUT!"=="" set "CMD=!CMD! --output "!STEP3_VIZ_OUTPUT!""
 
      echo "Running: !CMD!"
@@ -782,7 +851,7 @@ if !RUN_STEP_3! equ 1 (
      if not "!STEP4_EVALCSV!"=="" (
          set "EVAL_CSV_ARG=!STEP4_EVALCSV!"
      ) else (
-         set "EVAL_CSV_ARG=!ACTUAL_PROJECT_DIR!/Step2/EvaluationResults.csv"
+         set "EVAL_CSV_ARG=!ACTUAL_PROJECT_DIR!/Step2-Evaluation/EvaluationResults.csv"
      )
      echo "Dataset:      !STEP4_DATASET!"
      echo "Trials:       !STEP4_NUM_TRIALS!"
@@ -791,13 +860,9 @@ if !RUN_STEP_3! equ 1 (
      echo "Batch Size:   !STEP4_BATCH_SIZE!"
      echo.
 
-     set "CMD=python Step_4_MultiTrial.py --evalCsv "!EVAL_CSV_ARG!" --dataset "!STEP4_DATASET!" --numTrials !STEP4_NUM_TRIALS! --trainSplit !STEP4_TRAIN_SPLIT! --epochs !STEP4_EPOCHS! --batchSize !STEP4_BATCH_SIZE!"
-     if not "!STEP4_OUTPUT!"=="" (
-         set "CMD=!CMD! --output "!STEP4_OUTPUT!""
-     ) else (
-         set "CMD=!CMD! --output "!ACTUAL_PROJECT_DIR!""
-     )
-     if !STEP4_REEVAL_ONLY! equ 1 set "CMD=!CMD! --reevalOnly"
+     set "CMD=%PYTHON_CMD% Step_4_MultiTrial.py --evalCsv "!EVAL_CSV_ARG!" --dataset "!STEP4_DATASET!" --numTrials !STEP4_NUM_TRIALS! --trainSplit !STEP4_TRAIN_SPLIT! --epochs !STEP4_EPOCHS! --batchSize !STEP4_BATCH_SIZE!"
+     if not "!STEP4_OUTPUT!"=="" set "CMD=!CMD! --output "!STEP4_OUTPUT!"
+     if !STEP2_MULTITRIAL_REEVAL_ONLY! equ 1 set "CMD=!CMD! --reevalOnly"
 
      echo "Running: !CMD!"
      cmd /c !CMD!
@@ -832,7 +897,7 @@ if !RUN_STEP_5! equ 1 (
     echo "Output dir:  !STEP5_EXPL_OUTPUT!"
     echo.
 
-    set "CMD=python Step_5_Explainability.py"
+    set "CMD=%PYTHON_CMD% Step_5_Explainability.py"
     REM If explicit weights provided, prefer weights path (keep project arg)
     if not "!STEP5_EXPL_WEIGHTS!"=="" (
         set "CMD=!CMD! --project "!ACTUAL_PROJECT_DIR!" --weights "!STEP5_EXPL_WEIGHTS!""
@@ -840,9 +905,9 @@ if !RUN_STEP_5! equ 1 (
     REM If an EXPL_RUN is provided, choose the model path based on STEP1_ENABLE_TUNING (match the .sh behavior)
     if not "!STEP5_EXPL_RUN!"=="" (
         if "!STEP1_ENABLE_TUNING!"=="1" (
-            set "CMD=!CMD! --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1\Tuning\!STEP5_EXPL_RUN!""
+            set "CMD=!CMD! --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1-Training\Tuning\!STEP5_EXPL_RUN!""
         ) else (
-            set "CMD=!CMD! --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1\!STEP5_EXPL_RUN!""
+            set "CMD=!CMD! --project "!ACTUAL_PROJECT_DIR!" --model "!ACTUAL_PROJECT_DIR!\Step1-Training\!STEP5_EXPL_RUN!""
         )
     )
     REM Core explainability args
@@ -982,12 +1047,8 @@ REM ========================================================================
 if "%RUN_STEP_10%"=="1" (
     echo.
     echo "[STEP 10] Fairness and subgroup analysis..."
-    if not "!STEP10_PREDICTIONS!"=="" (
-        set "STEP10_PRED_CSV=!STEP10_PREDICTIONS!"
-    ) else (
-        set "STEP10_PRED_CSV=!ACTUAL_PROJECT_DIR!/Step1/Predictions.csv"
-    )
-    set "CMD=%PYTHON_CMD% Step_10_FairnessX.py --project "!ACTUAL_PROJECT_DIR!" --predictions "!STEP10_PRED_CSV!""
+    set "CMD=%PYTHON_CMD% Step_10_FairnessX.py --project "!ACTUAL_PROJECT_DIR!""
+    if not "!STEP10_PREDICTIONS!"=="" set "CMD=!CMD! --predictions "!STEP10_PREDICTIONS!""
     set "CMD=!CMD! --dpi !STEP10_DPI!"
     echo "Running: !CMD!"
     cmd /c !CMD!
@@ -1052,32 +1113,84 @@ if "%RUN_STEP_12%"=="1" (
 )
 
 
+REM ========================================================================
+REM STEP 13: Federated Learning and Privacy execution.
+REM ========================================================================
+
+if "%RUN_STEP_13%"=="1" (
+    echo.
+    echo "[STEP 13] Federated Learning and Privacy..."
+    set "CMD=%PYTHON_CMD% Step_13_FederatedLearning_and_Privacy.py --project "!ACTUAL_PROJECT_DIR!" --rounds %STEP13_ROUNDS% --localEpochs %STEP13_LOCAL_EPOCHS% --maxSamples %STEP13_MAX_SAMPLES%"
+    if not "!STEP13_CLIENTS_DIR!"=="" set "CMD=!CMD! --clientsDir "!STEP13_CLIENTS_DIR!""
+    if not "!STEP13_MODEL!"=="" set "CMD=!CMD! --model "!STEP13_MODEL!""
+    if "%STEP13_DP%"=="1" set "CMD=!CMD! --dp --epsilon %STEP13_EPSILON% --delta %STEP13_DELTA%"
+    if not "!STEP13_OUTPUT!"=="" set "CMD=!CMD! --output "!STEP13_OUTPUT!""
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 13 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
+
+REM ========================================================================
+REM STEP 14: Continual Learning execution.
+REM ========================================================================
+
+if "%RUN_STEP_14%"=="1" (
+    echo.
+    echo "[STEP 14] Continual Learning..."
+    set "CMD=%PYTHON_CMD% Step_14_ContinualLearning.py --project "!ACTUAL_PROJECT_DIR!" --strategy %STEP14_STRATEGY% --replaySize %STEP14_REPLAY_SIZE% --updates %STEP14_UPDATES%"
+    if not "!STEP14_MODEL!"=="" set "CMD=!CMD! --model "!STEP14_MODEL!""
+    if not "!STEP14_STREAM_DIR!"=="" (
+        set "CMD=!CMD! --streamDir "!STEP14_STREAM_DIR!""
+    ) else (
+        set "CMD=!CMD! --streamBatches %STEP14_STREAM_BATCHES% --batchSize %STEP14_BATCH_SIZE%"
+    )
+    if "%STEP14_SIMULATE%"=="1" set "CMD=!CMD! --simulate"
+    if not "!STEP14_OUTPUT!"=="" set "CMD=!CMD! --output "!STEP14_OUTPUT!""
+    echo "Running: !CMD!"
+    cmd /c !CMD!
+    if errorlevel 1 (
+        echo "ERROR: Step 14 failed!"
+        if "%PAUSE_ON_ERROR%"=="1" (
+            set /p CONTINUE="Press Enter to continue..."
+        )
+        exit /b 1
+    )
+)
+
 echo.
 echo "======================================================================="
 echo "Pipeline finished."
 REM Show which steps were enabled (1 = enabled)
-echo "Steps enabled: RUN1=!RUN_STEP_1! RUN2=!RUN_STEP_2! RUN3=!RUN_STEP_3! RUN4=!RUN_STEP_4! RUN5=!RUN_STEP_5! RUN6=!RUN_STEP_6! RUN7=!RUN_STEP_7! RUN8=!RUN_STEP_8! RUN9=!RUN_STEP_9! RUN10=!RUN_STEP_10! RUN11=!RUN_STEP_11! RUN12=!RUN_STEP_12!"
+echo "Steps enabled: RUN1=!RUN_STEP_1! RUN2=!RUN_STEP_2! RUN3=!RUN_STEP_3! RUN4=!RUN_STEP_4! RUN5=!RUN_STEP_5! RUN6=!RUN_STEP_6! RUN7=!RUN_STEP_7! RUN8=!RUN_STEP_8! RUN9=!RUN_STEP_9! RUN10=!RUN_STEP_10! RUN11=!RUN_STEP_11! RUN12=!RUN_STEP_12! RUN13=!RUN_STEP_13! RUN14=!RUN_STEP_14!"
 echo "Results saved to: !ACTUAL_PROJECT_DIR!"
 echo "======================================================================="
 echo.
 echo "Generated files (if corresponding steps were run):"
-echo "  - Step2/EvaluationResults.csv - Metrics for evaluated experiments."
-echo "  - BubblePlot.png - Visualization of model vs config performance (Step 3)."
-echo "  - Step4/ - Multi-trial robustness results."
-echo "  - Step5/ - Grad-CAM / Guided Grad-CAM overlays and CSVs."
-echo "  - Step6/ - Robustness sweep outputs."
-echo "  - Step7/ - Compression & latency reports."
+echo "  - Step2-Evaluation/EvaluationResults.csv - Metrics for evaluated experiments."
+echo "  - Step3-Bubble/BubblePlot.png - Visualization of model vs config performance (Step 3)."
+echo "  - Step4-MultiTrial/ - Multi-trial statistical validation results."
+echo "  - Step5-Explainability/ - Grad-CAM family overlays and summaries."
+echo "  - Step6-Robustness/ - Robustness sweep outputs."
+echo "  - Step7-Compression/ - Compression & latency reports."
 echo "  - Step8/ - Active learning logs and selected samples."
 echo "  - Step9/ - Domain adaptation outputs."
 echo "  - Step10/ - Fairness & subgroup analysis reports."
 echo "  - Step11/ - Drift detection reports."
+echo "  - Step13/ - Federated learning and privacy accounting reports."
+echo "  - Step14/ - Continual learning and forgetting metrics."
 echo "  - Step12/ - Calibration outputs and updated predictions."
 echo.
 echo "Next steps:"
-echo "  1. Review !ACTUAL_PROJECT_DIR!/Step2/!EVAL_OUTPUT! for best model."
-echo "  2. View !ACTUAL_PROJECT_DIR!/BubblePlot.png for visual performance comparison (if generated)."
-echo "  3. Analyze !ACTUAL_PROJECT_DIR!/Step4/ for robustness (if Step 4 was run)."
-echo "  4. Inspect !ACTUAL_PROJECT_DIR!/Step5/ for interpretation overlays and CSVs (if run)."
+echo "  1. Review !ACTUAL_PROJECT_DIR!/Step2-Evaluation/!EVAL_OUTPUT! for best model."
+echo "  2. View !ACTUAL_PROJECT_DIR!/Step3-Bubble/BubblePlot.png for visual performance comparison (if generated)."
+echo "  3. Analyze !ACTUAL_PROJECT_DIR!/Step4-MultiTrial/ for multi-trial statistics (if Step 4 was run)."
+echo "  4. Inspect !ACTUAL_PROJECT_DIR!/Step5-Explainability/ for interpretation overlays and CSVs (if run)."
 echo.
 echo "Helpful tips:"
 echo "  - To re-run only explainability, set RUN_STEP_5=1 and all other RUN_STEP_* to 0."

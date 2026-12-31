@@ -128,7 +128,7 @@ def Main():
   if ((modelPath is None) and (projectDir is not None)):
     try:
       # Prefer EvaluationSummary.json when present.
-      evalSummaryPath = projectDir / "Step2" / "EvaluationSummary.json"
+      evalSummaryPath = projectDir / "Step2-Evaluation" / "EvaluationSummary.json"
       if (evalSummaryPath.exists()):
         with open(evalSummaryPath, "r", encoding="utf-8") as sf:
           try:
@@ -149,7 +149,7 @@ def Main():
             pass
       # Fallback to EvaluationResults.csv.
       if (modelPath is None):
-        evalCsvPath = projectDir / "Step2" / "EvaluationResults.csv"
+        evalCsvPath = projectDir / "Step2-Evaluation" / "EvaluationResults.csv"
         if (evalCsvPath.exists()):
           import csv as _csv
           bestRunName = None
@@ -175,7 +175,7 @@ def Main():
                   break
       # Final fallback: first run under Step1.
       if (modelPath is None):
-        possibleRuns = DiscoverRunDirs(projectDir / "Step1", subset="all")
+        possibleRuns = DiscoverRunDirs(projectDir / "Step1-Training", subset="all")
         if (possibleRuns):
           sel = possibleRuns[0]
           selWeights = SelectWeights(sel)

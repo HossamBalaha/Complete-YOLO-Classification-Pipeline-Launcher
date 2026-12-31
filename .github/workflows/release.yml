@@ -2,7 +2,7 @@
 #
 # WHAT HAPPENS (the whole flow, end to end):
 #
-#   1. TRIGGER — pushing a `v*` tag (for example `v2026-12-31`), or a
+#   1. TRIGGER — pushing a `v*` tag (for example `v2027-01-01`), or a
 #      manual run (Actions → "Release" → Run workflow). Tags are expected
 #      to match the version in CITATION.cff — the release gate below
 #      verifies this, so the machine-readable citation, the archive the
@@ -20,8 +20,8 @@
 #
 #   # 1. Bump version + date-released in CITATION.cff and add the
 #   #    CHANGELOG.md entry for the new version.
-#   git tag -a v2026-12-31 -m "Pipeline release 2026-12-31"
-#   git push origin v2026-12-31
+#   git tag -a v2027-01-01 -m "Pipeline release 2027-01-01"
+#   git push origin v2027-01-01
 #
 #   # The workflow rejects a tag whose version does not match
 #   # CITATION.cff — bump the file and re-tag instead of forcing it.
@@ -79,7 +79,7 @@ jobs:
           sha256sum ReleaseArtifacts/*.zip > ReleaseArtifacts/*.zip.sha256 2>/dev/null ||             (cd ReleaseArtifacts && for f in *.zip; do sha256sum "$f" > "$f.sha256"; done)
 
       - name: "Create the GitHub release"
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: |
             ReleaseArtifacts/*.zip

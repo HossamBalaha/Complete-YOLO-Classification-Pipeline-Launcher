@@ -1,7 +1,7 @@
 # Step 11 — Production Drift Monitoring
 
-> **TL;DR** — This page is the extended reference for `Step_11` (`Step_11.py`): what it does, when to run it, the
-> command, all 7 flags with their defaults, and the artifacts it writes. The one-screen version lives in
+> **TL;DR** — This page is the extended reference for `Step_11` (`Step_11_DriftDetection.py`): what it does, when to run
+> it, the command, all 7 flags with their defaults, and the artifacts it writes. The one-screen version lives in
 > `docs/step-11.md`; the full pipeline map lives in the repository README.
 
 ## What the step does
@@ -18,17 +18,18 @@ training-day baseline.
 ## How to run it
 
 ```bash
-python Step_11_DriftDetection.py --baseline Experiments/Step2/EvaluationResults.csv --current Experiments/live_predictions.csv --project Experiments --metric psi --threshold 0.2 --maxSamples 1000
+python Step_11_DriftDetection.py --baseline Experiments/Step1-Training/Run1/Predictions.csv --current Experiments/live_predictions.csv --project Experiments --metric psi --threshold 0.2 --maxSamples 1000
 ```
 
 Or through the launcher: set `RUN_STEP_11=1` in the CONFIGURATION section of `RunPipeline.sh` (Linux/macOS) or
-`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the exact command first.
+`RunPipeline.bat` (Windows) and run the launcher; `DRY_RUN=1` prints the pre-flight summary and exits without running
+any step.
 
 ## Outputs
 
-| Artifact                             | Content                                                              |
-|--------------------------------------|----------------------------------------------------------------------|
-| `Experiments/Step11-DriftDetection/` | The drift report (per-class metrics, flagged classes) and the figure |
+| Artifact                                                                                                               | Content                                                                                                                                                                                                                                           |
+|------------------------------------------------------------------------------------------------------------------------|---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------|
+| `Experiments/Step11/ProvidedCurrent/` (explicit `--current`) or `Experiments/Step11-DriftDetection/<run>/` (discovery) | The drift reports (per-class metrics, flagged classes) and figures, one `Drift_<stem>_<metric>_<threshold>/` folder per metric-and-threshold pair holding DriftReport_*.json, PerClassDrift_*.csv, DriftInterpretation_*.txt, and DriftPlot_*.png |
 
 ## Flags
 
@@ -56,4 +57,4 @@ CSV load. The report names the drifted classes and their magnitudes.
 | The reports                     | The JSON summaries and figures this step emits       |
 
 The script reference: [
-`Step_11.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_11.py).
+`Step_11_DriftDetection.py`](https://github.com/HossamBalaha/Complete-YOLO-Classification-Pipeline-Launcher/blob/master/Step_11_DriftDetection.py).
